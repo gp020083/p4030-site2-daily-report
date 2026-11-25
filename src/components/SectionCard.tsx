@@ -90,27 +90,9 @@ export const SectionCard: React.FC<SectionCardProps> = ({
     onChangeRows(rows.filter((r) => r.id !== id));
   };
 
-  const statusOptions: Array<{ value: PileStatus; label: string }> =
-    section === 'driven'
-      ? [
-          { value: 'progress', label: '打進中' },
-          { value: 'final_set', label: '收鎚' },
-        ]
-      : section === 'prebore'
-        ? [
-            { value: 'progress', label: '預鑽中' },
-            { value: 'completed', label: '完孔' },
-          ]
-        : section === 'pipe'
-          ? [
-              { value: 'progress', label: '鑽孔中' },
-              { value: 'completed', label: '完孔' },
-              { value: 'backfilled', label: '已回填' },
-            ]
-          : [
-              { value: 'progress', label: '進行中' },
-              { value: 'completed', label: '已完成' },
-            ];
+  const toggleStatus = (row: PileEntryRow, target: PileStatus) => {
+    updateRow(row.id, { status: row.status === target ? 'progress' : target });
+  };
 
   return (
     <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
@@ -249,9 +231,12 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     )}
                   </div>
 
-                  {/* Depth Range */}
-                  <div className="grid grid-cols-5 items-center gap-1.5 sm:col-span-4">
-                    <div className="col-span-2">
+                  {/* Depth Range + Inline Completion Toggle Next to End Depth */}
+                  <div className="sm:col-span-5">
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500 sm:hidden">
+                      進尺起點 → 終點 m 及完成標記
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <input
                         type="number"
                         step="0.1"
@@ -259,11 +244,9 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         value={row.fromDepth}
                         onChange={(e) => updateRow(row.id, { fromDepth: e.target.value })}
                         placeholder="起點"
-                        className="tabular-nums w-full rounded-lg border border-[#D8D4CA] bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900"
+                        className="tabular-nums w-[4.25rem] rounded-lg border border-[#D8D4CA] bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900"
                       />
-                    </div>
-                    <span className="text-center text-xs font-bold text-slate-400">→</span>
-                    <div className="col-span-2">
+                      <span className="text-xs font-bold text-slate-400">→</span>
                       <input
                         type="number"
                         step="0.1"
@@ -271,15 +254,91 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         value={row.toDepth}
                         onChange={(e) => updateRow(row.id, { toDepth: e.target.value })}
                         placeholder="終點 m"
-                        className={`tabular-nums w-full rounded-lg border bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none ${
+                        className={`tabular-nums w-[4.5rem] rounded-lg border bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none ${
                           depthInvalid ? 'border-red-400 focus:border-red-600' : 'border-[#D8D4CA] focus:border-slate-900'
                         }`}
                       />
+
+                      {section === 'driven' && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(row, 'pre_final_set')}
+                            aria-pressed={row.status === 'pre_final_set'}
+                            className={`whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                              row.status === 'pre_final_set'
+                                ? 'border-amber-600 bg-amber-600 text-white shadow-2xs'
+                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-amber-400 hover:bg-amber-50'
+                            }`}
+                          >
+                            Pre-final Set
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(row, 'final_set')}
+                            aria-pressed={row.status === 'final_set'}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                              row.status === 'final_set'
+                                ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
+                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                            }`}
+                          >
+                            {row.status === 'final_set' && <Check className="h-3 w-3" />}
+                            Final Set
+                          </button>
+                        </div>
+                      )}
+
+                      {(section === 'prebore' || section === 'predrill') && (
+                        <button
+                          type="button"
+                          onClick={() => toggleStatus(row, 'completed')}
+                          aria-pressed={row.status === 'completed'}
+                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                            row.status === 'completed'
+                              ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
+                              : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                          }`}
+                        >
+                          <Check className="h-3 w-3" />
+                          完成
+                        </button>
+                      )}
+
+                      {section === 'pipe' && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(row, 'completed')}
+                            aria-pressed={row.status === 'completed'}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                              row.status === 'completed'
+                                ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
+                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                            完成
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(row, 'backfilled')}
+                            aria-pressed={row.status === 'backfilled'}
+                            className={`whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                              row.status === 'backfilled'
+                                ? 'border-teal-700 bg-teal-700 text-white shadow-2xs'
+                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-teal-500 hover:bg-teal-50'
+                            }`}
+                          >
+                            已回填
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Delta + Status + Delete */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 sm:col-span-3 sm:justify-end">
+                  {/* Delta + Delete */}
+                  <div className="flex items-center justify-between gap-1.5 sm:col-span-2 sm:justify-end">
                     <span
                       className={`tabular-nums rounded-md px-2 py-1 text-[11px] font-bold ${
                         delta > 0 ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'
@@ -287,25 +346,6 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     >
                       +{delta.toFixed(1)}m
                     </span>
-
-                    <div className="inline-flex rounded-lg border border-[#DDD9CF] bg-white p-0.5">
-                      {statusOptions.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => updateRow(row.id, { status: opt.value })}
-                          className={`rounded-md px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                            row.status === opt.value
-                              ? opt.value === 'progress'
-                                ? 'bg-slate-800 text-white'
-                                : 'bg-emerald-700 text-white'
-                              : 'text-slate-600 hover:bg-slate-100'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
 
                     <button
                       type="button"

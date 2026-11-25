@@ -110,7 +110,7 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
     const cleaned = line.replace(/^[•\-*]\s*/, '').trim();
 
     // Standalone machine line (e.g. EX05： or SC16 or P15)
-    const machOnly = /^(EX\d+|SC\d+|P\d+|PR\d+|DH\d+|D\d+)\s*[:：]?$/i.exec(cleaned);
+    const machOnly = /^(EX\d+|SC\d+|P\d+|PR\d+|D\d+)\s*[:：]?$/i.exec(cleaned);
     if (machOnly) {
       currentMachine = machOnly[1].toUpperCase();
       if (section === 'driven' || section === 'prebore' || section === 'pipe') {
@@ -121,14 +121,14 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
 
     // Machine prefix inline: EX05：AP38 0-11.5m、AP41 0-11.5m
     let content = cleaned;
-    const inlineMach = /^(EX\d+|SC\d+|P\d+|PR\d+|DH\d+|D\d+)\s*[:：]\s*(.+)$/i.exec(cleaned);
+    const inlineMach = /^(EX\d+|SC\d+|P\d+|PR\d+|D\d+)\s*[:：]\s*(.+)$/i.exec(cleaned);
     if (inlineMach) {
       currentMachine = inlineMach[1].toUpperCase();
       content = inlineMach[2].trim();
     }
 
     // Parse pile ranges separated by 、 or ,
-    const entryRegex = /([A-Za-z0-9-]+)\s+(\d+(?:\.\d+)?)\s*[-–~]\s*(\d+(?:\.\d+)?)\s*m?(?:\s*\[(完孔|收鎚|已回填)\])?/gi;
+    const entryRegex = /([A-Za-z0-9-]+)\s+(\d+(?:\.\d+)?)\s*[-–~]\s*(\d+(?:\.\d+)?)\s*m?(?:\s*\[(pre[\s-]*final[\s-]*set|final[\s-]*set|收鎚|完成|完孔|已回填)\])?/gi;
     let match: RegExpExecArray | null;
     let matchedAny = false;
     while ((match = entryRegex.exec(content)) !== null) {
@@ -140,8 +140,9 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
       const tag = match[4];
 
       let status: PileStatus = 'progress';
-      if (tag === '收鎚') status = 'final_set';
-      else if (tag === '完孔') status = 'completed';
+      if (tag && /^pre[\s-]*final[\s-]*set$/i.test(tag)) status = 'pre_final_set';
+      else if (tag && (/^final[\s-]*set$/i.test(tag) || tag === '收鎚')) status = 'final_set';
+      else if (tag === '完孔' || tag === '完成') status = 'completed';
       else if (tag === '已回填') status = 'backfilled';
       else if (section === 'pipe' && Number.parseFloat(toDepth) >= 13.7) {
         status = 'completed';

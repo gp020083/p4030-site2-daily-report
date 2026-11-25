@@ -45,6 +45,7 @@ export function parseBackfillPileIds(raw: string): string[] {
 
 export interface ComputedStats {
   drivenMeters: number;
+  drivenPreFinalSetToday: number;
   drivenFinalSetToday: number;
   drivenFinalSetCum: number;
   preboreMeters: number;
@@ -52,7 +53,7 @@ export interface ComputedStats {
   preboreCompletedCum: number;
   pipeMeters: number;
   pipeBackfillToday: number;
-  pipeNewlyStartedToday: number;
+  pipeCompletedToday: number;
   pipeWorkedCum: number;
   predrillMeters: number;
   totalMeters: number;
@@ -66,6 +67,7 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
 
   const drivenMeters = sumSectionMeters(validDriven);
   const drivenFinalSetToday = validDriven.filter((r) => r.status === 'final_set' || r.status === 'completed').length;
+  const drivenPreFinalSetToday = validDriven.filter((r) => r.status === 'pre_final_set').length;
   const drivenFinalSetCum = state.baselines.drivenFinalSet + drivenFinalSetToday;
 
   const preboreMeters = sumSectionMeters(validPrebore);
@@ -82,21 +84,22 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
   }
   const pipeBackfillToday = backfilledRowIds.size;
 
-  const newPipeSet = new Set<string>();
+  const completedPipeKeys = new Set<string>();
   for (const r of validPipe) {
-    const f = Number.parseFloat(r.fromDepth);
-    if (Number.isFinite(f) && f === 0 && r.pileNo.trim()) {
-      newPipeSet.add(normalizePileId(r.pileNo).replace(/^S2-/, ''));
+    if (r.status === 'completed' || r.status === 'backfilled') {
+      const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
+      completedPipeKeys.add(cleanId || `row:${r.id}`);
     }
   }
-  const pipeNewlyStartedToday = newPipeSet.size;
-  const pipeWorkedCum = state.baselines.pipeWorked + pipeNewlyStartedToday;
+  const pipeCompletedToday = completedPipeKeys.size;
+  const pipeWorkedCum = state.baselines.pipeWorked + pipeCompletedToday;
 
   const predrillMeters = state.includePredrill ? sumSectionMeters(validPredrill) : 0;
   const totalMeters = round1(drivenMeters + preboreMeters + pipeMeters + predrillMeters);
 
   return {
     drivenMeters,
+    drivenPreFinalSetToday,
     drivenFinalSetToday,
     drivenFinalSetCum,
     preboreMeters,
@@ -104,7 +107,7 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
     preboreCompletedCum,
     pipeMeters,
     pipeBackfillToday,
-    pipeNewlyStartedToday,
+    pipeCompletedToday,
     pipeWorkedCum,
     predrillMeters,
     totalMeters,
@@ -118,8 +121,9 @@ function formatEntryToken(row: PileEntryRow, includeStatusTag: boolean): string 
   const rangeStr = row.fromDepth.trim() !== '' || row.toDepth.trim() !== '' ? ` ${f}-${t}m` : '';
   if (!includeStatusTag) return `${pid}${rangeStr}`;
   let tag = '';
-  if (row.status === 'final_set') tag = ' [收鎚]';
-  else if (row.status === 'completed') tag = ' [完孔]';
+  if (row.status === 'final_set') tag = ' [Final Set]';
+  else if (row.status === 'pre_final_set') tag = ' [Pre-final Set]';
+  else if (row.status === 'completed') tag = ' [完成]';
   else if (row.status === 'backfilled') tag = ' [已回填]';
   return `${pid}${rangeStr}${tag}`;
 }
@@ -174,7 +178,11 @@ export function formatWhatsAppReport(state: DailyReportState): string {
     const out: string[] = [dateStr, state.site || 'Site 2', ''];
 
     // Driven H
-    out.push(`Driven H 總生產${stats.drivenMeters}m, 收鎚${stats.drivenFinalSetToday}支`);
+    const drivenTagSummary =
+      stats.drivenPreFinalSetToday > 0
+        ? `Final Set ${stats.drivenFinalSetToday}支, Pre-final Set ${stats.drivenPreFinalSetToday}支`
+        : `Final Set ${stats.drivenFinalSetToday}支`;
+    out.push(`Driven H 總生產${stats.drivenMeters}m, ${drivenTagSummary}`);
     const drivenByM = new Map<string, PileEntryRow[]>();
     for (const r of state.drivenRows.filter((x) => x.pileNo.trim() || calcRowDelta(x) > 0)) {
       const m = r.machine.trim().toUpperCase() || 'EX05';
@@ -230,9 +238,11 @@ export function formatWhatsAppReport(state: DailyReportState): string {
 
   // 1. Driven H-Pile
   lines.push('*1. Driven H-Pile 工字樁*');
-  lines.push(
-    `今日進尺：${stats.drivenMeters.toFixed(1)}m｜收鎚：${stats.drivenFinalSetToday}支｜累計收鎚：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`
-  );
+  const drivenSummary =
+    stats.drivenPreFinalSetToday > 0
+      ? `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Pre-final Set：${stats.drivenPreFinalSetToday}支｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`
+      : `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`;
+  lines.push(drivenSummary);
   const drivenLines = groupRowsOptimized(state.drivenRows);
   if (drivenLines.length > 0) {
     lines.push(...drivenLines);
@@ -245,7 +255,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   // 2. Pre-boring
   lines.push('*2. Pre-boring 預鑽孔*');
   lines.push(
-    `今日進尺：${stats.preboreMeters.toFixed(1)}m｜完孔：${stats.preboreCompletedToday}支｜累計完孔：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
+    `今日進尺：${stats.preboreMeters.toFixed(1)}m｜完成：${stats.preboreCompletedToday}支｜累計完成：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
   );
   const pbLines = groupRowsOptimized(state.preboreRows);
   if (pbLines.length > 0) {
@@ -259,7 +269,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   // 3. Pipe Pile
   lines.push('*3. Pipe Pile 610mm 管樁牆*');
   lines.push(
-    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜收FL回填：${stats.pipeBackfillToday}支｜累計施工：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
+    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜收FL回填：${stats.pipeBackfillToday}支｜累計完成：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
   );
   const ppLines = groupRowsOptimized(state.pipeRows);
   if (ppLines.length > 0) {

@@ -17,7 +17,7 @@ export const DEFAULT_BASELINES: BaselineCounts = {
 };
 
 export const MACHINE_PRESETS = {
-  driven: ['EX05', 'PR06', 'DH01', 'DH02'],
+  driven: ['EX05', 'PR06'],
   prebore: ['SC10', 'SC16', 'P15'],
   pipe: ['P15', 'SC16', 'SC10'],
   predrill: ['D987', 'D988'],

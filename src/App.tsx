@@ -167,7 +167,7 @@ export function App() {
       ...state.baselines,
       drivenFinalSet: 8,
       preboreCompleted: 15,
-      pipeWorked: 319,
+      pipeWorked: 325,
     });
     setState(parsed);
     showToast('已載入 23/11/2026 範例日報並自動計算米數與狀態');
@@ -378,7 +378,7 @@ export function App() {
             <SectionCard
               section="driven"
               title="1. Driven H-Pile 工字樁"
-              subtitle="校驗 Site 2 全部 1,543 支工字樁號 · 支援標記「打進中」或「收鎚」"
+              subtitle="校驗 Site 2 全部 1,543 支工字樁號 · 於終點隔離點選 Pre-final Set 或 Final Set 即自動計入累計"
               accentColor="amber"
               machines={MACHINE_PRESETS.driven}
               rows={state.drivenRows}
@@ -402,7 +402,7 @@ export function App() {
             <SectionCard
               section="prebore"
               title="2. Pre-boring 預鑽孔"
-              subtitle="優先核對 139 支 Pre-bore Schedule 清單（127 Refusal + 12 Pilot）"
+              subtitle="優先核對 139 支 Pre-bore Schedule 清單 — 127 Refusal + 12 Pilot · 於終點隔離點選「完成」自動計數"
               accentColor="orange"
               machines={MACHINE_PRESETS.prebore}
               rows={state.preboreRows}
@@ -426,7 +426,7 @@ export function App() {
             <SectionCard
               section="pipe"
               title="3. Pipe Pile 610mm 管樁牆"
-              subtitle="校驗全部 459 支管樁編號 · 由 0m 起開鑽將自動累計新施工支數"
+              subtitle="校驗全部 459 支管樁編號 · 於終點隔離點選「完成」或「已回填」自動計入累計完成支數"
               accentColor="emerald"
               machines={MACHINE_PRESETS.pipe}
               rows={state.pipeRows}
@@ -555,10 +555,10 @@ export function App() {
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="h-4 w-4 text-slate-600" />
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">累計底數設定（Baselines）</h3>
+                    <h3 className="text-sm font-bold text-slate-900">累計底數設定 — 截至昨日基準</h3>
                     <p className="text-[11px] text-slate-500">
-                      目前基準：工字收鎚 {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽完孔{' '}
-                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁已開鑽{' '}
+                      目前基準：工字 Final Set {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽完成{' '}
+                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁完成{' '}
                       {state.baselines.pipeWorked}/{state.baselines.pipeTotal}
                     </p>
                   </div>
@@ -569,7 +569,7 @@ export function App() {
               {baselineOpen && (
                 <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#EFECE6] pt-3 sm:grid-cols-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">工字樁已收鎚底數</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
                     <input
                       type="number"
                       value={state.baselines.drivenFinalSet}
@@ -583,7 +583,7 @@ export function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">Pre-bore 已完孔底數</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">Pre-bore 已完成底數</label>
                     <input
                       type="number"
                       value={state.baselines.preboreCompleted}
@@ -597,7 +597,7 @@ export function App() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">管樁累計施工底數</label>
+                    <label className="block text-[11px] font-semibold text-slate-600">管樁已完成底數</label>
                     <input
                       type="number"
                       value={state.baselines.pipeWorked}
