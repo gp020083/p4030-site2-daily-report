@@ -180,7 +180,7 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
     const key = `${item.section}:${item.machine}`;
     if (!machineSeenWithRows.has(key) && !addedNotes.has(key)) {
       addedNotes.add(key);
-      let inferredNote = '當日無進尺／待命';
+      let inferredNote = '待命／執場';
       if (new RegExp(`${item.machine}[^;；\\n]*維修`, 'i').test(remarkJoined)) {
         inferredNote = '全日維修保養及執場';
       }

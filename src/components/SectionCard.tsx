@@ -141,7 +141,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       <div className="mt-3 space-y-2.5">
         {rows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#E2DFD7] bg-[#FAF9F5] px-4 py-4 text-center text-xs text-slate-500">
-            今日暫無進尺紀錄 — 點選上方機組按鈕即可新增一筆樁位，或保持空白自動輸出「今日無進尺」
+            暫無紀錄 — 點選上方機組按鈕即可新增一筆樁位，或保持空白留空輸出
           </div>
         ) : (
           rows.map((row) => {

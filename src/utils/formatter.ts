@@ -158,14 +158,10 @@ function groupRowsOptimized(rows: PileEntryRow[]): string[] {
   return lines;
 }
 
-function formatIdleSummary(notes: MachineIdleNote[], section: 'driven' | 'prebore' | 'pipe', emptyPrefix = false): string[] {
+function formatIdleSummary(notes: MachineIdleNote[], section: 'driven' | 'prebore' | 'pipe'): string[] {
   const list = notes.filter((n) => n.section === section && (n.machine.trim() || n.note.trim()));
   if (list.length === 0) {
-    return emptyPrefix ? ['• 今日無進尺'] : [];
-  }
-  if (emptyPrefix) {
-    const joined = list.map((n) => `${n.machine.trim()}${n.note.trim() ? ` ${n.note.trim()}` : ''}`.trim()).join('、');
-    return [`• 今日無進尺 — ${joined}`];
+    return [];
   }
   return list.map((n) => `• ${n.machine.trim() || '機組'}：${n.note.trim() || '全日待命／執場'}`);
 }
@@ -246,10 +242,8 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   const drivenLines = groupRowsOptimized(state.drivenRows);
   if (drivenLines.length > 0) {
     lines.push(...drivenLines);
-    lines.push(...formatIdleSummary(state.machineNotes, 'driven', false));
-  } else {
-    lines.push(...formatIdleSummary(state.machineNotes, 'driven', true));
   }
+  lines.push(...formatIdleSummary(state.machineNotes, 'driven'));
   lines.push('');
 
   // 2. Pre-boring
@@ -260,10 +254,8 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   const pbLines = groupRowsOptimized(state.preboreRows);
   if (pbLines.length > 0) {
     lines.push(...pbLines);
-    lines.push(...formatIdleSummary(state.machineNotes, 'prebore', false));
-  } else {
-    lines.push(...formatIdleSummary(state.machineNotes, 'prebore', true));
   }
+  lines.push(...formatIdleSummary(state.machineNotes, 'prebore'));
   lines.push('');
 
   // 3. Pipe Pile
@@ -279,11 +271,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   if (extraBackfill.length > 0) {
     lines.push(`• 收FL回填完成：${extraBackfill.join('、')}`);
   }
-  if (ppLines.length > 0) {
-    lines.push(...formatIdleSummary(state.machineNotes, 'pipe', false));
-  } else if (extraBackfill.length === 0) {
-    lines.push(...formatIdleSummary(state.machineNotes, 'pipe', true));
-  }
+  lines.push(...formatIdleSummary(state.machineNotes, 'pipe'));
   lines.push('');
 
   let nextSec = 4;
@@ -295,8 +283,6 @@ export function formatWhatsAppReport(state: DailyReportState): string {
     lines.push(`今日進尺：${stats.predrillMeters.toFixed(1)}m`);
     if (pdLines.length > 0) {
       lines.push(...pdLines);
-    } else {
-      lines.push('• 今日無進尺');
     }
     lines.push('');
     nextSec += 1;
