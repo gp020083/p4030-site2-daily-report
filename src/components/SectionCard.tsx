@@ -289,7 +289,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         </div>
                       )}
 
-                      {(section === 'prebore' || section === 'predrill') && (
+                      {(section === 'prebore' || section === 'pipe' || section === 'predrill') && (
                         <button
                           type="button"
                           onClick={() => toggleStatus(row, 'completed')}
@@ -303,36 +303,6 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                           <Check className="h-3 w-3" />
                           完成
                         </button>
-                      )}
-
-                      {section === 'pipe' && (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => toggleStatus(row, 'completed')}
-                            aria-pressed={row.status === 'completed'}
-                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                              row.status === 'completed'
-                                ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
-                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
-                            }`}
-                          >
-                            <Check className="h-3 w-3" />
-                            完成
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleStatus(row, 'backfilled')}
-                            aria-pressed={row.status === 'backfilled'}
-                            className={`whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                              row.status === 'backfilled'
-                                ? 'border-teal-700 bg-teal-700 text-white shadow-2xs'
-                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-teal-500 hover:bg-teal-50'
-                            }`}
-                          >
-                            已回填
-                          </button>
-                        </div>
                       )}
                     </div>
                   </div>

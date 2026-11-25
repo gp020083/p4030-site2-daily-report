@@ -143,7 +143,7 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
       if (tag && /^pre[\s-]*final[\s-]*set$/i.test(tag)) status = 'pre_final_set';
       else if (tag && (/^final[\s-]*set$/i.test(tag) || tag === '收鎚')) status = 'final_set';
       else if (tag === '完孔' || tag === '完成') status = 'completed';
-      else if (tag === '已回填') status = 'backfilled';
+      else if (tag === '已回填') status = section === 'pipe' ? 'progress' : 'backfilled';
       else if (section === 'pipe' && Number.parseFloat(toDepth) >= 13.7) {
         status = 'completed';
       }

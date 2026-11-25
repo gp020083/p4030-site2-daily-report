@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Calendar } from 'pulsoicon-react/icons/calendar';
 import { Check } from 'pulsoicon-react/icons/check';
@@ -19,17 +19,16 @@ import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { SectionCard } from './components/SectionCard';
 import { DEFAULT_BASELINES, MACHINE_PRESETS } from './data/site2Piles';
+import type { BaselineCounts } from './data/site2Piles';
 import type { DailyReportState, HistoryRecord } from './types';
 import {
   computeReportStats,
   formatDisplayDate,
   formatWhatsAppReport,
-  parseBackfillPileIds,
 } from './utils/formatter';
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
-import { validatePileNo } from './utils/pileValidator';
 
-const DRAFT_KEY = 'p4030_s2_draft_v1';
+const DRAFT_KEY = 'p4030_s2_draft_v2';
 const HISTORY_KEY = 'p4030_s2_history_v1';
 
 const REMARK_CHIPS = [
@@ -107,6 +106,8 @@ export function App() {
   const [rawView, setRawView] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [syncingCmt, setSyncingCmt] = useState(false);
+  const [cmtSyncedAt, setCmtSyncedAt] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -124,20 +125,57 @@ export function App() {
     }
   }, [history]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
     }, 3200);
-  };
+  }, []);
+
+  const syncFromCmt = useCallback(
+    async (silent = false) => {
+      setSyncingCmt(true);
+      try {
+        const res = await fetch('/api/cmt-sync', { cache: 'no-store' });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          syncedAt?: string;
+          baselines?: BaselineCounts;
+          error?: string;
+        } | null;
+
+        if (res.ok && data?.ok && data.baselines) {
+          const b = data.baselines;
+          setState((prev) => ({
+            ...prev,
+            baselines: { ...b },
+          }));
+          setCmtSyncedAt(data.syncedAt || new Date().toISOString());
+          if (!silent) {
+            showToast(
+              `已同步 CMT 系統最新紀錄：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal} · 管樁起貨 ${b.pipeWorked}/${b.pipeTotal}`
+            );
+          }
+        } else if (!silent) {
+          showToast(data?.error ? `CMT 同步失敗：${data.error}` : '無法連線 CMT 系統，目前保留本機基準');
+        }
+      } catch {
+        if (!silent) {
+          showToast('無法連線 CMT 系統，目前保留本機基準');
+        }
+      } finally {
+        setSyncingCmt(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    void syncFromCmt(true);
+  }, [syncFromCmt]);
 
   const stats = useMemo(() => computeReportStats(state), [state]);
   const previewText = useMemo(() => formatWhatsAppReport(state), [state]);
-
-  const backfillValidation = useMemo(() => {
-    const ids = parseBackfillPileIds(state.pipeBackfillPiles);
-    return ids.map((id) => ({ id, result: validatePileNo(id, 'pipe') }));
-  }, [state.pipeBackfillPiles]);
 
   const copyText = async (txt: string) => {
     try {
@@ -165,9 +203,9 @@ export function App() {
   const handleLoadSample = () => {
     const parsed = parseLegacyReport(SAMPLE_23_11_TEXT, {
       ...state.baselines,
-      drivenFinalSet: 8,
+      drivenFinalSet: 9,
       preboreCompleted: 15,
-      pipeWorked: 325,
+      pipeWorked: 324,
     });
     setState(parsed);
     showToast('已載入 23/11/2026 範例日報並自動計算米數與狀態');
@@ -305,6 +343,16 @@ export function App() {
               <RotateCcwClock className="h-3.5 w-3.5" />
               歷史 ({history.length})
             </button>
+
+            <button
+              type="button"
+              disabled={syncingCmt}
+              onClick={() => void syncFromCmt(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
+              {syncingCmt ? '同步中...' : '同步 CMT 紀錄'}
+            </button>
           </div>
         </div>
       </header>
@@ -348,7 +396,7 @@ export function App() {
                 {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
               </span>
               <span className="tabular-nums text-[11px] font-bold text-emerald-800">
-                累計 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
+                起貨 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
               </span>
             </div>
           </div>
@@ -426,7 +474,7 @@ export function App() {
             <SectionCard
               section="pipe"
               title="3. Pipe Pile 610mm 管樁牆"
-              subtitle="校驗全部 459 支管樁編號 · 於終點隔離點選「完成」或「已回填」自動計入累計完成支數"
+              subtitle="校驗全部 459 支管樁編號 · 打完於終點隔離點選「完成」即計入起貨累計，不以回填計算"
               accentColor="emerald"
               machines={MACHINE_PRESETS.pipe}
               rows={state.pipeRows}
@@ -444,37 +492,6 @@ export function App() {
                   ...prev,
                   machineNotes: prev.machineNotes.filter((n) => n.id !== id),
                 }))
-              }
-              extraFooter={
-                <div className="mt-3 border-t border-dashed border-[#E2DFD7] pt-3">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    今日另收 FL 回填管樁編號（如只收 FL 無新鑽進尺，可逗號或空格分隔輸入）
-                  </label>
-                  <input
-                    type="text"
-                    value={state.pipeBackfillPiles}
-                    onChange={(e) => setState((prev) => ({ ...prev, pipeBackfillPiles: e.target.value.toUpperCase() }))}
-                    placeholder="例如：PPC1019, PPC1021, PPC1022"
-                    className="mt-1.5 w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3 py-2 text-xs font-semibold uppercase text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
-                  />
-                  {backfillValidation.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {backfillValidation.map(({ id, result }) => (
-                        <span
-                          key={id}
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                            result.severity === 'error'
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {id}
-                          {result.severity === 'error' && result.suggestions[0] ? ` (建議 ${result.suggestions[0]})` : ''}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
               }
             />
 
@@ -555,10 +572,17 @@ export function App() {
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="h-4 w-4 text-slate-600" />
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">累計底數設定 — 截至昨日基準</h3>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      累計底數設定 — 截至昨日基準
+                      {cmtSyncedAt && (
+                        <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          已同步 CMT {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      )}
+                    </h3>
                     <p className="text-[11px] text-slate-500">
                       目前基準：工字 Final Set {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽完成{' '}
-                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁完成{' '}
+                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁起貨{' '}
                       {state.baselines.pipeWorked}/{state.baselines.pipeTotal}
                     </p>
                   </div>
@@ -567,48 +591,62 @@ export function App() {
               </button>
 
               {baselineOpen && (
-                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#EFECE6] pt-3 sm:grid-cols-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
-                    <input
-                      type="number"
-                      value={state.baselines.drivenFinalSet}
-                      onChange={(e) =>
-                        setState((prev) => ({
-                          ...prev,
-                          baselines: { ...prev.baselines, drivenFinalSet: Number(e.target.value) || 0 },
-                        }))
-                      }
-                      className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
-                    />
+                <div className="mt-4 space-y-3 border-t border-[#EFECE6] pt-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
+                      <input
+                        type="number"
+                        value={state.baselines.drivenFinalSet}
+                        onChange={(e) =>
+                          setState((prev) => ({
+                            ...prev,
+                            baselines: { ...prev.baselines, drivenFinalSet: Number(e.target.value) || 0 },
+                          }))
+                        }
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">Pre-bore 已完成底數</label>
+                      <input
+                        type="number"
+                        value={state.baselines.preboreCompleted}
+                        onChange={(e) =>
+                          setState((prev) => ({
+                            ...prev,
+                            baselines: { ...prev.baselines, preboreCompleted: Number(e.target.value) || 0 },
+                          }))
+                        }
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">管樁已起貨底數</label>
+                      <input
+                        type="number"
+                        value={state.baselines.pipeWorked}
+                        onChange={(e) =>
+                          setState((prev) => ({
+                            ...prev,
+                            baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
+                          }))
+                        }
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">Pre-bore 已完成底數</label>
-                    <input
-                      type="number"
-                      value={state.baselines.preboreCompleted}
-                      onChange={(e) =>
-                        setState((prev) => ({
-                          ...prev,
-                          baselines: { ...prev.baselines, preboreCompleted: Number(e.target.value) || 0 },
-                        }))
-                      }
-                      className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">管樁已完成底數</label>
-                    <input
-                      type="number"
-                      value={state.baselines.pipeWorked}
-                      onChange={(e) =>
-                        setState((prev) => ({
-                          ...prev,
-                          baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
-                        }))
-                      }
-                      className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
-                    />
+                  <div className="flex items-center justify-between border-t border-dashed border-[#EFECE6] pt-2.5">
+                    <span className="text-[11px] text-slate-500">資料來源：CMT Piling System 即時 API</span>
+                    <button
+                      type="button"
+                      disabled={syncingCmt}
+                      onClick={() => void syncFromCmt(false)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${syncingCmt ? 'animate-spin' : ''}`} />
+                      {syncingCmt ? '同步中...' : '立即從 CMT 同步'}
+                    </button>
                   </div>
                 </div>
               )}

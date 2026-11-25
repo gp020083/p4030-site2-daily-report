@@ -75,18 +75,11 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
   const preboreCompletedCum = state.baselines.preboreCompleted + preboreCompletedToday;
 
   const pipeMeters = sumSectionMeters(validPipe);
-  const backfilledRowIds = new Set(
-    validPipe.filter((r) => r.status === 'backfilled').map((r) => normalizePileId(r.pileNo).replace(/^S2-/, ''))
-  );
-  const extraBackfillIds = parseBackfillPileIds(state.pipeBackfillPiles);
-  for (const id of extraBackfillIds) {
-    backfilledRowIds.add(id);
-  }
-  const pipeBackfillToday = backfilledRowIds.size;
+  const pipeBackfillToday = 0;
 
   const completedPipeKeys = new Set<string>();
   for (const r of validPipe) {
-    if (r.status === 'completed' || r.status === 'backfilled') {
+    if (r.status === 'completed') {
       const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
       completedPipeKeys.add(cleanId || `row:${r.id}`);
     }
@@ -261,15 +254,11 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   // 3. Pipe Pile
   lines.push('*3. Pipe Pile 610mm 管樁牆*');
   lines.push(
-    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜收FL回填：${stats.pipeBackfillToday}支｜累計完成：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
+    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜累計起貨：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
   );
   const ppLines = groupRowsOptimized(state.pipeRows);
   if (ppLines.length > 0) {
     lines.push(...ppLines);
-  }
-  const extraBackfill = parseBackfillPileIds(state.pipeBackfillPiles);
-  if (extraBackfill.length > 0) {
-    lines.push(`• 收FL回填完成：${extraBackfill.join('、')}`);
   }
   lines.push(...formatIdleSummary(state.machineNotes, 'pipe'));
   lines.push('');
