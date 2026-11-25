@@ -1,0 +1,51 @@
+import type { BaselineCounts } from './data/site2Piles';
+
+export type SectionKey = 'driven' | 'prebore' | 'pipe' | 'predrill';
+
+export type PileStatus = 'progress' | 'completed' | 'final_set' | 'backfilled';
+
+export type FormatMode = 'optimized' | 'classic';
+
+export interface PileEntryRow {
+  id: string;
+  machine: string;
+  pileNo: string;
+  fromDepth: string;
+  toDepth: string;
+  status: PileStatus;
+}
+
+export interface MachineIdleNote {
+  id: string;
+  section: 'driven' | 'prebore' | 'pipe';
+  machine: string;
+  note: string;
+}
+
+export interface DailyReportState {
+  date: string;
+  site: string;
+  formatMode: FormatMode;
+  baselines: BaselineCounts;
+  drivenRows: PileEntryRow[];
+  preboreRows: PileEntryRow[];
+  pipeRows: PileEntryRow[];
+  pipeBackfillPiles: string;
+  machineNotes: MachineIdleNote[];
+  remarks: string;
+  includePredrill: boolean;
+  predrillRows: PileEntryRow[];
+}
+
+export interface HistoryRecord {
+  savedAt: string;
+  date: string;
+  state: DailyReportState;
+  preview: string;
+  summary: {
+    drivenM: number;
+    preboreM: number;
+    pipeM: number;
+    totalM: number;
+  };
+}

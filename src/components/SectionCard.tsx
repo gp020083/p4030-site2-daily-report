@@ -1,0 +1,398 @@
+import React, { useMemo, useState } from 'react';
+import { Check } from 'pulsoicon-react/icons/check';
+import { Plus } from 'pulsoicon-react/icons/plus';
+import { Trash } from 'pulsoicon-react/icons/trash';
+import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
+import type { MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
+import { calcRowDelta, sumSectionMeters } from '../utils/formatter';
+import { filterPileSuggestions, validatePileNo } from '../utils/pileValidator';
+
+interface SectionCardProps {
+  section: SectionKey;
+  title: string;
+  subtitle: string;
+  accentColor: 'amber' | 'orange' | 'emerald' | 'slate';
+  machines: readonly string[];
+  rows: PileEntryRow[];
+  onChangeRows: (rows: PileEntryRow[]) => void;
+  idleNotes?: MachineIdleNote[];
+  onAddIdleNote?: (machine: string) => void;
+  onUpdateIdleNote?: (id: string, patch: Partial<MachineIdleNote>) => void;
+  onRemoveIdleNote?: (id: string) => void;
+  extraFooter?: React.ReactNode;
+}
+
+function makeUid(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+const ACCENT_MAP = {
+  amber: {
+    pill: 'bg-amber-100 text-amber-900 border-amber-300',
+    dot: 'bg-amber-600',
+    btn: 'hover:border-amber-500 hover:bg-amber-50 hover:text-amber-900',
+  },
+  orange: {
+    pill: 'bg-orange-100 text-orange-900 border-orange-300',
+    dot: 'bg-orange-600',
+    btn: 'hover:border-orange-500 hover:bg-orange-50 hover:text-orange-900',
+  },
+  emerald: {
+    pill: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    dot: 'bg-emerald-700',
+    btn: 'hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-900',
+  },
+  slate: {
+    pill: 'bg-slate-200 text-slate-900 border-slate-300',
+    dot: 'bg-slate-700',
+    btn: 'hover:border-slate-500 hover:bg-slate-100 hover:text-slate-900',
+  },
+};
+
+export const SectionCard: React.FC<SectionCardProps> = ({
+  section,
+  title,
+  subtitle,
+  accentColor,
+  machines,
+  rows,
+  onChangeRows,
+  idleNotes = [],
+  onAddIdleNote,
+  onUpdateIdleNote,
+  onRemoveIdleNote,
+  extraFooter,
+}) => {
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const accent = ACCENT_MAP[accentColor];
+  const sectionTotal = useMemo(() => sumSectionMeters(rows), [rows]);
+
+  const addRow = (machine: string) => {
+    const defaultFrom = rows.length > 0 && section === 'pipe' ? '0' : '0';
+    onChangeRows([
+      ...rows,
+      {
+        id: makeUid(section),
+        machine,
+        pileNo: '',
+        fromDepth: defaultFrom,
+        toDepth: '',
+        status: 'progress',
+      },
+    ]);
+  };
+
+  const updateRow = (id: string, patch: Partial<PileEntryRow>) => {
+    onChangeRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const removeRow = (id: string) => {
+    onChangeRows(rows.filter((r) => r.id !== id));
+  };
+
+  const statusOptions: Array<{ value: PileStatus; label: string }> =
+    section === 'driven'
+      ? [
+          { value: 'progress', label: '打進中' },
+          { value: 'final_set', label: '收鎚' },
+        ]
+      : section === 'prebore'
+        ? [
+            { value: 'progress', label: '預鑽中' },
+            { value: 'completed', label: '完孔' },
+          ]
+        : section === 'pipe'
+          ? [
+              { value: 'progress', label: '鑽孔中' },
+              { value: 'completed', label: '完孔' },
+              { value: 'backfilled', label: '已回填' },
+            ]
+          : [
+              { value: 'progress', label: '進行中' },
+              { value: 'completed', label: '已完成' },
+            ];
+
+  return (
+    <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFECE6] pb-3.5">
+        <div className="flex items-start gap-2.5">
+          <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${accent.dot}`} />
+          <div>
+            <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">{title}</h2>
+            <p className="text-xs text-slate-500">{subtitle}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`tabular-nums rounded-full border px-3 py-1 text-xs font-bold ${accent.pill}`}>
+            今日 {sectionTotal.toFixed(1)} m · {rows.filter((r) => r.pileNo.trim()).length} 支
+          </span>
+        </div>
+      </div>
+
+      {/* Quick machine add buttons */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-xs font-medium text-slate-500">快速加樁：</span>
+        {machines.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => addRow(m)}
+            className={`inline-flex items-center gap-1 rounded-lg border border-[#DDD9CF] bg-[#FAF9F5] px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition cursor-pointer ${accent.btn}`}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {m}
+          </button>
+        ))}
+        {onAddIdleNote && section !== 'predrill' && (
+          <button
+            type="button"
+            onClick={() => onAddIdleNote(machines[0] || '')}
+            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-500 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            加無進尺機組狀態
+          </button>
+        )}
+      </div>
+
+      {/* Entry Rows */}
+      <div className="mt-3 space-y-2.5">
+        {rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#E2DFD7] bg-[#FAF9F5] px-4 py-4 text-center text-xs text-slate-500">
+            今日暫無進尺紀錄 — 點選上方機組按鈕即可新增一筆樁位，或保持空白自動輸出「今日無進尺」
+          </div>
+        ) : (
+          rows.map((row) => {
+            const delta = calcRowDelta(row);
+            const validation = validatePileNo(row.pileNo, section);
+            const acList = focusedRowId === row.id ? filterPileSuggestions(row.pileNo, section, 10) : [];
+            const depthInvalid =
+              row.fromDepth.trim() !== '' &&
+              row.toDepth.trim() !== '' &&
+              Number.parseFloat(row.toDepth) < Number.parseFloat(row.fromDepth);
+
+            return (
+              <div
+                key={row.id}
+                className={`rounded-xl border p-2.5 transition ${
+                  validation.severity === 'error'
+                    ? 'border-red-300 bg-red-50/40'
+                    : validation.severity === 'warning'
+                      ? 'border-amber-300 bg-amber-50/30'
+                      : 'border-[#E6E3DC] bg-[#FCFBF8]'
+                }`}
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+                  {/* Machine */}
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500 sm:hidden">機組</label>
+                    <input
+                      type="text"
+                      value={row.machine}
+                      list={`machines-${section}`}
+                      onChange={(e) => updateRow(row.id, { machine: e.target.value.toUpperCase() })}
+                      placeholder="機名"
+                      className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-2 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
+                    />
+                  </div>
+
+                  {/* Pile No. with autocomplete */}
+                  <div className="relative sm:col-span-3">
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500 sm:hidden">樁號</label>
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        value={row.pileNo}
+                        onFocus={() => setFocusedRowId(row.id)}
+                        onBlur={() => setTimeout(() => setFocusedRowId((cur) => (cur === row.id ? null : cur)), 160)}
+                        onChange={(e) => updateRow(row.id, { pileNo: e.target.value.toUpperCase() })}
+                        placeholder={section === 'pipe' ? '如 PPA2027' : section === 'predrill' ? '如 S2-PR19' : '如 AP38'}
+                        className={`w-full rounded-lg border bg-white py-2 pl-2.5 pr-7 text-xs font-bold uppercase text-slate-900 outline-none ${
+                          validation.severity === 'error'
+                            ? 'border-red-400 focus:border-red-600'
+                            : validation.severity === 'ok'
+                              ? 'border-emerald-400 focus:border-emerald-600'
+                              : 'border-[#D8D4CA] focus:border-slate-900'
+                        }`}
+                      />
+                      {validation.severity === 'ok' && (
+                        <Check className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-emerald-600" />
+                      )}
+                      {(validation.severity === 'error' || validation.severity === 'warning') && (
+                        <TriangleAlert
+                          className={`pointer-events-none absolute right-2 h-3.5 w-3.5 ${
+                            validation.severity === 'error' ? 'text-red-500' : 'text-amber-500'
+                          }`}
+                        />
+                      )}
+                    </div>
+
+                    {/* Autocomplete dropdown */}
+                    {focusedRowId === row.id && acList.length > 0 && row.pileNo !== acList[0] && (
+                      <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                        {acList.map((cand) => (
+                          <button
+                            key={cand}
+                            type="button"
+                            onMouseDown={(ev) => {
+                              ev.preventDefault();
+                              updateRow(row.id, { pileNo: cand });
+                              setFocusedRowId(null);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                          >
+                            <span>{cand}</span>
+                            <span className="text-[10px] text-slate-400">點選</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Depth Range */}
+                  <div className="grid grid-cols-5 items-center gap-1.5 sm:col-span-4">
+                    <div className="col-span-2">
+                      <input
+                        type="number"
+                        step="0.1"
+                        inputMode="decimal"
+                        value={row.fromDepth}
+                        onChange={(e) => updateRow(row.id, { fromDepth: e.target.value })}
+                        placeholder="起點"
+                        className="tabular-nums w-full rounded-lg border border-[#D8D4CA] bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900"
+                      />
+                    </div>
+                    <span className="text-center text-xs font-bold text-slate-400">→</span>
+                    <div className="col-span-2">
+                      <input
+                        type="number"
+                        step="0.1"
+                        inputMode="decimal"
+                        value={row.toDepth}
+                        onChange={(e) => updateRow(row.id, { toDepth: e.target.value })}
+                        placeholder="終點 m"
+                        className={`tabular-nums w-full rounded-lg border bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none ${
+                          depthInvalid ? 'border-red-400 focus:border-red-600' : 'border-[#D8D4CA] focus:border-slate-900'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Delta + Status + Delete */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 sm:col-span-3 sm:justify-end">
+                    <span
+                      className={`tabular-nums rounded-md px-2 py-1 text-[11px] font-bold ${
+                        delta > 0 ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      +{delta.toFixed(1)}m
+                    </span>
+
+                    <div className="inline-flex rounded-lg border border-[#DDD9CF] bg-white p-0.5">
+                      {statusOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateRow(row.id, { status: opt.value })}
+                          className={`rounded-md px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            row.status === opt.value
+                              ? opt.value === 'progress'
+                                ? 'bg-slate-800 text-white'
+                                : 'bg-emerald-700 text-white'
+                              : 'text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeRow(row.id)}
+                      aria-label="刪除此行"
+                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Validation feedback or category tag */}
+                {(validation.severity === 'error' ||
+                  validation.severity === 'warning' ||
+                  validation.categoryBadge ||
+                  depthInvalid) && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                    {validation.categoryBadge && (
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
+                        {validation.categoryBadge}
+                      </span>
+                    )}
+                    {depthInvalid && <span className="font-semibold text-red-600">終點深度細過起點，請檢查數字</span>}
+                    {validation.severity !== 'ok' && validation.severity !== 'empty' && validation.message && (
+                      <span className={validation.severity === 'error' ? 'font-semibold text-red-700' : 'font-medium text-amber-800'}>
+                        {validation.message}
+                      </span>
+                    )}
+                    {validation.suggestions.map((sug) => (
+                      <button
+                        key={sug}
+                        type="button"
+                        onClick={() => updateRow(row.id, { pileNo: sug })}
+                        className="rounded-md border border-amber-400 bg-amber-100 px-2 py-0.5 font-bold text-amber-950 transition hover:bg-amber-200 cursor-pointer"
+                      >
+                        改為 {sug}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Idle machine notes */}
+      {idleNotes.length > 0 && onUpdateIdleNote && onRemoveIdleNote && (
+        <div className="mt-3 space-y-2 border-t border-dashed border-[#E2DFD7] pt-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">當日無進尺機組／執場狀態</div>
+          {idleNotes.map((item) => (
+            <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-2">
+              <input
+                type="text"
+                value={item.machine}
+                list={`machines-${section}`}
+                onChange={(e) => onUpdateIdleNote(item.id, { machine: e.target.value.toUpperCase() })}
+                placeholder="機組 如 SC16"
+                className="w-24 rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
+              />
+              <input
+                type="text"
+                value={item.note}
+                onChange={(e) => onUpdateIdleNote(item.id, { note: e.target.value })}
+                placeholder="狀態 如：全日維修保養及執場"
+                className="min-w-[180px] flex-1 rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => onRemoveIdleNote(item.id)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+              >
+                <Trash className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {extraFooter}
+
+      <datalist id={`machines-${section}`}>
+        {machines.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+    </section>
+  );
+};

@@ -1,0 +1,762 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import { Calendar } from 'pulsoicon-react/icons/calendar';
+import { Check } from 'pulsoicon-react/icons/check';
+import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
+import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
+import { Copy } from 'pulsoicon-react/icons/copy';
+import { Hammer } from 'pulsoicon-react/icons/hammer';
+import { Layers } from 'pulsoicon-react/icons/layers';
+import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
+import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
+import { RotateCcwClock } from 'pulsoicon-react/icons/rotate-ccw-clock';
+import { Save } from 'pulsoicon-react/icons/save';
+import { Send } from 'pulsoicon-react/icons/send';
+import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
+import { Sparkles } from 'pulsoicon-react/icons/sparkles';
+import { Upload } from 'pulsoicon-react/icons/upload';
+import { HistoryDrawer } from './components/HistoryDrawer';
+import { ImportModal } from './components/ImportModal';
+import { SectionCard } from './components/SectionCard';
+import { DEFAULT_BASELINES, MACHINE_PRESETS } from './data/site2Piles';
+import type { DailyReportState, HistoryRecord } from './types';
+import {
+  computeReportStats,
+  formatDisplayDate,
+  formatWhatsAppReport,
+  parseBackfillPileIds,
+} from './utils/formatter';
+import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
+import { validatePileNo } from './utils/pileValidator';
+
+const DRAFT_KEY = 'p4030_s2_draft_v1';
+const HISTORY_KEY = 'p4030_s2_history_v1';
+
+const REMARK_CHIPS = [
+  'SC16 上午維修保養，下午執場待入場',
+  'SC10 起 Pre-bore 通及執通場',
+  'EX05 進行工字樁接駁及打進',
+  'P15 跟進 610mm 管樁鑽孔',
+  '今日無異常機械故障',
+];
+
+function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
+  return {
+    date: getTodayHkIso(),
+    site: 'Site 2',
+    formatMode: 'optimized',
+    baselines: { ...baselines },
+    drivenRows: [],
+    preboreRows: [],
+    pipeRows: [],
+    pipeBackfillPiles: '',
+    machineNotes: [],
+    remarks: '',
+    includePredrill: false,
+    predrillRows: [],
+  };
+}
+
+function renderWhatsAppFormattedText(raw: string): React.ReactNode {
+  return raw.split('\n').map((line, i) => {
+    const parts = line.split(/(\*[^*]+\*)/g);
+    return (
+      <div key={i} className={line === '' ? 'h-2.5' : 'leading-relaxed'}>
+        {parts.map((part, j) => {
+          if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+            return (
+              <strong key={j} className="font-bold text-slate-950">
+                {part.slice(1, -1)}
+              </strong>
+            );
+          }
+          return <React.Fragment key={j}>{part}</React.Fragment>;
+        })}
+      </div>
+    );
+  });
+}
+
+export function App() {
+  const [state, setState] = useState<DailyReportState>(() => {
+    try {
+      const saved = localStorage.getItem(DRAFT_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as DailyReportState;
+        if (parsed && typeof parsed.date === 'string') return parsed;
+      }
+    } catch {
+      // ignore corrupted draft
+    }
+    return createEmptyState(DEFAULT_BASELINES);
+  });
+
+  const [history, setHistory] = useState<HistoryRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(HISTORY_KEY);
+      if (saved) return JSON.parse(saved) as HistoryRecord[];
+    } catch {
+      // ignore corrupted history
+    }
+    return [];
+  });
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [baselineOpen, setBaselineOpen] = useState(false);
+  const [rawView, setRawView] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [state]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [history]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((cur) => (cur === msg ? null : cur));
+    }, 3200);
+  };
+
+  const stats = useMemo(() => computeReportStats(state), [state]);
+  const previewText = useMemo(() => formatWhatsAppReport(state), [state]);
+
+  const backfillValidation = useMemo(() => {
+    const ids = parseBackfillPileIds(state.pipeBackfillPiles);
+    return ids.map((id) => ({ id, result: validatePileNo(id, 'pipe') }));
+  }, [state.pipeBackfillPiles]);
+
+  const copyText = async (txt: string) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(txt);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      showToast('已複製完整 WhatsApp 日報到剪貼簿');
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast('瀏覽器阻擋自動複製，請手動全選文字框複製');
+    }
+  };
+
+  const handleLoadSample = () => {
+    const parsed = parseLegacyReport(SAMPLE_23_11_TEXT, {
+      ...state.baselines,
+      drivenFinalSet: 8,
+      preboreCompleted: 15,
+      pipeWorked: 319,
+    });
+    setState(parsed);
+    showToast('已載入 23/11/2026 範例日報並自動計算米數與狀態');
+  };
+
+  const handleImport = (rawText: string) => {
+    const parsed = parseLegacyReport(rawText, state.baselines);
+    setState(parsed);
+    showToast(`已成功匯入 ${formatDisplayDate(parsed.date)} 報表`);
+  };
+
+  const handleClearToday = () => {
+    setState(createEmptyState(state.baselines));
+    showToast('已清空今日進度欄位，累計底數已保留');
+  };
+
+  const handleSaveAndAdvance = () => {
+    const existingIdx = history.findIndex((h) => h.date === state.date);
+    const rec: HistoryRecord = {
+      savedAt: new Date().toISOString(),
+      date: state.date,
+      state,
+      preview: previewText,
+      summary: {
+        drivenM: stats.drivenMeters,
+        preboreM: stats.preboreMeters,
+        pipeM: stats.pipeMeters,
+        totalM: stats.totalMeters,
+      },
+    };
+
+    if (existingIdx >= 0) {
+      const updated = [...history];
+      updated[existingIdx] = rec;
+      setHistory(updated);
+      showToast(`已更新 ${formatDisplayDate(state.date)} 歷史紀錄，累計底數維持不重複累加`);
+      return;
+    }
+
+    setHistory((prev) => [rec, ...prev].slice(0, 30));
+    setState((prev) => ({
+      ...prev,
+      baselines: {
+        ...prev.baselines,
+        drivenFinalSet: stats.drivenFinalSetCum,
+        preboreCompleted: stats.preboreCompletedCum,
+        pipeWorked: stats.pipeWorkedCum,
+      },
+    }));
+    showToast(`已儲存 ${formatDisplayDate(state.date)} 並把最新累計底數結轉至系統`);
+  };
+
+  const addIdleNote = (section: 'driven' | 'prebore' | 'pipe', machine: string) => {
+    setState((prev) => ({
+      ...prev,
+      machineNotes: [
+        ...prev.machineNotes,
+        {
+          id: `idle-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          section,
+          machine,
+          note: '全日維修保養及執場',
+        },
+      ],
+    }));
+  };
+
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(previewText)}`;
+
+  return (
+    <div className="min-h-screen bg-[#F6F5F0] pb-24 text-[#111827] lg:pb-12">
+      {/* Top Toast */}
+      {toast && (
+        <div className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[#E2DFD7] bg-[#F6F5F0]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-sm">
+              <Hammer className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-900">
+                  P4030 SITE 2
+                </span>
+                <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                  地盤每日進度 WhatsApp 生成器
+                </h1>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                自動計算進尺與累計支數 · 支援 2,002 支樁號防錯校驗 · 手機電腦通用
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
+              <Calendar className="h-4 w-4 text-slate-500" />
+              <input
+                type="date"
+                value={state.date}
+                onChange={(e) => setState((prev) => ({ ...prev, date: e.target.value }))}
+                className="bg-transparent text-xs font-bold text-slate-900 outline-none"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              匯入舊報表
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              23/11 範例
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+            >
+              <RotateCcwClock className="h-3.5 w-3.5" />
+              歷史 ({history.length})
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
+        {/* Summary KPI Strip */}
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+        >
+          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
+            <div className="text-[11px] font-semibold text-slate-500">Driven H-Pile 工字樁</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                {stats.drivenMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
+              </span>
+              <span className="tabular-nums text-[11px] font-bold text-amber-800">
+                累計 {stats.drivenFinalSetCum} / {state.baselines.drivenTotal}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
+            <div className="text-[11px] font-semibold text-slate-500">Pre-boring 預鑽孔</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                {stats.preboreMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
+              </span>
+              <span className="tabular-nums text-[11px] font-bold text-orange-800">
+                累計 {stats.preboreCompletedCum} / {state.baselines.preboreTotal}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
+            <div className="text-[11px] font-semibold text-slate-500">Pipe Pile 管樁牆</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="tabular-nums text-xl font-extrabold text-slate-900">
+                {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
+              </span>
+              <span className="tabular-nums text-[11px] font-bold text-emerald-800">
+                累計 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-900 bg-slate-900 p-3.5 text-white shadow-2xs">
+            <div className="text-[11px] font-semibold text-slate-300">今日總生產米數</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="tabular-nums text-xl font-extrabold text-amber-400">
+                {stats.totalMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-300">m</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleClearToday}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                重設今日
+              </button>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Main 2-column workspace */}
+        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          {/* Left Editor Column */}
+          <div className="space-y-4 lg:col-span-7">
+            <SectionCard
+              section="driven"
+              title="1. Driven H-Pile 工字樁"
+              subtitle="校驗 Site 2 全部 1,543 支工字樁號 · 支援標記「打進中」或「收鎚」"
+              accentColor="amber"
+              machines={MACHINE_PRESETS.driven}
+              rows={state.drivenRows}
+              onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
+              idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
+              onAddIdleNote={(m) => addIdleNote('driven', m)}
+              onUpdateIdleNote={(id, patch) =>
+                setState((prev) => ({
+                  ...prev,
+                  machineNotes: prev.machineNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+                }))
+              }
+              onRemoveIdleNote={(id) =>
+                setState((prev) => ({
+                  ...prev,
+                  machineNotes: prev.machineNotes.filter((n) => n.id !== id),
+                }))
+              }
+            />
+
+            <SectionCard
+              section="prebore"
+              title="2. Pre-boring 預鑽孔"
+              subtitle="優先核對 139 支 Pre-bore Schedule 清單（127 Refusal + 12 Pilot）"
+              accentColor="orange"
+              machines={MACHINE_PRESETS.prebore}
+              rows={state.preboreRows}
+              onChangeRows={(preboreRows) => setState((prev) => ({ ...prev, preboreRows }))}
+              idleNotes={state.machineNotes.filter((n) => n.section === 'prebore')}
+              onAddIdleNote={(m) => addIdleNote('prebore', m)}
+              onUpdateIdleNote={(id, patch) =>
+                setState((prev) => ({
+                  ...prev,
+                  machineNotes: prev.machineNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+                }))
+              }
+              onRemoveIdleNote={(id) =>
+                setState((prev) => ({
+                  ...prev,
+                  machineNotes: prev.machineNotes.filter((n) => n.id !== id),
+                }))
+              }
+            />
+
+            <SectionCard
+              section="pipe"
+              title="3. Pipe Pile 610mm 管樁牆"
+              subtitle="校驗全部 459 支管樁編號 · 由 0m 起開鑽將自動累計新施工支數"
+              accentColor="emerald"
+              machines={MACHINE_PRESETS.pipe}
+              rows={state.pipeRows}
+              onChangeRows={(pipeRows) => setState((prev) => ({ ...prev, pipeRows }))}
+              idleNotes={state.machineNotes.filter((n) => n.section === 'pipe')}
+              onAddIdleNote={(m) => addIdleNote('pipe', m)}
+              onUpdateIdleNote={(id, patch) =>
+                setState((prev) => ({
+                  ...prev,
+                  machineNotes: prev.machineNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+                }))
+              }
+              onRemoveIdleNote={(id) =>
+                setState((prev) => ({
+                  ...prev,
+                  machineNotes: prev.machineNotes.filter((n) => n.id !== id),
+                }))
+              }
+              extraFooter={
+                <div className="mt-3 border-t border-dashed border-[#E2DFD7] pt-3">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    今日另收 FL 回填管樁編號（如只收 FL 無新鑽進尺，可逗號或空格分隔輸入）
+                  </label>
+                  <input
+                    type="text"
+                    value={state.pipeBackfillPiles}
+                    onChange={(e) => setState((prev) => ({ ...prev, pipeBackfillPiles: e.target.value.toUpperCase() }))}
+                    placeholder="例如：PPC1019, PPC1021, PPC1022"
+                    className="mt-1.5 w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3 py-2 text-xs font-semibold uppercase text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+                  />
+                  {backfillValidation.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {backfillValidation.map(({ id, result }) => (
+                        <span
+                          key={id}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                            result.severity === 'error'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {id}
+                          {result.severity === 'error' && result.suggestions[0] ? ` (建議 ${result.suggestions[0]})` : ''}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              }
+            />
+
+            {/* Optional Pre-drill Section Toggle */}
+            <div className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-slate-600" />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">附加 Pre-drill 預鑽進度（可選）</h3>
+                    <p className="text-[11px] text-slate-500">校驗 S2-PR01 至 S2-PR53 編號，平時無需輸出可保持關閉</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setState((prev) => ({ ...prev, includePredrill: !prev.includePredrill }))}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    state.includePredrill ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {state.includePredrill ? '已啟用' : '啟用此欄'}
+                </button>
+              </div>
+              {state.includePredrill && (
+                <div className="mt-3">
+                  <SectionCard
+                    section="predrill"
+                    title="Pre-drill 預鑽工程"
+                    subtitle="S2-PR01 至 S2-PR53 鑽探進度"
+                    accentColor="slate"
+                    machines={MACHINE_PRESETS.predrill}
+                    rows={state.predrillRows}
+                    onChangeRows={(predrillRows) => setState((prev) => ({ ...prev, predrillRows }))}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Remarks Card */}
+            <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs sm:p-5">
+              <h2 className="text-base font-bold text-slate-900">4. 備註及機械動態</h2>
+              <p className="text-xs text-slate-500">每行或以分號「;」分隔一項，輸出時自動排版為清單</p>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {REMARK_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        remarks: prev.remarks.trim() ? `${prev.remarks.trim()}\n${chip}` : chip,
+                      }))
+                    }
+                    className="rounded-lg border border-[#DDD9CF] bg-[#FAF9F5] px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={4}
+                value={state.remarks}
+                onChange={(e) => setState((prev) => ({ ...prev, remarks: e.target.value }))}
+                placeholder="輸入機械維修、執場、轉位或其他交帶事項..."
+                className="mt-3 w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] p-3 text-xs leading-relaxed text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+              />
+            </section>
+
+            {/* Collapsible Baselines Editor */}
+            <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setBaselineOpen((v) => !v)}
+                className="flex w-full items-center justify-between text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-slate-600" />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">累計底數設定（Baselines）</h3>
+                    <p className="text-[11px] text-slate-500">
+                      目前基準：工字收鎚 {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽完孔{' '}
+                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁已開鑽{' '}
+                      {state.baselines.pipeWorked}/{state.baselines.pipeTotal}
+                    </p>
+                  </div>
+                </div>
+                {baselineOpen ? <ChevronUp className="h-4 w-4 text-slate-500" /> : <ChevronDown className="h-4 w-4 text-slate-500" />}
+              </button>
+
+              {baselineOpen && (
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#EFECE6] pt-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600">工字樁已收鎚底數</label>
+                    <input
+                      type="number"
+                      value={state.baselines.drivenFinalSet}
+                      onChange={(e) =>
+                        setState((prev) => ({
+                          ...prev,
+                          baselines: { ...prev.baselines, drivenFinalSet: Number(e.target.value) || 0 },
+                        }))
+                      }
+                      className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600">Pre-bore 已完孔底數</label>
+                    <input
+                      type="number"
+                      value={state.baselines.preboreCompleted}
+                      onChange={(e) =>
+                        setState((prev) => ({
+                          ...prev,
+                          baselines: { ...prev.baselines, preboreCompleted: Number(e.target.value) || 0 },
+                        }))
+                      }
+                      className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600">管樁累計施工底數</label>
+                    <input
+                      type="number"
+                      value={state.baselines.pipeWorked}
+                      onChange={(e) =>
+                        setState((prev) => ({
+                          ...prev,
+                          baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
+                        }))
+                      }
+                      className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Right Sticky WhatsApp Preview Column */}
+          <aside className="lg:sticky lg:top-20 lg:col-span-5">
+            <div className="overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white shadow-md">
+              {/* Preview Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E2DA] bg-slate-900 px-4 py-3 text-white">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="h-4 w-4 text-emerald-400" />
+                  <span className="text-sm font-bold">WhatsApp 即時預覽</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="inline-flex rounded-lg bg-slate-800 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setState((prev) => ({ ...prev, formatMode: 'optimized' }))}
+                      className={`rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
+                        state.formatMode === 'optimized' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      標準優化版
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setState((prev) => ({ ...prev, formatMode: 'classic' }))}
+                      className={`rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
+                        state.formatMode === 'classic' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      精簡舊版
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setRawView((v) => !v)}
+                    className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+                  >
+                    {rawView ? '氣泡效果' : '純文字'}
+                  </button>
+                </div>
+              </div>
+
+              {/* WhatsApp Chat Surface */}
+              <div className="bg-[#EFEAE2] p-4">
+                {rawView ? (
+                  <textarea
+                    readOnly
+                    rows={16}
+                    value={previewText}
+                    onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+                    className="w-full rounded-xl border border-[#DFDCD3] bg-white p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none"
+                  />
+                ) : (
+                  <div className="rounded-2xl rounded-tr-xs border border-[#CDE6BA] bg-[#E7FFDB] p-4 text-[13px] text-slate-900 shadow-xs">
+                    {renderWhatsAppFormattedText(previewText)}
+                    <div className="mt-2 flex items-center justify-end gap-1 text-[10px] font-medium text-emerald-800/70">
+                      <span>{formatDisplayDate(state.date)}</span>
+                      <span>✓✓</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-2.5 border-t border-[#EFECE6] bg-white p-4">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => copyText(previewText)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 cursor-pointer"
+                  >
+                    {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                    {copied ? '已複製完成' : '一鍵複製日報'}
+                  </button>
+
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#128C7E] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#0F766A]"
+                  >
+                    <Send className="h-4 w-4" />
+                    直接傳送 WhatsApp
+                  </a>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSaveAndAdvance}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-4 py-2.5 text-xs font-bold text-slate-800 transition hover:border-slate-400 hover:bg-slate-100 cursor-pointer"
+                >
+                  <Save className="h-4 w-4 text-amber-700" />
+                  儲存今日並更新累計底數
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      {/* Mobile Sticky Bottom Action Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#DFDCD3] bg-white/95 px-4 py-2.5 backdrop-blur lg:hidden">
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold text-slate-500">今日總生產</div>
+          <div className="tabular-nums text-sm font-extrabold text-slate-900">{stats.totalMeters.toFixed(1)} m</div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => copyText(previewText)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white"
+          >
+            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+            複製日報
+          </button>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C7E] px-3.5 py-2.5 text-xs font-bold text-white"
+          >
+            <Send className="h-4 w-4" />
+            WhatsApp
+          </a>
+        </div>
+      </div>
+
+      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} />
+
+      <HistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        records={history}
+        onLoad={(rec) => {
+          setState(rec.state);
+          showToast(`已載入 ${formatDisplayDate(rec.date)} 日報`);
+        }}
+        onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
+        onCopyText={copyText}
+      />
+    </div>
+  );
+}
+
+export default App;
