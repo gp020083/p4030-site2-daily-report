@@ -161,7 +161,7 @@ export function validatePileNo(raw: string, section: SectionKey): PileValidation
       normalized: norm,
       isValid: false,
       severity: 'error',
-      message: '不在 Site 2 459 支 610mm 管樁清單內',
+      message: '不在 Site 2 管樁清單內',
       suggestions,
     };
   }

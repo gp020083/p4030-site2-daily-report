@@ -28,7 +28,8 @@ import {
 } from './utils/formatter';
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
 
-const DRAFT_KEY = 'p4030_s2_draft_v2';
+const DRAFT_KEY = 'p4030_s2_draft_v3';
+const LEGACY_DRAFT_KEY = 'p4030_s2_draft_v2';
 const HISTORY_KEY = 'p4030_s2_history_v1';
 const ZONES_CACHE_KEY = 'p4030_s2_zones_v1';
 
@@ -36,7 +37,7 @@ const REMARK_CHIPS = [
   'SC16 上午維修保養，下午執場待入場',
   'SC10 起 Pre-bore 通及執通場',
   'EX05 進行工字樁接駁及打進',
-  'P15 跟進 610mm 管樁鑽孔',
+  'P15 跟進管樁鑽孔',
   '今日無異常機械故障',
 ];
 
@@ -85,6 +86,13 @@ export function App() {
       if (saved) {
         const parsed = JSON.parse(saved) as DailyReportState;
         if (parsed && typeof parsed.date === 'string') return parsed;
+      }
+      const legacySaved = localStorage.getItem(LEGACY_DRAFT_KEY);
+      if (legacySaved) {
+        const parsed = JSON.parse(legacySaved) as DailyReportState;
+        if (parsed && typeof parsed.date === 'string') {
+          return { ...parsed, baselines: { ...DEFAULT_BASELINES } };
+        }
       }
     } catch {
       // ignore corrupted draft
@@ -158,10 +166,18 @@ export function App() {
 
         if (res.ok && data?.ok && data.baselines) {
           const b = data.baselines;
-          setState((prev) => ({
-            ...prev,
-            baselines: { ...b },
-          }));
+          if (!silent) {
+            setState((prev) => ({
+              ...prev,
+              baselines: {
+                ...prev.baselines,
+                drivenFinalSet: b.drivenFinalSet,
+                drivenTotal: b.drivenTotal,
+                preboreCompleted: b.preboreCompleted,
+                preboreTotal: b.preboreTotal,
+              },
+            }));
+          }
           if (data.pileZones && Object.keys(data.pileZones).length > 0) {
             setLiveZones(data.pileZones);
             try {
@@ -173,7 +189,7 @@ export function App() {
           setCmtSyncedAt(data.syncedAt || new Date().toISOString());
           if (!silent) {
             showToast(
-              `已同步 CMT 系統最新紀錄：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal} · 管樁起貨 ${b.pipeWorked}/${b.pipeTotal}`
+              `已同步 CMT 系統最新紀錄：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal}`
             );
           }
         } else if (!silent) {
@@ -416,7 +432,7 @@ export function App() {
                 {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
               </span>
               <span className="tabular-nums text-[11px] font-bold text-emerald-800">
-                起貨 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
+                今日起貨 {stats.pipeCompletedToday} 支
               </span>
             </div>
           </div>
@@ -495,8 +511,8 @@ export function App() {
 
             <SectionCard
               section="pipe"
-              title="3. Pipe Pile 610mm 管樁牆"
-              subtitle="校驗全部 459 支管樁編號 · 打完於終點隔離點選「完成」即計入起貨累計，不以回填計算"
+              title="3. Pipe Pile 管樁牆"
+              subtitle="校驗 Site 2 管樁編號 · 打完於終點隔離點選「完成」即計入今日起貨支數"
               accentColor="emerald"
               machines={MACHINE_PRESETS.pipe}
               rows={state.pipeRows}
@@ -596,7 +612,7 @@ export function App() {
                   <SlidersHorizontal className="h-4 w-4 text-slate-600" />
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      累計底數設定 — 截至昨日基準
+                      累計底數設定 — 25/11/2026 Daily 基準
                       {cmtSyncedAt && (
                         <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                           已同步 CMT {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
@@ -605,8 +621,7 @@ export function App() {
                     </h3>
                     <p className="text-[11px] text-slate-500">
                       目前基準：工字 Final Set {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽完成{' '}
-                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁起貨{' '}
-                      {state.baselines.pipeWorked}/{state.baselines.pipeTotal}
+                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal}
                     </p>
                   </div>
                 </div>
@@ -615,7 +630,7 @@ export function App() {
 
               {baselineOpen && (
                 <div className="mt-4 space-y-3 border-t border-[#EFECE6] pt-3">
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
                       <input
@@ -644,32 +659,30 @@ export function App() {
                         className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
                       />
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600">管樁已起貨底數</label>
-                      <input
-                        type="number"
-                        value={state.baselines.pipeWorked}
-                        onChange={(e) =>
-                          setState((prev) => ({
-                            ...prev,
-                            baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
-                          }))
-                        }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
-                      />
-                    </div>
                   </div>
-                  <div className="flex items-center justify-between border-t border-dashed border-[#EFECE6] pt-2.5">
-                    <span className="text-[11px] text-slate-500">資料來源：CMT Piling System 即時 API</span>
-                    <button
-                      type="button"
-                      disabled={syncingCmt}
-                      onClick={() => void syncFromCmt(false)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
-                    >
-                      <RefreshCw className={`h-3 w-3 ${syncingCmt ? 'animate-spin' : ''}`} />
-                      {syncingCmt ? '同步中...' : '立即從 CMT 同步'}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
+                    <span className="text-[11px] text-slate-500">預設為 25/11/2026 Daily 基準</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
+                          showToast('已重設為 25/11/2026 Daily 基準：工字 9/1543 · 預鑽 18/140');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                      >
+                        重設為 25/11 基準
+                      </button>
+                      <button
+                        type="button"
+                        disabled={syncingCmt}
+                        onClick={() => void syncFromCmt(false)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${syncingCmt ? 'animate-spin' : ''}`} />
+                        {syncingCmt ? '同步中...' : '從 CMT 同步'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

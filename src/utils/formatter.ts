@@ -261,9 +261,9 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   lines.push('');
 
   // 3. Pipe Pile
-  lines.push('*3. Pipe Pile 610mm 管樁牆*');
+  lines.push('*3. Pipe Pile 管樁牆*');
   lines.push(
-    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜累計起貨：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
+    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支`
   );
   const ppLines = groupRowsOptimized(state.pipeRows, showZone, liveZones);
   if (ppLines.length > 0) {
