@@ -4,6 +4,7 @@ import { Plus } from 'pulsoicon-react/icons/plus';
 import { Trash } from 'pulsoicon-react/icons/trash';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type { MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
+import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
 import { calcRowDelta, sumSectionMeters } from '../utils/formatter';
 import { filterPileSuggestions, validatePileNo } from '../utils/pileValidator';
 
@@ -14,6 +15,7 @@ interface SectionCardProps {
   accentColor: 'amber' | 'orange' | 'emerald' | 'slate';
   machines: readonly string[];
   rows: PileEntryRow[];
+  liveZones?: Record<string, string>;
   onChangeRows: (rows: PileEntryRow[]) => void;
   idleNotes?: MachineIdleNote[];
   onAddIdleNote?: (machine: string) => void;
@@ -56,6 +58,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   accentColor,
   machines,
   rows,
+  liveZones,
   onChangeRows,
   idleNotes = [],
   onAddIdleNote,
@@ -147,6 +150,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
           rows.map((row) => {
             const delta = calcRowDelta(row);
             const validation = validatePileNo(row.pileNo, section);
+            const pileZone = row.pileNo.trim() ? getPileZone(row.pileNo, liveZones) : undefined;
             const acList = focusedRowId === row.id ? filterPileSuggestions(row.pileNo, section, 10) : [];
             const depthInvalid =
               row.fromDepth.trim() !== '' &&
@@ -212,21 +216,30 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     {/* Autocomplete dropdown */}
                     {focusedRowId === row.id && acList.length > 0 && row.pileNo !== acList[0] && (
                       <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                        {acList.map((cand) => (
-                          <button
-                            key={cand}
-                            type="button"
-                            onMouseDown={(ev) => {
-                              ev.preventDefault();
-                              updateRow(row.id, { pileNo: cand });
-                              setFocusedRowId(null);
-                            }}
-                            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
-                          >
-                            <span>{cand}</span>
-                            <span className="text-[10px] text-slate-400">點選</span>
-                          </button>
-                        ))}
+                        {acList.map((cand) => {
+                          const candZone = getPileZone(cand, liveZones);
+                          return (
+                            <button
+                              key={cand}
+                              type="button"
+                              onMouseDown={(ev) => {
+                                ev.preventDefault();
+                                updateRow(row.id, { pileNo: cand });
+                                setFocusedRowId(null);
+                              }}
+                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                            >
+                              <span>{cand}</span>
+                              {candZone ? (
+                                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getZoneBadgeClass(candZone)}`}>
+                                  Zone {candZone}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">點選</span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -328,12 +341,18 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   </div>
                 </div>
 
-                {/* Validation feedback or category tag */}
+                {/* Validation feedback, zone tag, or category tag */}
                 {(validation.severity === 'error' ||
                   validation.severity === 'warning' ||
                   validation.categoryBadge ||
+                  pileZone ||
                   depthInvalid) && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                    {pileZone && (
+                      <span className={`rounded border px-1.5 py-0.5 font-bold ${getZoneBadgeClass(pileZone)}`}>
+                        Zone {pileZone}
+                      </span>
+                    )}
                     {validation.categoryBadge && (
                       <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
                         {validation.categoryBadge}

@@ -26,6 +26,7 @@ export interface DailyReportState {
   date: string;
   site: string;
   formatMode: FormatMode;
+  showZone?: boolean;
   baselines: BaselineCounts;
   drivenRows: PileEntryRow[];
   preboreRows: PileEntryRow[];

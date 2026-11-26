@@ -127,8 +127,8 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
       content = inlineMach[2].trim();
     }
 
-    // Parse pile ranges separated by 、 or ,
-    const entryRegex = /([A-Za-z0-9-]+)\s+(\d+(?:\.\d+)?)\s*[-–~]\s*(\d+(?:\.\d+)?)\s*m?(?:\s*\[(pre[\s-]*final[\s-]*set|final[\s-]*set|收鎚|完成|完孔|已回填)\])?/gi;
+    // Parse pile ranges separated by 、 or , (ignoring optional inline Zone badge)
+    const entryRegex = /([A-Za-z0-9-]+)(?:\s*[\[(]\s*Zone\s+[A-Za-z0-9 &]+\s*[\])])?\s+(\d+(?:\.\d+)?)\s*[-–~]\s*(\d+(?:\.\d+)?)\s*m?(?:\s*\[(pre[\s-]*final[\s-]*set|final[\s-]*set|收鎚|完成|完孔|已回填)\])?/gi;
     let match: RegExpExecArray | null;
     let matchedAny = false;
     while ((match = entryRegex.exec(content)) !== null) {

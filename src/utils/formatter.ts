@@ -1,4 +1,5 @@
 import type { DailyReportState, MachineIdleNote, PileEntryRow } from '../types';
+import { getPileZone } from '../data/site2Zones';
 import { normalizePileId } from './pileValidator';
 
 export function round1(val: number): number {
@@ -107,21 +108,28 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
   };
 }
 
-function formatEntryToken(row: PileEntryRow, includeStatusTag: boolean): string {
+function formatEntryToken(
+  row: PileEntryRow,
+  includeStatusTag: boolean,
+  showZone: boolean,
+  liveZones?: Record<string, string>
+): string {
   const pid = normalizePileId(row.pileNo) || '未填樁號';
+  const zone = showZone && row.pileNo.trim() ? getPileZone(row.pileNo, liveZones) : undefined;
+  const zoneStr = zone ? ` [Zone ${zone}]` : '';
   const f = formatDepthValue(row.fromDepth);
   const t = formatDepthValue(row.toDepth);
   const rangeStr = row.fromDepth.trim() !== '' || row.toDepth.trim() !== '' ? ` ${f}-${t}m` : '';
-  if (!includeStatusTag) return `${pid}${rangeStr}`;
+  if (!includeStatusTag) return `${pid}${zoneStr}${rangeStr}`;
   let tag = '';
   if (row.status === 'final_set') tag = ' [Final Set]';
   else if (row.status === 'pre_final_set') tag = ' [Pre-final Set]';
   else if (row.status === 'completed') tag = ' [完成]';
   else if (row.status === 'backfilled') tag = ' [已回填]';
-  return `${pid}${rangeStr}${tag}`;
+  return `${pid}${zoneStr}${rangeStr}${tag}`;
 }
 
-function groupRowsOptimized(rows: PileEntryRow[]): string[] {
+function groupRowsOptimized(rows: PileEntryRow[], showZone: boolean, liveZones?: Record<string, string>): string[] {
   const valid = rows.filter((r) => r.pileNo.trim() || calcRowDelta(r) > 0);
   if (valid.length === 0) return [];
 
@@ -142,10 +150,10 @@ function groupRowsOptimized(rows: PileEntryRow[]): string[] {
     const doneItems = list.filter((r) => r.status !== 'progress');
     const progItems = list.filter((r) => r.status === 'progress');
     if (doneItems.length > 0 && progItems.length > 0) {
-      lines.push(`• ${m}：${doneItems.map((r) => formatEntryToken(r, true)).join('、')}`);
-      lines.push(`• ${m}：${progItems.map((r) => formatEntryToken(r, true)).join('、')}`);
+      lines.push(`• ${m}：${doneItems.map((r) => formatEntryToken(r, true, showZone, liveZones)).join('、')}`);
+      lines.push(`• ${m}：${progItems.map((r) => formatEntryToken(r, true, showZone, liveZones)).join('、')}`);
     } else {
-      lines.push(`• ${m}：${list.map((r) => formatEntryToken(r, true)).join('、')}`);
+      lines.push(`• ${m}：${list.map((r) => formatEntryToken(r, true, showZone, liveZones)).join('、')}`);
     }
   }
   return lines;
@@ -159,9 +167,10 @@ function formatIdleSummary(notes: MachineIdleNote[], section: 'driven' | 'prebor
   return list.map((n) => `• ${n.machine.trim() || '機組'}：${n.note.trim() || '全日待命／執場'}`);
 }
 
-export function formatWhatsAppReport(state: DailyReportState): string {
+export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record<string, string>): string {
   const stats = computeReportStats(state);
   const dateStr = formatDisplayDate(state.date);
+  const showZone = state.showZone !== false;
 
   if (state.formatMode === 'classic') {
     const out: string[] = [dateStr, state.site || 'Site 2', ''];
@@ -180,7 +189,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
     }
     for (const [m, list] of drivenByM) {
       out.push(`${m}：`);
-      for (const r of list) out.push(formatEntryToken(r, false));
+      for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
     }
     out.push('');
 
@@ -194,7 +203,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
     }
     for (const [m, list] of pbByM) {
       out.push(`${m}：`);
-      for (const r of list) out.push(formatEntryToken(r, false));
+      for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
     }
     out.push('');
 
@@ -208,7 +217,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
     }
     for (const [m, list] of ppByM) {
       out.push(m);
-      for (const r of list) out.push(formatEntryToken(r, false));
+      for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
       out.push('');
     }
     const remarkClean = state.remarks
@@ -232,7 +241,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
       ? `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Pre-final Set：${stats.drivenPreFinalSetToday}支｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`
       : `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`;
   lines.push(drivenSummary);
-  const drivenLines = groupRowsOptimized(state.drivenRows);
+  const drivenLines = groupRowsOptimized(state.drivenRows, showZone, liveZones);
   if (drivenLines.length > 0) {
     lines.push(...drivenLines);
   }
@@ -244,7 +253,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   lines.push(
     `今日進尺：${stats.preboreMeters.toFixed(1)}m｜完成：${stats.preboreCompletedToday}支｜累計完成：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
   );
-  const pbLines = groupRowsOptimized(state.preboreRows);
+  const pbLines = groupRowsOptimized(state.preboreRows, showZone, liveZones);
   if (pbLines.length > 0) {
     lines.push(...pbLines);
   }
@@ -256,7 +265,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
   lines.push(
     `今日進尺：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜累計起貨：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
   );
-  const ppLines = groupRowsOptimized(state.pipeRows);
+  const ppLines = groupRowsOptimized(state.pipeRows, showZone, liveZones);
   if (ppLines.length > 0) {
     lines.push(...ppLines);
   }
@@ -267,7 +276,7 @@ export function formatWhatsAppReport(state: DailyReportState): string {
 
   // Optional Pre-drill
   if (state.includePredrill) {
-    const pdLines = groupRowsOptimized(state.predrillRows);
+    const pdLines = groupRowsOptimized(state.predrillRows, showZone, liveZones);
     lines.push(`*${nextSec}. Pre-drill 預鑽*`);
     lines.push(`今日進尺：${stats.predrillMeters.toFixed(1)}m`);
     if (pdLines.length > 0) {

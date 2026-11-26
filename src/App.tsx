@@ -30,6 +30,7 @@ import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/par
 
 const DRAFT_KEY = 'p4030_s2_draft_v2';
 const HISTORY_KEY = 'p4030_s2_history_v1';
+const ZONES_CACHE_KEY = 'p4030_s2_zones_v1';
 
 const REMARK_CHIPS = [
   'SC16 上午維修保養，下午執場待入場',
@@ -44,6 +45,7 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
     date: getTodayHkIso(),
     site: 'Site 2',
     formatMode: 'optimized',
+    showZone: true,
     baselines: { ...baselines },
     drivenRows: [],
     preboreRows: [],
@@ -108,6 +110,15 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [syncingCmt, setSyncingCmt] = useState(false);
   const [cmtSyncedAt, setCmtSyncedAt] = useState<string | null>(null);
+  const [liveZones, setLiveZones] = useState<Record<string, string>>(() => {
+    try {
+      const saved = localStorage.getItem(ZONES_CACHE_KEY);
+      if (saved) return JSON.parse(saved) as Record<string, string>;
+    } catch {
+      // ignore corrupted zone cache
+    }
+    return {};
+  });
 
   useEffect(() => {
     try {
@@ -141,6 +152,7 @@ export function App() {
           ok?: boolean;
           syncedAt?: string;
           baselines?: BaselineCounts;
+          pileZones?: Record<string, string>;
           error?: string;
         } | null;
 
@@ -150,6 +162,14 @@ export function App() {
             ...prev,
             baselines: { ...b },
           }));
+          if (data.pileZones && Object.keys(data.pileZones).length > 0) {
+            setLiveZones(data.pileZones);
+            try {
+              localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(data.pileZones));
+            } catch {
+              // ignore storage quota errors
+            }
+          }
           setCmtSyncedAt(data.syncedAt || new Date().toISOString());
           if (!silent) {
             showToast(
@@ -175,7 +195,7 @@ export function App() {
   }, [syncFromCmt]);
 
   const stats = useMemo(() => computeReportStats(state), [state]);
-  const previewText = useMemo(() => formatWhatsAppReport(state), [state]);
+  const previewText = useMemo(() => formatWhatsAppReport(state, liveZones), [state, liveZones]);
 
   const copyText = async (txt: string) => {
     try {
@@ -430,6 +450,7 @@ export function App() {
               accentColor="amber"
               machines={MACHINE_PRESETS.driven}
               rows={state.drivenRows}
+              liveZones={liveZones}
               onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
               onAddIdleNote={(m) => addIdleNote('driven', m)}
@@ -454,6 +475,7 @@ export function App() {
               accentColor="orange"
               machines={MACHINE_PRESETS.prebore}
               rows={state.preboreRows}
+              liveZones={liveZones}
               onChangeRows={(preboreRows) => setState((prev) => ({ ...prev, preboreRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'prebore')}
               onAddIdleNote={(m) => addIdleNote('prebore', m)}
@@ -478,6 +500,7 @@ export function App() {
               accentColor="emerald"
               machines={MACHINE_PRESETS.pipe}
               rows={state.pipeRows}
+              liveZones={liveZones}
               onChangeRows={(pipeRows) => setState((prev) => ({ ...prev, pipeRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'pipe')}
               onAddIdleNote={(m) => addIdleNote('pipe', m)}
@@ -684,6 +707,18 @@ export function App() {
                       精簡舊版
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setState((prev) => ({ ...prev, showZone: prev.showZone === false }))}
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      state.showZone !== false
+                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    {state.showZone !== false ? '顯示 Zone ✓' : '隱藏 Zone'}
+                  </button>
 
                   <button
                     type="button"

@@ -70,6 +70,37 @@ export default async function handler(req, res) {
     const pipeWorked = pipe.filter(isPipeFinished).length;
     const pipeTotal = pipe.length;
 
+    const pileZones = {};
+    try {
+      const zoningRes = await fetch(`${baseUrl}/api/zoning-plan`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (zoningRes.ok) {
+        const zoningData = await zoningRes.json();
+        const zonesList = Array.isArray(zoningData?.zones) ? zoningData.zones : [];
+        const zoneNameById = new Map();
+        for (const z of zonesList) {
+          if (z && z.id && z.name && (!z.site || z.site === 'Site 2')) {
+            zoneNameById.set(String(z.id), String(z.name).trim());
+          }
+        }
+        const assignments = zoningData?.assignments && typeof zoningData.assignments === 'object' ? zoningData.assignments : {};
+        for (const r of s2) {
+          const rid = r.id != null ? String(r.id) : '';
+          const rawPileNo = String(r.pileNo || '').trim().toUpperCase().replace(/^S2-/, '');
+          if (!rawPileNo) continue;
+          const assignedZoneId = assignments[rid] ?? assignments[String(r.pileNo || '')] ?? assignments[rawPileNo];
+          if (!assignedZoneId) continue;
+          const zoneName = zoneNameById.get(String(assignedZoneId));
+          if (zoneName && zoneName !== '未分區') {
+            pileZones[rawPileNo] = zoneName;
+          }
+        }
+      }
+    } catch {
+      // Optional live zoning overlay; fall back to bundled static map on client
+    }
+
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({
       ok: true,
@@ -82,6 +113,7 @@ export default async function handler(req, res) {
         pipeWorked,
         pipeTotal,
       },
+      pileZones,
     });
   } catch (err) {
     res.status(500).json({
