@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "motion": "^12.0.0",
     "pulsoicon-react": "latest",
     "react": "^19.0.0",

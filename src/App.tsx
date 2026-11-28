@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Calendar } from 'pulsoicon-react/icons/calendar';
 import { Check } from 'pulsoicon-react/icons/check';
 import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
 import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
+import { Cloud } from 'pulsoicon-react/icons/cloud';
 import { Copy } from 'pulsoicon-react/icons/copy';
 import { Hammer } from 'pulsoicon-react/icons/hammer';
 import { Layers } from 'pulsoicon-react/icons/layers';
@@ -28,10 +29,34 @@ import {
 } from './utils/formatter';
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
 
-const DRAFT_KEY = 'p4030_s2_draft_v3';
-const LEGACY_DRAFT_KEY = 'p4030_s2_draft_v2';
+const DRAFT_KEY = 'p4030_s2_draft_v4';
+const LEGACY_DRAFT_KEYS = ['p4030_s2_draft_v3', 'p4030_s2_draft_v2'];
 const HISTORY_KEY = 'p4030_s2_history_v1';
 const ZONES_CACHE_KEY = 'p4030_s2_zones_v1';
+const DEVICE_ID_KEY = 'p4030_s2_device_id';
+const UPDATED_AT_KEY = 'p4030_s2_updated_at';
+
+function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_KEY);
+    if (existing) return existing;
+    const created = `dev-${Math.random().toString(36).slice(2, 8)}-${Date.now().toString(36)}`;
+    localStorage.setItem(DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return `dev-${Date.now().toString(36)}`;
+  }
+}
+
+function readStoredUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(UPDATED_AT_KEY);
+    const n = raw ? Number(raw) : 0;
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return 0;
+  }
+}
 
 const REMARK_CHIPS = [
   'SC16 上午維修保養，下午執場待入場',
@@ -87,11 +112,13 @@ export function App() {
         const parsed = JSON.parse(saved) as DailyReportState;
         if (parsed && typeof parsed.date === 'string') return parsed;
       }
-      const legacySaved = localStorage.getItem(LEGACY_DRAFT_KEY);
-      if (legacySaved) {
-        const parsed = JSON.parse(legacySaved) as DailyReportState;
-        if (parsed && typeof parsed.date === 'string') {
-          return { ...parsed, baselines: { ...DEFAULT_BASELINES } };
+      for (const oldKey of LEGACY_DRAFT_KEYS) {
+        const legacySaved = localStorage.getItem(oldKey);
+        if (legacySaved) {
+          const parsed = JSON.parse(legacySaved) as DailyReportState;
+          if (parsed && typeof parsed.date === 'string') {
+            return { ...parsed, baselines: { ...DEFAULT_BASELINES } };
+          }
         }
       }
     } catch {
@@ -118,6 +145,15 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [syncingCmt, setSyncingCmt] = useState(false);
   const [cmtSyncedAt, setCmtSyncedAt] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
+  const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
+  const deviceIdRef = useRef<string>(getOrCreateDeviceId());
+  const localUpdatedAtRef = useRef<number>(readStoredUpdatedAt());
+  const cloudReadyRef = useRef<boolean>(false);
+  const dirtyRef = useRef<boolean>(false);
+  const pushingRef = useRef<boolean>(false);
+  const applyingRemoteRef = useRef<boolean>(false);
+  const mountSkipRef = useRef<boolean>(true);
   const [liveZones, setLiveZones] = useState<Record<string, string>>(() => {
     try {
       const saved = localStorage.getItem(ZONES_CACHE_KEY);
@@ -150,6 +186,197 @@ export function App() {
       setToast((cur) => (cur === msg ? null : cur));
     }, 3200);
   }, []);
+
+  const applyRemoteSnapshot = useCallback(
+    (remote: {
+      draft: DailyReportState;
+      history?: HistoryRecord[];
+      updatedAt: number;
+      deviceId?: string;
+      savedAt?: string;
+    }) => {
+      applyingRemoteRef.current = true;
+      dirtyRef.current = false;
+      localUpdatedAtRef.current = remote.updatedAt;
+      try {
+        localStorage.setItem(UPDATED_AT_KEY, String(remote.updatedAt));
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(remote.draft));
+        if (Array.isArray(remote.history)) {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(remote.history));
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+      setState(remote.draft);
+      if (Array.isArray(remote.history)) {
+        setHistory(remote.history);
+      }
+      setCloudStatus('synced');
+      setCloudSyncedAt(remote.savedAt || new Date(remote.updatedAt).toISOString());
+      window.setTimeout(() => {
+        applyingRemoteRef.current = false;
+      }, 60);
+    },
+    []
+  );
+
+  const pushToCloud = useCallback(
+    async (draftToSave: DailyReportState, historyToSave: HistoryRecord[], force = false) => {
+      pushingRef.current = true;
+      setCloudStatus('syncing');
+      const mutationTs = localUpdatedAtRef.current || Date.now();
+      localUpdatedAtRef.current = mutationTs;
+      try {
+        localStorage.setItem(UPDATED_AT_KEY, String(mutationTs));
+      } catch {
+        // ignore storage quota errors
+      }
+      try {
+        const res = await fetch('/api/daily-sync', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({
+            draft: draftToSave,
+            history: historyToSave,
+            updatedAt: mutationTs,
+            deviceId: deviceIdRef.current,
+            force,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          conflict?: boolean;
+          data?: {
+            draft: DailyReportState;
+            history?: HistoryRecord[];
+            updatedAt: number;
+            deviceId?: string;
+            savedAt?: string;
+          };
+        } | null;
+
+        if (res.ok && json?.ok && json.data) {
+          dirtyRef.current = false;
+          if (json.conflict && json.data.updatedAt > mutationTs) {
+            applyRemoteSnapshot(json.data);
+            showToast('已自動同步另一裝置的最新日報紀錄');
+          } else {
+            setCloudStatus('synced');
+            setCloudSyncedAt(json.data.savedAt || new Date().toISOString());
+          }
+        } else {
+          setCloudStatus('offline');
+        }
+      } catch {
+        setCloudStatus('offline');
+      } finally {
+        pushingRef.current = false;
+      }
+    },
+    [applyRemoteSnapshot, showToast]
+  );
+
+  const pullFromCloud = useCallback(
+    async (manual = false) => {
+      if (!manual && (dirtyRef.current || pushingRef.current)) return;
+      if (manual) setCloudStatus('syncing');
+      try {
+        const res = await fetch('/api/daily-sync', { cache: 'no-store' });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          data?: {
+            draft: DailyReportState;
+            history?: HistoryRecord[];
+            updatedAt: number;
+            deviceId?: string;
+            savedAt?: string;
+          } | null;
+        } | null;
+
+        if (!res.ok || !json?.ok) {
+          setCloudStatus('offline');
+          if (manual) showToast('雲端連線失敗，已保留本機紀錄');
+          return;
+        }
+
+        const remote = json.data;
+        if (!remote) {
+          cloudReadyRef.current = true;
+          const initTs = localUpdatedAtRef.current || Date.now();
+          localUpdatedAtRef.current = initTs;
+          await pushToCloud(state, history, true);
+          if (manual) showToast('已將本機進度上傳建立雲端同步基準');
+          return;
+        }
+
+        cloudReadyRef.current = true;
+        const localTs = localUpdatedAtRef.current;
+        if (remote.updatedAt > localTs || (!localTs && remote.updatedAt > 0)) {
+          applyRemoteSnapshot(remote);
+          if (manual) showToast('已從雲端載入最新進度');
+        } else if (dirtyRef.current || (localTs > remote.updatedAt && remote.deviceId !== deviceIdRef.current)) {
+          await pushToCloud(state, history, false);
+          if (manual) showToast('已將本機最新進度同步至雲端');
+        } else {
+          setCloudStatus('synced');
+          setCloudSyncedAt(remote.savedAt || new Date(remote.updatedAt).toISOString());
+          if (manual) showToast('電腦與手機進度已屬最新同步');
+        }
+      } catch {
+        setCloudStatus('offline');
+        if (manual) showToast('無法連線雲端同步服務');
+      }
+    },
+    [applyRemoteSnapshot, history, pushToCloud, showToast, state]
+  );
+
+  const pullRef = useRef(pullFromCloud);
+  pullRef.current = pullFromCloud;
+
+  useEffect(() => {
+    void pullRef.current(false);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void pullRef.current(false);
+      }
+    };
+    const onFocus = () => {
+      void pullRef.current(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !dirtyRef.current && !pushingRef.current) {
+        void pullRef.current(false);
+      }
+    }, 12000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mountSkipRef.current) {
+      mountSkipRef.current = false;
+      return;
+    }
+    if (applyingRemoteRef.current || !cloudReadyRef.current) return;
+    const now = Date.now();
+    localUpdatedAtRef.current = now;
+    dirtyRef.current = true;
+    try {
+      localStorage.setItem(UPDATED_AT_KEY, String(now));
+    } catch {
+      // ignore storage quota errors
+    }
+    const timer = window.setTimeout(() => {
+      void pushToCloud(state, history, false);
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [state, history, pushToCloud]);
 
   const syncFromCmt = useCallback(
     async (silent = false) => {
@@ -337,12 +564,34 @@ export function App() {
                 </h1>
               </div>
               <p className="text-[11px] text-slate-500">
-                自動計算進尺與累計支數 · 支援 2,002 支樁號防錯校驗 · 手機電腦通用
+                自動計算進尺與累計支數 · 支援 2,002 支樁號防錯校驗 · PC 與手機雲端同步
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void pullFromCloud(true)}
+              title="點擊立即與雲端雙向同步 PC / 手機最新進度"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold shadow-2xs transition cursor-pointer ${
+                cloudStatus === 'synced'
+                  ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                  : cloudStatus === 'syncing'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
+              {cloudStatus === 'syncing'
+                ? '雲端同步中'
+                : cloudStatus === 'synced'
+                  ? `已雲端同步${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                  : cloudStatus === 'offline'
+                    ? '離線本機模式'
+                    : '連線雲端同步'}
+            </button>
+
             <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
               <Calendar className="h-4 w-4 text-slate-500" />
               <input
@@ -612,7 +861,7 @@ export function App() {
                   <SlidersHorizontal className="h-4 w-4 text-slate-600" />
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      累計底數設定 — 25/11/2026 Daily 基準
+                      累計底數設定 — 28/11/2026 Daily 基準
                       {cmtSyncedAt && (
                         <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                           已同步 CMT {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
@@ -661,17 +910,17 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
-                    <span className="text-[11px] text-slate-500">預設為 25/11/2026 Daily 基準</span>
+                    <span className="text-[11px] text-slate-500">預設為 28/11/2026 基準，工字 9/1543 · 預鑽 20/140</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
-                          showToast('已重設為 25/11/2026 Daily 基準：工字 9/1543 · 預鑽 18/140');
+                          showToast('已重設為 28/11/2026 基準：工字 9/1543 · 預鑽 20/140');
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
                       >
-                        重設為 25/11 基準
+                        重設為 28/11 基準
                       </button>
                       <button
                         type="button"
