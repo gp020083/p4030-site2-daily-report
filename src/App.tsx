@@ -910,13 +910,13 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
-                    <span className="text-[11px] text-slate-500">預設為 28/11/2026 基準，工字 9/1543 · 預鑽 20/140</span>
+                    <span className="text-[11px] text-slate-500">預設為 28/11/2026 基準，工字 9/1543 · 預鑽 22/140</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
-                          showToast('已重設為 28/11/2026 基準：工字 9/1543 · 預鑽 20/140');
+                          showToast('已重設為 28/11/2026 基準：工字 9/1543 · 預鑽 22/140');
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
                       >
