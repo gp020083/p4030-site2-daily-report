@@ -66,13 +66,90 @@ const REMARK_CHIPS = [
   '今日無異常機械故障',
 ];
 
+function addDaysIso(isoDate: string, days: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!m) return getTodayHkIso();
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function normalizeBaselines(b: BaselineCounts): BaselineCounts {
+  return {
+    drivenFinalSet: Number.isFinite(b?.drivenFinalSet) ? b.drivenFinalSet : DEFAULT_BASELINES.drivenFinalSet,
+    drivenTotal: Math.max(b?.drivenTotal || 0, DEFAULT_BASELINES.drivenTotal),
+    preboreCompleted: Number.isFinite(b?.preboreCompleted) ? b.preboreCompleted : DEFAULT_BASELINES.preboreCompleted,
+    preboreTotal: Math.max(b?.preboreTotal || 0, DEFAULT_BASELINES.preboreTotal),
+    pipeWorked: Number.isFinite(b?.pipeWorked) ? b.pipeWorked : DEFAULT_BASELINES.pipeWorked,
+    pipeTotal: Math.max(b?.pipeTotal || 0, DEFAULT_BASELINES.pipeTotal),
+  };
+}
+
+function hasDailyEntries(s: DailyReportState): boolean {
+  return (
+    s.drivenRows.length > 0 ||
+    s.preboreRows.length > 0 ||
+    s.pipeRows.length > 0 ||
+    s.predrillRows.length > 0 ||
+    s.machineNotes.length > 0 ||
+    s.remarks.trim().length > 0
+  );
+}
+
+function getOpeningBaselinesForDate(
+  targetDate: string,
+  historyList: HistoryRecord[],
+  fallback: BaselineCounts
+): BaselineCounts {
+  const prior = historyList
+    .filter((h) => h.date < targetDate)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (!prior) return normalizeBaselines(fallback);
+  const priorStats = computeReportStats({
+    ...prior.state,
+    baselines: normalizeBaselines(prior.state.baselines),
+  });
+  return normalizeBaselines({
+    ...fallback,
+    drivenFinalSet: priorStats.drivenFinalSetCum,
+    preboreCompleted: priorStats.preboreCompletedCum,
+    pipeWorked: priorStats.pipeWorkedCum,
+  });
+}
+
+function upsertHistoryRecord(historyList: HistoryRecord[], rec: HistoryRecord): HistoryRecord[] {
+  const filtered = historyList.filter((h) => h.date !== rec.date);
+  return [rec, ...filtered]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 30);
+}
+
+function buildHistoryRecord(targetState: DailyReportState, liveZones: Record<string, string>): HistoryRecord {
+  const normalizedState: DailyReportState = {
+    ...targetState,
+    baselines: normalizeBaselines(targetState.baselines),
+  };
+  const computed = computeReportStats(normalizedState);
+  return {
+    savedAt: new Date().toISOString(),
+    date: normalizedState.date,
+    state: normalizedState,
+    preview: formatWhatsAppReport(normalizedState, liveZones),
+    summary: {
+      drivenM: computed.drivenMeters,
+      preboreM: computed.preboreMeters,
+      pipeM: computed.pipeMeters,
+      totalM: computed.totalMeters,
+    },
+  };
+}
+
 function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
   return {
     date: getTodayHkIso(),
     site: 'Site 2',
     formatMode: 'optimized',
     showZone: true,
-    baselines: { ...baselines },
+    baselines: normalizeBaselines(baselines),
     drivenRows: [],
     preboreRows: [],
     pipeRows: [],
@@ -198,18 +275,31 @@ export function App() {
       applyingRemoteRef.current = true;
       dirtyRef.current = false;
       localUpdatedAtRef.current = remote.updatedAt;
+      const normalizedDraft: DailyReportState = {
+        ...remote.draft,
+        baselines: normalizeBaselines(remote.draft.baselines),
+      };
+      const normalizedHistory = Array.isArray(remote.history)
+        ? remote.history.map((h) => ({
+            ...h,
+            state: {
+              ...h.state,
+              baselines: normalizeBaselines(h.state.baselines),
+            },
+          }))
+        : undefined;
       try {
         localStorage.setItem(UPDATED_AT_KEY, String(remote.updatedAt));
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(remote.draft));
-        if (Array.isArray(remote.history)) {
-          localStorage.setItem(HISTORY_KEY, JSON.stringify(remote.history));
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(normalizedDraft));
+        if (normalizedHistory) {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(normalizedHistory));
         }
       } catch {
         // ignore storage quota errors
       }
-      setState(remote.draft);
-      if (Array.isArray(remote.history)) {
-        setHistory(remote.history);
+      setState(normalizedDraft);
+      if (normalizedHistory) {
+        setHistory(normalizedHistory);
       }
       setCloudStatus('synced');
       setCloudSyncedAt(remote.savedAt || new Date(remote.updatedAt).toISOString());
@@ -439,6 +529,7 @@ export function App() {
 
   const stats = useMemo(() => computeReportStats(state), [state]);
   const previewText = useMemo(() => formatWhatsAppReport(state, liveZones), [state, liveZones]);
+  const isDateSaved = useMemo(() => history.some((h) => h.date === state.date), [history, state.date]);
 
   const copyText = async (txt: string) => {
     try {
@@ -481,44 +572,88 @@ export function App() {
   };
 
   const handleClearToday = () => {
-    setState(createEmptyState(state.baselines));
-    showToast('已清空今日進度欄位，累計底數已保留');
+    const opening = getOpeningBaselinesForDate(state.date, history, state.baselines);
+    setState({
+      ...createEmptyState(opening),
+      date: state.date,
+      formatMode: state.formatMode,
+      showZone: state.showZone,
+    });
+    showToast('已清空當日進度欄位，並保留開工前累計底數');
   };
 
-  const handleSaveAndAdvance = () => {
-    const existingIdx = history.findIndex((h) => h.date === state.date);
-    const rec: HistoryRecord = {
-      savedAt: new Date().toISOString(),
-      date: state.date,
-      state,
-      preview: previewText,
-      summary: {
-        drivenM: stats.drivenMeters,
-        preboreM: stats.preboreMeters,
-        pipeM: stats.pipeMeters,
-        totalM: stats.totalMeters,
-      },
-    };
+  const handleDateChange = (newDate: string) => {
+    if (!newDate || newDate === state.date) return;
+    if (!hasDailyEntries(state)) {
+      const existing = history.find((h) => h.date === newDate);
+      if (existing) {
+        setState({
+          ...existing.state,
+          baselines: normalizeBaselines(existing.state.baselines),
+        });
+        showToast(`已載入 ${formatDisplayDate(newDate)} 歷史紀錄`);
+        return;
+      }
+      const opening = getOpeningBaselinesForDate(newDate, history, state.baselines);
+      setState((prev) => ({
+        ...prev,
+        date: newDate,
+        baselines: opening,
+      }));
+      showToast(`已切換至 ${formatDisplayDate(newDate)} 並對齊開工前底數`);
+      return;
+    }
+    setState((prev) => ({ ...prev, date: newDate }));
+  };
 
-    if (existingIdx >= 0) {
-      const updated = [...history];
-      updated[existingIdx] = rec;
-      setHistory(updated);
-      showToast(`已更新 ${formatDisplayDate(state.date)} 歷史紀錄，累計底數維持不重複累加`);
+  const handleSaveReport = () => {
+    const wasSaved = history.some((h) => h.date === state.date);
+    const rec = buildHistoryRecord(state, liveZones);
+    setHistory((prev) => upsertHistoryRecord(prev, rec));
+    showToast(
+      wasSaved
+        ? `已更新 ${formatDisplayDate(state.date)} 日報紀錄，累計總數維持不變`
+        : `已儲存 ${formatDisplayDate(state.date)} 日報紀錄，累計總數維持不變`
+    );
+  };
+
+  const handleStartNextDay = () => {
+    let nextHistory = history;
+    if (hasDailyEntries(state) || !history.some((h) => h.date === state.date)) {
+      const rec = buildHistoryRecord(state, liveZones);
+      nextHistory = upsertHistoryRecord(history, rec);
+      setHistory(nextHistory);
+    }
+
+    const todayHk = getTodayHkIso();
+    const nextDate = todayHk > state.date ? todayHk : addDaysIso(state.date, 1);
+    const existingNext = nextHistory.find((h) => h.date === nextDate);
+
+    if (existingNext) {
+      setState({
+        ...existingNext.state,
+        baselines: normalizeBaselines(existingNext.state.baselines),
+      });
+      showToast(`已切換並載入已存的 ${formatDisplayDate(nextDate)} 日報`);
       return;
     }
 
-    setHistory((prev) => [rec, ...prev].slice(0, 30));
-    setState((prev) => ({
-      ...prev,
-      baselines: {
-        ...prev.baselines,
-        drivenFinalSet: stats.drivenFinalSetCum,
-        preboreCompleted: stats.preboreCompletedCum,
-        pipeWorked: stats.pipeWorkedCum,
-      },
-    }));
-    showToast(`已儲存 ${formatDisplayDate(state.date)} 並把最新累計底數結轉至系統`);
+    const carriedBaselines = normalizeBaselines({
+      ...state.baselines,
+      drivenFinalSet: stats.drivenFinalSetCum,
+      preboreCompleted: stats.preboreCompletedCum,
+      pipeWorked: stats.pipeWorkedCum,
+    });
+
+    setState({
+      ...createEmptyState(carriedBaselines),
+      date: nextDate,
+      formatMode: state.formatMode,
+      showZone: state.showZone,
+    });
+    showToast(
+      `已開新一日 ${formatDisplayDate(nextDate)}，開工底數已結轉為工字 ${carriedBaselines.drivenFinalSet}/${carriedBaselines.drivenTotal} · 預鑽 ${carriedBaselines.preboreCompleted}/${carriedBaselines.preboreTotal}`
+    );
   };
 
   const addIdleNote = (section: 'driven' | 'prebore' | 'pipe', machine: string) => {
@@ -597,7 +732,7 @@ export function App() {
               <input
                 type="date"
                 value={state.date}
-                onChange={(e) => setState((prev) => ({ ...prev, date: e.target.value }))}
+                onChange={(e) => handleDateChange(e.target.value)}
                 className="bg-transparent text-xs font-bold text-slate-900 outline-none"
               />
             </label>
@@ -626,7 +761,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
             >
               <RotateCcwClock className="h-3.5 w-3.5" />
-              歷史 ({history.length})
+              歷史 · {history.length}
             </button>
 
             <button
@@ -789,7 +924,7 @@ export function App() {
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-slate-600" />
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">附加 Pre-drill 預鑽進度（可選）</h3>
+                    <h3 className="text-sm font-bold text-slate-900">附加 Pre-drill 預鑽進度 — 可選</h3>
                     <p className="text-[11px] text-slate-500">校驗 S2-PR01 至 S2-PR53 編號，平時無需輸出可保持關閉</p>
                   </div>
                 </div>
@@ -861,7 +996,7 @@ export function App() {
                   <SlidersHorizontal className="h-4 w-4 text-slate-600" />
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      累計底數設定 — 28/11/2026 Daily 基準
+                      開工前累計底數設定 — 不含當日完成數
                       {cmtSyncedAt && (
                         <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                           已同步 CMT {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
@@ -869,8 +1004,10 @@ export function App() {
                       )}
                     </h3>
                     <p className="text-[11px] text-slate-500">
-                      目前基準：工字 Final Set {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽完成{' '}
-                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal}
+                      前一日底數：工字 {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽{' '}
+                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} ｜ 連今日累計：工字{' '}
+                      {stats.drivenFinalSetCum}/{state.baselines.drivenTotal} · 預鑽 {stats.preboreCompletedCum}/
+                      {state.baselines.preboreTotal}
                     </p>
                   </div>
                 </div>
@@ -910,17 +1047,17 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
-                    <span className="text-[11px] text-slate-500">預設為 28/11/2026 基準，工字 9/1543 · 預鑽 22/140</span>
+                    <span className="text-[11px] text-slate-500">預設為截至 28/11/2026 收工基準：工字 9/1543 · 預鑽 24/140</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
-                          showToast('已重設為 28/11/2026 基準：工字 9/1543 · 預鑽 22/140');
+                          showToast('已重設為 28/11/2026 收工基準：工字 9/1543 · 預鑽 24/140');
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
                       >
-                        重設為 28/11 基準
+                        重設為 28/11 收工基準
                       </button>
                       <button
                         type="button"
@@ -1036,14 +1173,28 @@ export function App() {
                   </a>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleSaveAndAdvance}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-4 py-2.5 text-xs font-bold text-slate-800 transition hover:border-slate-400 hover:bg-slate-100 cursor-pointer"
-                >
-                  <Save className="h-4 w-4 text-amber-700" />
-                  儲存今日並更新累計底數
-                </button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleSaveReport}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:border-slate-400 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <Save className="h-4 w-4 text-amber-700" />
+                    {isDateSaved ? '更新今日日報' : '儲存今日日報'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleStartNextDay}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <Calendar className="h-4 w-4 text-emerald-700" />
+                    結轉開新一日
+                  </button>
+                </div>
+                <p className="text-center text-[11px] text-slate-500">
+                  儲存僅保存當日紀錄，不會重複累加總數；翌日填表請按「結轉開新一日」
+                </p>
               </div>
             </div>
           </aside>
@@ -1084,7 +1235,10 @@ export function App() {
         onClose={() => setHistoryOpen(false)}
         records={history}
         onLoad={(rec) => {
-          setState(rec.state);
+          setState({
+            ...rec.state,
+            baselines: normalizeBaselines(rec.state.baselines),
+          });
           showToast(`已載入 ${formatDisplayDate(rec.date)} 日報`);
         }}
         onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}

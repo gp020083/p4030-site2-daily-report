@@ -30,7 +30,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
         <div className="flex items-center justify-between border-b border-[#E2DFD7] bg-white px-5 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">已儲存日報紀錄</h3>
-            <p className="text-xs text-slate-500">資料儲存在本機瀏覽器，可隨時載入再改</p>
+            <p className="text-xs text-slate-500">資料自動同步雲端及本機，可隨時載入再改</p>
           </div>
           <button
             type="button"
@@ -44,7 +44,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {records.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#D8D4CA] bg-white p-8 text-center text-xs text-slate-500">
-              暫時未有已儲存嘅日報紀錄 — 完成今日填表後可按「儲存今日並更新累計底數」保留記錄
+              暫時未有已儲存嘅日報紀錄 — 完成今日填表後可按「儲存今日日報」保留記錄
             </div>
           ) : (
             records.map((rec) => (
