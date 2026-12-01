@@ -871,7 +871,7 @@ export function App() {
             <SectionCard
               section="prebore"
               title="2. Pre-boring 預鑽孔"
-              subtitle="優先核對 139 支 Pre-bore Schedule 清單 — 127 Refusal + 12 Pilot · 於終點隔離點選「完成」自動計數"
+              subtitle="優先核對 140 支 Pre-bore Schedule 清單 — 127 Refusal + 12 Pilot + AP1 · 於終點隔離點選「完成」自動計數"
               accentColor="orange"
               machines={MACHINE_PRESETS.prebore}
               rows={state.preboreRows}
