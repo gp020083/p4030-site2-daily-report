@@ -13,6 +13,7 @@ export interface PileEntryRow {
   fromDepth: string;
   toDepth: string;
   status: PileStatus;
+  fromAutoFilled?: boolean;
 }
 
 export interface MachineIdleNote {

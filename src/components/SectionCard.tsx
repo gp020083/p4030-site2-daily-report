@@ -1,11 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Check } from 'pulsoicon-react/icons/check';
 import { Plus } from 'pulsoicon-react/icons/plus';
 import { Trash } from 'pulsoicon-react/icons/trash';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type { MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
 import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
-import { calcRowDelta, sumSectionMeters } from '../utils/formatter';
+import {
+  formatShortDisplayDate,
+  reconcileSectionCarryover,
+  resolvePreviousPileDepth,
+  type PileDepthRecord,
+} from '../utils/depthCarryover';
+import { calcRowDelta, formatDepthValue, sumSectionMeters } from '../utils/formatter';
 import { filterPileSuggestions, validatePileNo } from '../utils/pileValidator';
 
 interface SectionCardProps {
@@ -15,6 +21,8 @@ interface SectionCardProps {
   accentColor: 'amber' | 'orange' | 'emerald' | 'slate';
   machines: readonly string[];
   rows: PileEntryRow[];
+  currentDate: string;
+  historicalDepths?: Record<string, PileDepthRecord>;
   liveZones?: Record<string, string>;
   onChangeRows: (rows: PileEntryRow[]) => void;
   idleNotes?: MachineIdleNote[];
@@ -58,6 +66,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   accentColor,
   machines,
   rows,
+  currentDate,
+  historicalDepths,
   liveZones,
   onChangeRows,
   idleNotes = [],
@@ -67,11 +77,12 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   extraFooter,
 }) => {
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const toInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const accent = ACCENT_MAP[accentColor];
   const sectionTotal = useMemo(() => sumSectionMeters(rows), [rows]);
 
   const addRow = (machine: string) => {
-    const defaultFrom = rows.length > 0 && section === 'pipe' ? '0' : '0';
+    const defaultFrom = '0';
     onChangeRows([
       ...rows,
       {
@@ -81,16 +92,44 @@ export const SectionCard: React.FC<SectionCardProps> = ({
         fromDepth: defaultFrom,
         toDepth: '',
         status: 'progress',
+        fromAutoFilled: true,
       },
     ]);
   };
 
   const updateRow = (id: string, patch: Partial<PileEntryRow>) => {
-    onChangeRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    const normalizedPatch: Partial<PileEntryRow> =
+      'fromDepth' in patch && patch.fromAutoFilled === undefined
+        ? { ...patch, fromAutoFilled: false }
+        : patch;
+    const mapped = rows.map((r) => (r.id === id ? { ...r, ...normalizedPatch } : r));
+    if ('pileNo' in patch) {
+      onChangeRows(reconcileSectionCarryover(mapped, section, historicalDepths, currentDate, id));
+    } else if ('toDepth' in patch || 'machine' in patch || 'status' in patch) {
+      onChangeRows(reconcileSectionCarryover(mapped, section, historicalDepths, currentDate));
+    } else {
+      onChangeRows(mapped);
+    }
+  };
+
+  const selectPileCandidate = (rowId: string, cand: string) => {
+    updateRow(rowId, { pileNo: cand });
+    setFocusedRowId(null);
+    window.setTimeout(() => {
+      toInputRefs.current[rowId]?.focus();
+    }, 0);
   };
 
   const removeRow = (id: string) => {
-    onChangeRows(rows.filter((r) => r.id !== id));
+    const filtered = rows.filter((r) => r.id !== id);
+    onChangeRows(reconcileSectionCarryover(filtered, section, historicalDepths, currentDate));
+  };
+
+  const applyCarryoverDepth = (rowId: string, depth: string) => {
+    const mapped = rows.map((r) =>
+      r.id === rowId ? { ...r, fromDepth: depth, fromAutoFilled: true } : r
+    );
+    onChangeRows(reconcileSectionCarryover(mapped, section, historicalDepths, currentDate));
   };
 
   const toggleStatus = (row: PileEntryRow, target: PileStatus) => {
@@ -147,11 +186,25 @@ export const SectionCard: React.FC<SectionCardProps> = ({
             暫無紀錄 — 點選上方機組按鈕即可新增一筆樁位，或保持空白留空輸出
           </div>
         ) : (
-          rows.map((row) => {
+          rows.map((row, rowIndex) => {
             const delta = calcRowDelta(row);
             const validation = validatePileNo(row.pileNo, section);
             const pileZone = row.pileNo.trim() ? getPileZone(row.pileNo, liveZones) : undefined;
             const acList = focusedRowId === row.id ? filterPileSuggestions(row.pileNo, section, 10) : [];
+            const prevRecord = resolvePreviousPileDepth(
+              row.pileNo,
+              section,
+              rowIndex,
+              rows,
+              historicalDepths,
+              currentDate
+            );
+            const isAutoCarried = Boolean(
+              prevRecord && row.fromAutoFilled && formatDepthValue(row.fromDepth) === prevRecord.toDepth
+            );
+            const hasMismatchWithPrev = Boolean(
+              prevRecord && formatDepthValue(row.fromDepth) !== prevRecord.toDepth
+            );
             const depthInvalid =
               row.fromDepth.trim() !== '' &&
               row.toDepth.trim() !== '' &&
@@ -218,25 +271,47 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
                         {acList.map((cand) => {
                           const candZone = getPileZone(cand, liveZones);
+                          const candPrev = resolvePreviousPileDepth(
+                            cand,
+                            section,
+                            rowIndex,
+                            rows,
+                            historicalDepths,
+                            currentDate
+                          );
                           return (
                             <button
                               key={cand}
                               type="button"
                               onMouseDown={(ev) => {
                                 ev.preventDefault();
-                                updateRow(row.id, { pileNo: cand });
-                                setFocusedRowId(null);
+                                selectPileCandidate(row.id, cand);
                               }}
-                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
+                              className="flex w-full items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 hover:bg-amber-50 hover:text-amber-900 cursor-pointer"
                             >
                               <span>{cand}</span>
-                              {candZone ? (
-                                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getZoneBadgeClass(candZone)}`}>
-                                  Zone {candZone}
-                                </span>
-                              ) : (
-                                <span className="text-[10px] text-slate-400">點選</span>
-                              )}
+                              <span className="flex items-center gap-1">
+                                {candPrev && (
+                                  <span
+                                    className={`tabular-nums rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                                      candPrev.source === 'same_day'
+                                        ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                                        : 'border-sky-200 bg-sky-50 text-sky-800'
+                                    }`}
+                                  >
+                                    {candPrev.source === 'same_day'
+                                      ? `今日 ${candPrev.toDepth}m`
+                                      : `上次 ${candPrev.toDepth}m`}
+                                  </span>
+                                )}
+                                {candZone ? (
+                                  <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getZoneBadgeClass(candZone)}`}>
+                                    Zone {candZone}
+                                  </span>
+                                ) : !candPrev ? (
+                                  <span className="text-[10px] text-slate-400">點選</span>
+                                ) : null}
+                              </span>
                             </button>
                           );
                         })}
@@ -257,10 +332,17 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         value={row.fromDepth}
                         onChange={(e) => updateRow(row.id, { fromDepth: e.target.value })}
                         placeholder="起點"
-                        className="tabular-nums w-[4.25rem] rounded-lg border border-[#D8D4CA] bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900"
+                        className={`tabular-nums w-[4.25rem] rounded-lg border px-2 py-2 text-xs font-semibold outline-none ${
+                          isAutoCarried
+                            ? 'border-sky-300 bg-sky-50/70 text-sky-950 focus:border-sky-700'
+                            : 'border-[#D8D4CA] bg-white text-slate-900 focus:border-slate-900'
+                        }`}
                       />
                       <span className="text-xs font-bold text-slate-400">→</span>
                       <input
+                        ref={(el) => {
+                          toInputRefs.current[row.id] = el;
+                        }}
                         type="number"
                         step="0.1"
                         inputMode="decimal"
@@ -341,11 +423,12 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   </div>
                 </div>
 
-                {/* Validation feedback, zone tag, or category tag */}
+                {/* Validation feedback, zone tag, carryover tag, or category tag */}
                 {(validation.severity === 'error' ||
                   validation.severity === 'warning' ||
                   validation.categoryBadge ||
                   pileZone ||
+                  prevRecord ||
                   depthInvalid) && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
                     {pileZone && (
@@ -358,6 +441,39 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         {validation.categoryBadge}
                       </span>
                     )}
+                    {prevRecord && !hasMismatchWithPrev && (
+                      <span
+                        className={`tabular-nums rounded border px-1.5 py-0.5 font-semibold ${
+                          prevRecord.source === 'same_day'
+                            ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                            : 'border-sky-200 bg-sky-50 text-sky-800'
+                        }`}
+                      >
+                        {prevRecord.source === 'same_day'
+                          ? `接續今日 ${prevRecord.machine || '前行'} ${prevRecord.fromDepth}-${prevRecord.toDepth}m`
+                          : `接續 ${formatShortDisplayDate(prevRecord.date)} 進度 ${prevRecord.fromDepth}-${prevRecord.toDepth}m`}
+                      </span>
+                    )}
+                    {prevRecord && hasMismatchWithPrev && (
+                      <button
+                        type="button"
+                        onClick={() => applyCarryoverDepth(row.id, prevRecord.toDepth)}
+                        className={`tabular-nums rounded border px-2 py-0.5 font-bold transition cursor-pointer ${
+                          prevRecord.source === 'same_day'
+                            ? 'border-indigo-300 bg-indigo-100 text-indigo-900 hover:bg-indigo-200'
+                            : 'border-sky-300 bg-sky-100 text-sky-900 hover:bg-sky-200'
+                        }`}
+                      >
+                        {prevRecord.source === 'same_day'
+                          ? `今日 ${prevRecord.machine || '前行'} 至 ${prevRecord.toDepth}m · 套用 ${prevRecord.toDepth}m`
+                          : `上次 ${formatShortDisplayDate(prevRecord.date)} 至 ${prevRecord.toDepth}m · 套用 ${prevRecord.toDepth}m`}
+                      </button>
+                    )}
+                    {prevRecord && (prevRecord.status === 'final_set' || prevRecord.status === 'completed') && (
+                      <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
+                        {prevRecord.status === 'final_set' ? '先前已標記 Final Set' : '先前已標記完成'}
+                      </span>
+                    )}
                     {depthInvalid && <span className="font-semibold text-red-600">終點深度細過起點，請檢查數字</span>}
                     {validation.severity !== 'ok' && validation.severity !== 'empty' && validation.message && (
                       <span className={validation.severity === 'error' ? 'font-semibold text-red-700' : 'font-medium text-amber-800'}>
@@ -368,7 +484,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       <button
                         key={sug}
                         type="button"
-                        onClick={() => updateRow(row.id, { pileNo: sug })}
+                        onClick={() => selectPileCandidate(row.id, sug)}
                         className="rounded-md border border-amber-400 bg-amber-100 px-2 py-0.5 font-bold text-amber-950 transition hover:bg-amber-200 cursor-pointer"
                       >
                         改為 {sug}

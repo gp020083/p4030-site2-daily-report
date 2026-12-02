@@ -22,6 +22,7 @@ import { SectionCard } from './components/SectionCard';
 import { DEFAULT_BASELINES, MACHINE_PRESETS } from './data/site2Piles';
 import type { BaselineCounts } from './data/site2Piles';
 import type { DailyReportState, HistoryRecord } from './types';
+import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
   formatDisplayDate,
@@ -120,7 +121,7 @@ function upsertHistoryRecord(historyList: HistoryRecord[], rec: HistoryRecord): 
   const filtered = historyList.filter((h) => h.date !== rec.date);
   return [rec, ...filtered]
     .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 30);
+    .slice(0, 90);
 }
 
 function buildHistoryRecord(targetState: DailyReportState, liveZones: Record<string, string>): HistoryRecord {
@@ -530,6 +531,15 @@ export function App() {
   const stats = useMemo(() => computeReportStats(state), [state]);
   const previewText = useMemo(() => formatWhatsAppReport(state, liveZones), [state, liveZones]);
   const isDateSaved = useMemo(() => history.some((h) => h.date === state.date), [history, state.date]);
+  const historicalDepths = useMemo(
+    () => ({
+      driven: buildHistoricalDepthMap(history, state.date, 'driven'),
+      prebore: buildHistoricalDepthMap(history, state.date, 'prebore'),
+      pipe: buildHistoricalDepthMap(history, state.date, 'pipe'),
+      predrill: buildHistoricalDepthMap(history, state.date, 'predrill'),
+    }),
+    [history, state.date]
+  );
 
   const copyText = async (txt: string) => {
     try {
@@ -850,6 +860,8 @@ export function App() {
               accentColor="amber"
               machines={MACHINE_PRESETS.driven}
               rows={state.drivenRows}
+              currentDate={state.date}
+              historicalDepths={historicalDepths.driven}
               liveZones={liveZones}
               onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
@@ -875,6 +887,8 @@ export function App() {
               accentColor="orange"
               machines={MACHINE_PRESETS.prebore}
               rows={state.preboreRows}
+              currentDate={state.date}
+              historicalDepths={historicalDepths.prebore}
               liveZones={liveZones}
               onChangeRows={(preboreRows) => setState((prev) => ({ ...prev, preboreRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'prebore')}
@@ -900,6 +914,8 @@ export function App() {
               accentColor="emerald"
               machines={MACHINE_PRESETS.pipe}
               rows={state.pipeRows}
+              currentDate={state.date}
+              historicalDepths={historicalDepths.pipe}
               liveZones={liveZones}
               onChangeRows={(pipeRows) => setState((prev) => ({ ...prev, pipeRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'pipe')}
@@ -947,6 +963,8 @@ export function App() {
                     accentColor="slate"
                     machines={MACHINE_PRESETS.predrill}
                     rows={state.predrillRows}
+                    currentDate={state.date}
+                    historicalDepths={historicalDepths.predrill}
                     onChangeRows={(predrillRows) => setState((prev) => ({ ...prev, predrillRows }))}
                   />
                 </div>
