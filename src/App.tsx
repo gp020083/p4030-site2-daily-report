@@ -19,7 +19,13 @@ import { Upload } from 'pulsoicon-react/icons/upload';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { SectionCard } from './components/SectionCard';
-import { DEFAULT_BASELINES, MACHINE_PRESETS } from './data/site2Piles';
+import {
+  DEFAULT_BASELINES,
+  MACHINE_PRESETS,
+  PREBORE_ALL_PILES,
+  PREBORE_PILOT_PILES,
+  PREBORE_REFUSAL_PILES,
+} from './data/site2Piles';
 import type { BaselineCounts } from './data/site2Piles';
 import type { DailyReportState, HistoryRecord } from './types';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
@@ -484,15 +490,17 @@ export function App() {
 
         if (res.ok && data?.ok && data.baselines) {
           const b = data.baselines;
+          const nextDrivenTotal = Math.max(b.drivenTotal || 0, DEFAULT_BASELINES.drivenTotal);
+          const nextPreboreTotal = Math.max(b.preboreTotal || 0, DEFAULT_BASELINES.preboreTotal);
           if (!silent) {
             setState((prev) => ({
               ...prev,
               baselines: {
                 ...prev.baselines,
                 drivenFinalSet: b.drivenFinalSet,
-                drivenTotal: b.drivenTotal,
+                drivenTotal: nextDrivenTotal,
                 preboreCompleted: b.preboreCompleted,
-                preboreTotal: b.preboreTotal,
+                preboreTotal: nextPreboreTotal,
               },
             }));
           }
@@ -507,7 +515,7 @@ export function App() {
           setCmtSyncedAt(data.syncedAt || new Date().toISOString());
           if (!silent) {
             showToast(
-              `已同步 CMT 系統最新紀錄：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal}`
+              `已同步 CMT 系統最新紀錄：工字 ${b.drivenFinalSet}/${nextDrivenTotal} · 預鑽 ${b.preboreCompleted}/${nextPreboreTotal}`
             );
           }
         } else if (!silent) {
@@ -883,7 +891,7 @@ export function App() {
             <SectionCard
               section="prebore"
               title="2. Pre-boring 預鑽孔"
-              subtitle="優先核對 140 支 Pre-bore Schedule 清單 — 127 Refusal + 12 Pilot + AP1 · 於終點隔離點選「完成」自動計數"
+              subtitle={`優先核對 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單 — ${PREBORE_REFUSAL_PILES.length} Refusal + ${PREBORE_PILOT_PILES.length} Pilot · 於終點隔離點選「完成」自動計數`}
               accentColor="orange"
               machines={MACHINE_PRESETS.prebore}
               rows={state.preboreRows}
@@ -1065,13 +1073,17 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
-                    <span className="text-[11px] text-slate-500">預設為截至 28/11/2026 收工基準：工字 9/1543 · 預鑽 24/140</span>
+                    <span className="text-[11px] text-slate-500">
+                      {`預設為截至 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal}`}
+                    </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
-                          showToast('已重設為 28/11/2026 收工基準：工字 9/1543 · 預鑽 24/140');
+                          showToast(
+                            `已重設為 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal}`
+                          );
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
                       >

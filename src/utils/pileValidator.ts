@@ -128,7 +128,7 @@ export function validatePileNo(raw: string, section: SectionKey): PileValidation
         normalized: norm,
         isValid: true,
         severity: 'warning',
-        message: '屬有效工字樁，但不在現有 139 支 Pre-bore Schedule 清單內',
+        message: `屬有效工字樁，但不在現有 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單內`,
         suggestions: [],
       };
     }
