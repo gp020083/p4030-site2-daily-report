@@ -773,6 +773,16 @@ export function App() {
               23/11 範例
             </button>
 
+            <a
+              href="/pile-map.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800"
+            >
+              <Layers className="h-3.5 w-3.5 text-sky-300" />
+              樁位狀態地圖
+            </a>
+
             <button
               type="button"
               onClick={() => setHistoryOpen(true)}
