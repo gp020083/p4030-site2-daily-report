@@ -83,11 +83,11 @@ function addDaysIso(isoDate: string, days: number): string {
 function normalizeBaselines(b: BaselineCounts): BaselineCounts {
   return {
     drivenFinalSet: Number.isFinite(b?.drivenFinalSet) ? b.drivenFinalSet : DEFAULT_BASELINES.drivenFinalSet,
-    drivenTotal: Math.max(b?.drivenTotal || 0, DEFAULT_BASELINES.drivenTotal),
+    drivenTotal: Number.isFinite(b?.drivenTotal) && b.drivenTotal > 0 ? b.drivenTotal : DEFAULT_BASELINES.drivenTotal,
     preboreCompleted: Number.isFinite(b?.preboreCompleted) ? b.preboreCompleted : DEFAULT_BASELINES.preboreCompleted,
-    preboreTotal: Math.max(b?.preboreTotal || 0, DEFAULT_BASELINES.preboreTotal),
+    preboreTotal: Number.isFinite(b?.preboreTotal) && b.preboreTotal > 0 ? b.preboreTotal : DEFAULT_BASELINES.preboreTotal,
     pipeWorked: Number.isFinite(b?.pipeWorked) ? b.pipeWorked : DEFAULT_BASELINES.pipeWorked,
-    pipeTotal: Math.max(b?.pipeTotal || 0, DEFAULT_BASELINES.pipeTotal),
+    pipeTotal: Number.isFinite(b?.pipeTotal) && b.pipeTotal > 0 ? b.pipeTotal : DEFAULT_BASELINES.pipeTotal,
   };
 }
 
@@ -479,6 +479,60 @@ export function App() {
     async (silent = false) => {
       setSyncingCmt(true);
       try {
+        // 1. Authoritative local Summary baseline takes precedence over legacy CMT API
+        try {
+          const sumRes = await fetch('/api/summary-baseline', { cache: 'no-store' });
+          const sumJson = (await sumRes.json().catch(() => null)) as {
+            ok?: boolean;
+            data?: {
+              sourceSummary?: string;
+              pushedAtHkt?: string;
+              savedAt?: string;
+              baselines?: BaselineCounts;
+              pileZones?: Record<string, string>;
+            } | null;
+          } | null;
+
+          if (sumRes.ok && sumJson?.ok && sumJson.data?.baselines) {
+            const b = normalizeBaselines(sumJson.data.baselines);
+            setState((prev) => {
+              const hasEntries = hasDailyEntries(prev);
+              return {
+                ...prev,
+                baselines: !silent || !hasEntries
+                  ? b
+                  : {
+                      ...prev.baselines,
+                      drivenTotal: b.drivenTotal,
+                      preboreTotal: b.preboreTotal,
+                      pipeTotal: b.pipeTotal,
+                    },
+              };
+            });
+            if (sumJson.data.pileZones && Object.keys(sumJson.data.pileZones).length > 0) {
+              setLiveZones((prevZones) => {
+                const merged = { ...prevZones, ...sumJson.data!.pileZones };
+                try {
+                  localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(merged));
+                } catch {
+                  // ignore storage quota errors
+                }
+                return merged;
+              });
+            }
+            setCmtSyncedAt(sumJson.data.savedAt || new Date().toISOString());
+            if (!silent) {
+              showToast(
+                `已同步正式總表基準：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal}`
+              );
+            }
+            return;
+          }
+        } catch {
+          // fall through to legacy CMT sync when summary-baseline is unavailable
+        }
+
+        // 2. Fallback to legacy CMT system API only when summary-baseline has no snapshot yet
         const res = await fetch('/api/cmt-sync', { cache: 'no-store' });
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
@@ -490,40 +544,39 @@ export function App() {
 
         if (res.ok && data?.ok && data.baselines) {
           const b = data.baselines;
-          const nextDrivenTotal = Math.max(b.drivenTotal || 0, DEFAULT_BASELINES.drivenTotal);
-          const nextPreboreTotal = Math.max(b.preboreTotal || 0, DEFAULT_BASELINES.preboreTotal);
           if (!silent) {
             setState((prev) => ({
               ...prev,
               baselines: {
                 ...prev.baselines,
                 drivenFinalSet: b.drivenFinalSet,
-                drivenTotal: nextDrivenTotal,
                 preboreCompleted: b.preboreCompleted,
-                preboreTotal: nextPreboreTotal,
               },
             }));
           }
           if (data.pileZones && Object.keys(data.pileZones).length > 0) {
-            setLiveZones(data.pileZones);
-            try {
-              localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(data.pileZones));
-            } catch {
-              // ignore storage quota errors
-            }
+            setLiveZones((prevZones) => {
+              const merged = { ...prevZones, ...data.pileZones };
+              try {
+                localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(merged));
+              } catch {
+                // ignore storage quota errors
+              }
+              return merged;
+            });
           }
           setCmtSyncedAt(data.syncedAt || new Date().toISOString());
           if (!silent) {
             showToast(
-              `已同步 CMT 系統最新紀錄：工字 ${b.drivenFinalSet}/${nextDrivenTotal} · 預鑽 ${b.preboreCompleted}/${nextPreboreTotal}`
+              `總表基準暫缺，已後備同步 CMT：工字 ${b.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${b.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal}`
             );
           }
         } else if (!silent) {
-          showToast(data?.error ? `CMT 同步失敗：${data.error}` : '無法連線 CMT 系統，目前保留本機基準');
+          showToast(data?.error ? `基準同步失敗：${data.error}` : '無法連線雲端基準，目前保留本機基準');
         }
       } catch {
         if (!silent) {
-          showToast('無法連線 CMT 系統，目前保留本機基準');
+          showToast('無法連線雲端基準，目前保留本機基準');
         }
       } finally {
         setSyncingCmt(false);
@@ -799,7 +852,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
-              {syncingCmt ? '同步中...' : '同步 CMT 紀錄'}
+              {syncingCmt ? '同步中...' : '同步總表基準'}
             </button>
           </div>
         </div>
@@ -1035,7 +1088,7 @@ export function App() {
                       開工前累計底數設定 — 不含當日完成數
                       {cmtSyncedAt && (
                         <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                          已同步 CMT {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
+                          已同步總表 {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       )}
                     </h3>
@@ -1106,7 +1159,7 @@ export function App() {
                         className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
                       >
                         <RefreshCw className={`h-3 w-3 ${syncingCmt ? 'animate-spin' : ''}`} />
-                        {syncingCmt ? '同步中...' : '從 CMT 同步'}
+                        {syncingCmt ? '同步中...' : '同步總表基準'}
                       </button>
                     </div>
                   </div>
