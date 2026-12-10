@@ -447,7 +447,7 @@ export function App() {
       if (!document.hidden && !dirtyRef.current && !pushingRef.current) {
         void pullRef.current(false);
       }
-    }, 12000);
+    }, 120000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
@@ -471,7 +471,7 @@ export function App() {
     }
     const timer = window.setTimeout(() => {
       void pushToCloud(state, history, false);
-    }, 700);
+    }, 2000);
     return () => window.clearTimeout(timer);
   }, [state, history, pushToCloud]);
 

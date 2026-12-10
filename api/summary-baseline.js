@@ -1,30 +1,14 @@
-import { get, put } from '@vercel/blob';
+import { readDriveJson, writeDriveJson } from './_gdrive.js';
 
-const BLOB_PATH = 'p4030-site2-summary-baseline.json';
-
-async function readStreamJson(stream) {
-  const text = await new Response(stream).text();
-  if (!text) return null;
-  return JSON.parse(text);
-}
+const BASELINE_KEY = 'p4030-site2-summary-baseline.json';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    res.status(500).json({ ok: false, error: 'Missing BLOB_READ_WRITE_TOKEN' });
-    return;
-  }
-
   try {
     if (req.method === 'GET') {
-      const result = await get(BLOB_PATH, { access: 'private', useCache: false });
-      if (!result || result.statusCode !== 200 || !result.stream) {
-        res.status(200).json({ ok: true, data: null });
-        return;
-      }
-      const data = await readStreamJson(result.stream);
-      res.status(200).json({ ok: true, data });
+      const data = await readDriveJson(BASELINE_KEY);
+      res.status(200).json({ ok: true, storage: 'gdrive', data: data ?? null });
       return;
     }
 
@@ -52,14 +36,9 @@ export default async function handler(req, res) {
         savedAt: new Date().toISOString(),
       };
 
-      await put(BLOB_PATH, JSON.stringify(payload), {
-        access: 'private',
-        contentType: 'application/json',
-        allowOverwrite: true,
-        addRandomSuffix: false,
-      });
+      await writeDriveJson(BASELINE_KEY, payload);
 
-      res.status(200).json({ ok: true, data: payload });
+      res.status(200).json({ ok: true, storage: 'gdrive', data: payload });
       return;
     }
 
