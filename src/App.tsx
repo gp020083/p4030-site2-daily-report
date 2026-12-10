@@ -20,6 +20,13 @@ import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { SectionCard } from './components/SectionCard';
 import {
+  BlowcountSuggestionsModal,
+  formatSuggestionDepth,
+  getSuggestionId,
+  mapSuggestionStatus,
+  normalizeSuggestionPileNo,
+} from './components/BlowcountSuggestionsModal';
+import {
   DEFAULT_BASELINES,
   MACHINE_PRESETS,
   PREBORE_ALL_PILES,
@@ -27,7 +34,7 @@ import {
   PREBORE_REFUSAL_PILES,
 } from './data/site2Piles';
 import type { BaselineCounts } from './data/site2Piles';
-import type { DailyReportState, HistoryRecord } from './types';
+import type { BlowcountSuggestion, BlowcountSuggestionsPayload, DailyReportState, HistoryRecord } from './types';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -42,6 +49,7 @@ const HISTORY_KEY = 'p4030_s2_history_v1';
 const ZONES_CACHE_KEY = 'p4030_s2_zones_v1';
 const DEVICE_ID_KEY = 'p4030_s2_device_id';
 const UPDATED_AT_KEY = 'p4030_s2_updated_at';
+const HANDLED_BC_SUGGESTIONS_KEY = 'p4030_s2_handled_bc_suggestions_v1';
 
 function getOrCreateDeviceId(): string {
   try {
@@ -223,7 +231,23 @@ export function App() {
 
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [baselineOpen, setBaselineOpen] = useState(false);
+  const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
+  const [bcGeneratedAtHkt, setBcGeneratedAtHkt] = useState<string>('');
+  const [loadingBcSuggestions, setLoadingBcSuggestions] = useState(false);
+  const [handledBcIds, setHandledBcIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(HANDLED_BC_SUGGESTIONS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch {
+      // ignore corrupted handled suggestion cache
+    }
+    return [];
+  });
   const [rawView, setRawView] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -387,8 +411,114 @@ export function App() {
     );
   }, []);
 
+  const fetchBlowcountSuggestions = useCallback(async () => {
+    setLoadingBcSuggestions(true);
+    try {
+      const res = await fetch('/api/blowcount-suggestions', { cache: 'no-store' });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        data?: BlowcountSuggestionsPayload | null;
+      } | null;
+      if (res.ok && json?.ok && json.data && Array.isArray(json.data.suggestions)) {
+        setBcSuggestions(json.data.suggestions);
+        setBcGeneratedAtHkt(json.data.generatedAtHkt || '');
+      }
+    } catch {
+      // keep existing suggestions on network error
+    } finally {
+      setLoadingBcSuggestions(false);
+    }
+  }, []);
+
+  const markBcHandled = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    setHandledBcIds((prev) => {
+      const next = Array.from(new Set([...prev, ...ids])).slice(-500);
+      try {
+        localStorage.setItem(HANDLED_BC_SUGGESTIONS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleImportBcSuggestions = useCallback(
+    (items: BlowcountSuggestion[]) => {
+      if (!items.length) return;
+      let addedCount = 0;
+      const handled: string[] = [];
+      setState((prev) => {
+        const existingPiles = new Set(prev.drivenRows.map((r) => normalizeSuggestionPileNo(r.pileNo)));
+        const additions = [];
+        for (const item of items) {
+          const id = getSuggestionId(item);
+          const pileKey = normalizeSuggestionPileNo(item.pileNo);
+          if (!pileKey || existingPiles.has(pileKey)) continue;
+          existingPiles.add(pileKey);
+          handled.push(id);
+          addedCount += 1;
+          additions.push({
+            id: `bc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            machine: String(item.machine || '').trim() || MACHINE_PRESETS.driven[0] || 'EX05',
+            pileNo: pileKey,
+            fromDepth: formatSuggestionDepth(item.fromDepth),
+            toDepth: formatSuggestionDepth(item.toDepth),
+            status: mapSuggestionStatus(item.status),
+          });
+        }
+        if (!additions.length) return prev;
+        return {
+          ...prev,
+          drivenRows: [...prev.drivenRows, ...additions],
+        };
+      });
+      if (handled.length) markBcHandled(handled);
+      if (addedCount > 0) {
+        showToast(`已匯入 ${addedCount} 筆數錘建議至目前草稿`);
+      }
+    },
+    [markBcHandled, showToast]
+  );
+
+  const handleUpdateBcDepth = useCallback(
+    (item: BlowcountSuggestion) => {
+      const pileKey = normalizeSuggestionPileNo(item.pileNo);
+      const nextFrom = formatSuggestionDepth(item.fromDepth);
+      const nextTo = formatSuggestionDepth(item.toDepth);
+      setState((prev) => ({
+        ...prev,
+        drivenRows: prev.drivenRows.map((row) =>
+          normalizeSuggestionPileNo(row.pileNo) === pileKey
+            ? {
+                ...row,
+                fromDepth: nextFrom || row.fromDepth,
+                toDepth: nextTo || row.toDepth,
+              }
+            : row
+        ),
+      }));
+      markBcHandled([getSuggestionId(item)]);
+      showToast(`已更新 S2-${pileKey} 深度為 ${nextFrom || '-'} -> ${nextTo || '-'}m`);
+    },
+    [markBcHandled, showToast]
+  );
+
+  const handleIgnoreBcSuggestion = useCallback(
+    (id: string) => {
+      markBcHandled([id]);
+    },
+    [markBcHandled]
+  );
+
+  const pendingBcCount = useMemo(() => {
+    const handledSet = new Set(handledBcIds);
+    return bcSuggestions.filter((item) => !handledSet.has(getSuggestionId(item))).length;
+  }, [bcSuggestions, handledBcIds]);
+
   const pullFromCloud = useCallback(
     async (manual = false) => {
+      if (manual) void fetchBlowcountSuggestions();
       if (!manual && (dirtyRef.current || pushingRef.current)) return;
       if (manual) setCloudStatus('syncing');
       try {
@@ -451,7 +581,7 @@ export function App() {
         if (manual) showToast('無法連線雲端同步服務');
       }
     },
-    [applyRemoteSnapshot, hasReportData, history, pushToCloud, showToast, state]
+    [applyRemoteSnapshot, fetchBlowcountSuggestions, hasReportData, history, pushToCloud, showToast, state]
   );
 
   const pullRef = useRef(pullFromCloud);
@@ -504,6 +634,7 @@ export function App() {
   const syncFromCmt = useCallback(
     async (silent = false) => {
       setSyncingCmt(true);
+      if (!silent) void fetchBlowcountSuggestions();
       try {
         // 1. Authoritative local Summary baseline takes precedence over legacy CMT API
         try {
@@ -608,12 +739,13 @@ export function App() {
         setSyncingCmt(false);
       }
     },
-    [showToast]
+    [fetchBlowcountSuggestions, showToast]
   );
 
   useEffect(() => {
     void syncFromCmt(true);
-  }, [syncFromCmt]);
+    void fetchBlowcountSuggestions();
+  }, [fetchBlowcountSuggestions, syncFromCmt]);
 
   const stats = useMemo(() => computeReportStats(state), [state]);
   const previewText = useMemo(() => formatWhatsAppReport(state, liveZones), [state, liveZones]);
@@ -861,6 +993,21 @@ export function App() {
               <Layers className="h-3.5 w-3.5 text-sky-300" />
               樁位狀態地圖
             </a>
+
+            <button
+              type="button"
+              onClick={() => setSuggestionsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
+            >
+              <span>數錘建議</span>
+              <span
+                className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                  pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
+                }`}
+              >
+                {pendingBcCount}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -1362,6 +1509,20 @@ export function App() {
         }}
         onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
         onCopyText={copyText}
+      />
+
+      <BlowcountSuggestionsModal
+        open={suggestionsOpen}
+        onClose={() => setSuggestionsOpen(false)}
+        suggestions={bcSuggestions}
+        handledIds={handledBcIds}
+        drivenRows={state.drivenRows}
+        generatedAtHkt={bcGeneratedAtHkt}
+        loading={loadingBcSuggestions}
+        onRefresh={() => void fetchBlowcountSuggestions()}
+        onImportNew={handleImportBcSuggestions}
+        onUpdateDepth={handleUpdateBcDepth}
+        onIgnore={handleIgnoreBcSuggestion}
       />
     </div>
   );

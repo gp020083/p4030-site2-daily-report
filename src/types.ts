@@ -51,3 +51,23 @@ export interface HistoryRecord {
     totalM: number;
   };
 }
+
+export interface BlowcountSuggestion {
+  id: string;
+  pileNo: string;
+  date: string;
+  machine?: string;
+  fromDepth?: string | number;
+  toDepth?: string | number;
+  totalBlows?: number;
+  status?: PileStatus | string;
+  note?: string;
+  remarks?: string;
+}
+
+export interface BlowcountSuggestionsPayload {
+  generatedAtHkt?: string;
+  sourcePulledAt?: string;
+  suggestions: BlowcountSuggestion[];
+  savedAt?: string;
+}
