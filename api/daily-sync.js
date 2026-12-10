@@ -2,6 +2,23 @@ import { readDriveJson, writeDriveJson } from './_gdrive.js';
 
 const STATE_KEY = 'p4030-site2-daily-state.json';
 
+function hasDraftRows(draft) {
+  if (!draft || typeof draft !== 'object') return false;
+  return Boolean(
+    (Array.isArray(draft.drivenRows) && draft.drivenRows.length > 0) ||
+      (Array.isArray(draft.preboreRows) && draft.preboreRows.length > 0) ||
+      (Array.isArray(draft.pipeRows) && draft.pipeRows.length > 0) ||
+      (Array.isArray(draft.predrillRows) && draft.predrillRows.length > 0) ||
+      (Array.isArray(draft.machineNotes) && draft.machineNotes.length > 0) ||
+      String(draft.remarks || '').trim() ||
+      String(draft.pipeBackfillPiles || '').trim()
+  );
+}
+
+function hasReportContent(draft, history) {
+  return (Array.isArray(history) && history.length > 0) || hasDraftRows(draft);
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
 
@@ -25,6 +42,23 @@ export default async function handler(req, res) {
         existing = await readDriveJson(STATE_KEY);
       } catch {
         existing = null;
+      }
+
+      if (!body.allowEmptyOverwrite && existing) {
+        const existingHasContent = hasReportContent(existing.draft, existing.history);
+        const incomingHasContent = hasReportContent(body.draft, body.history);
+        const existingHasHistory = Array.isArray(existing.history) && existing.history.length > 0;
+        const incomingHasHistory = Array.isArray(body.history) && body.history.length > 0;
+        if ((existingHasContent && !incomingHasContent) || (existingHasHistory && !incomingHasHistory)) {
+          res.status(200).json({
+            ok: true,
+            storage: 'gdrive',
+            conflict: true,
+            protectedEmptyOverwrite: true,
+            data: existing,
+          });
+          return;
+        }
       }
 
       if (!force && existing && typeof existing.updatedAt === 'number' && existing.updatedAt > body.updatedAt) {

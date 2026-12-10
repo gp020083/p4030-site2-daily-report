@@ -374,6 +374,19 @@ export function App() {
     [applyRemoteSnapshot, showToast]
   );
 
+  const hasReportData = useCallback((draft: DailyReportState, hist: HistoryRecord[]) => {
+    if (Array.isArray(hist) && hist.length > 0) return true;
+    return Boolean(
+      draft.drivenRows?.length ||
+        draft.preboreRows?.length ||
+        draft.pipeRows?.length ||
+        draft.predrillRows?.length ||
+        draft.machineNotes?.length ||
+        String(draft.remarks || '').trim() ||
+        String(draft.pipeBackfillPiles || '').trim()
+    );
+  }, []);
+
   const pullFromCloud = useCallback(
     async (manual = false) => {
       if (!manual && (dirtyRef.current || pushingRef.current)) return;
@@ -400,14 +413,27 @@ export function App() {
         const remote = json.data;
         if (!remote) {
           cloudReadyRef.current = true;
-          const initTs = localUpdatedAtRef.current || Date.now();
-          localUpdatedAtRef.current = initTs;
-          await pushToCloud(state, history, true);
-          if (manual) showToast('已將本機進度上傳建立雲端同步基準');
+          if (hasReportData(state, history)) {
+            const initTs = localUpdatedAtRef.current || Date.now();
+            localUpdatedAtRef.current = initTs;
+            await pushToCloud(state, history, true);
+            if (manual) showToast('已將本機進度上傳建立雲端同步基準');
+          } else {
+            setCloudStatus('synced');
+          }
           return;
         }
 
         cloudReadyRef.current = true;
+        const remoteHistLen = Array.isArray(remote.history) ? remote.history.length : 0;
+        const remoteHasData = hasReportData(remote.draft, remote.history || []);
+        const localHasData = hasReportData(state, history);
+        if ((!remoteHasData && localHasData) || (remoteHistLen === 0 && history.length > 0)) {
+          await pushToCloud(state, history, true);
+          if (manual) showToast('已保護本機歷史並同步至雲端');
+          return;
+        }
+
         const localTs = localUpdatedAtRef.current;
         if (remote.updatedAt > localTs || (!localTs && remote.updatedAt > 0)) {
           applyRemoteSnapshot(remote);
@@ -425,7 +451,7 @@ export function App() {
         if (manual) showToast('無法連線雲端同步服務');
       }
     },
-    [applyRemoteSnapshot, history, pushToCloud, showToast, state]
+    [applyRemoteSnapshot, hasReportData, history, pushToCloud, showToast, state]
   );
 
   const pullRef = useRef(pullFromCloud);
