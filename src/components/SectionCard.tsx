@@ -20,6 +20,9 @@ interface SectionCardProps {
   subtitle: string;
   accentColor: 'amber' | 'orange' | 'emerald' | 'slate';
   machines: readonly string[];
+  customMachines?: readonly string[];
+  onRegisterMachine?: (machine: string) => void;
+  onRemoveCustomMachine?: (machine: string) => void;
   rows: PileEntryRow[];
   currentDate: string;
   historicalDepths?: Record<string, PileDepthRecord>;
@@ -65,6 +68,9 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   subtitle,
   accentColor,
   machines,
+  customMachines = [],
+  onRegisterMachine,
+  onRemoveCustomMachine,
   rows,
   currentDate,
   historicalDepths,
@@ -156,17 +162,36 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       {/* Quick machine add buttons */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-xs font-medium text-slate-500">快速加樁：</span>
-        {machines.map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => addRow(m)}
-            className={`inline-flex items-center gap-1 rounded-lg border border-[#DDD9CF] bg-[#FAF9F5] px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition cursor-pointer ${accent.btn}`}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {m}
-          </button>
-        ))}
+        {machines.map((m) => {
+          const isCustom = customMachines.includes(m);
+          return (
+            <span key={m} className="inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => addRow(m)}
+                className={`inline-flex items-center gap-1 border border-[#DDD9CF] bg-[#FAF9F5] py-1.5 text-xs font-semibold text-slate-700 transition cursor-pointer ${accent.btn} ${
+                  isCustom && onRemoveCustomMachine
+                    ? 'rounded-l-lg border-r-0 pl-2.5 pr-1.5'
+                    : 'rounded-lg px-2.5'
+                }`}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {m}
+              </button>
+              {isCustom && onRemoveCustomMachine && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveCustomMachine(m)}
+                  aria-label={`移除自訂機組 ${m}`}
+                  title={`移除自訂機組 ${m}`}
+                  className="inline-flex items-center justify-center rounded-r-lg border border-l border-[#DDD9CF] bg-[#FAF9F5] px-1.5 py-1.5 text-xs font-bold leading-none text-slate-400 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          );
+        })}
         {onAddIdleNote && section !== 'predrill' && (
           <button
             type="button"
@@ -230,6 +255,10 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       value={row.machine}
                       list={`machines-${section}`}
                       onChange={(e) => updateRow(row.id, { machine: e.target.value.toUpperCase() })}
+                      onBlur={(e) => onRegisterMachine?.(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') onRegisterMachine?.(e.currentTarget.value);
+                      }}
                       placeholder="機名"
                       className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-2 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
                     />
@@ -509,6 +538,10 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                 value={item.machine}
                 list={`machines-${section}`}
                 onChange={(e) => onUpdateIdleNote(item.id, { machine: e.target.value.toUpperCase() })}
+                onBlur={(e) => onRegisterMachine?.(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onRegisterMachine?.(e.currentTarget.value);
+                }}
                 placeholder="機組 如 SC16"
                 className="w-24 rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
               />

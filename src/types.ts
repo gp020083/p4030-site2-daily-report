@@ -2,6 +2,8 @@ import type { BaselineCounts } from './data/site2Piles';
 
 export type SectionKey = 'driven' | 'prebore' | 'pipe' | 'predrill';
 
+export type CustomMachinesMap = Record<SectionKey, string[]>;
+
 export type PileStatus = 'progress' | 'pre_final_set' | 'final_set' | 'completed' | 'backfilled';
 
 export type FormatMode = 'optimized' | 'classic';

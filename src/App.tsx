@@ -34,7 +34,14 @@ import {
   PREBORE_REFUSAL_PILES,
 } from './data/site2Piles';
 import type { BaselineCounts } from './data/site2Piles';
-import type { BlowcountSuggestion, BlowcountSuggestionsPayload, DailyReportState, HistoryRecord } from './types';
+import type {
+  BlowcountSuggestion,
+  BlowcountSuggestionsPayload,
+  CustomMachinesMap,
+  DailyReportState,
+  HistoryRecord,
+  SectionKey,
+} from './types';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -50,6 +57,43 @@ const ZONES_CACHE_KEY = 'p4030_s2_zones_v1';
 const DEVICE_ID_KEY = 'p4030_s2_device_id';
 const UPDATED_AT_KEY = 'p4030_s2_updated_at';
 const HANDLED_BC_SUGGESTIONS_KEY = 'p4030_s2_handled_bc_suggestions_v1';
+const CUSTOM_MACHINES_KEY = 'p4030_s2_custom_machines_v1';
+
+const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
+const EMPTY_CUSTOM_MACHINES: CustomMachinesMap = {
+  driven: [],
+  prebore: [],
+  pipe: [],
+  predrill: [],
+};
+
+function normalizeMachineCode(raw: unknown): string {
+  const code = String(raw || '').trim().toUpperCase();
+  return MACHINE_CODE_RE.test(code) ? code : '';
+}
+
+function normalizeCustomMachines(raw: unknown): CustomMachinesMap {
+  const base: CustomMachinesMap = {
+    driven: [],
+    prebore: [],
+    pipe: [],
+    predrill: [],
+  };
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  (['driven', 'prebore', 'pipe', 'predrill'] as const).forEach((sec) => {
+    const arr = Array.isArray(obj[sec]) ? obj[sec] : [];
+    const seen = new Set<string>();
+    const presetSet = new Set<string>(MACHINE_PRESETS[sec]);
+    for (const item of arr) {
+      const code = normalizeMachineCode(item);
+      if (!code || presetSet.has(code) || seen.has(code)) continue;
+      seen.add(code);
+      base[sec].push(code);
+    }
+  });
+  return base;
+}
 
 function getOrCreateDeviceId(): string {
   try {
@@ -229,6 +273,16 @@ export function App() {
     return [];
   });
 
+  const [customMachines, setCustomMachines] = useState<CustomMachinesMap>(() => {
+    try {
+      const saved = localStorage.getItem(CUSTOM_MACHINES_KEY);
+      if (saved) return normalizeCustomMachines(JSON.parse(saved));
+    } catch {
+      // ignore corrupted custom machines
+    }
+    return { ...EMPTY_CUSTOM_MACHINES };
+  });
+
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -288,6 +342,14 @@ export function App() {
     }
   }, [history]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_MACHINES_KEY, JSON.stringify(customMachines));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [customMachines]);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
@@ -295,10 +357,99 @@ export function App() {
     }, 3200);
   }, []);
 
+  const registerCustomMachine = useCallback(
+    (section: SectionKey, rawMachine: string, silent = false) => {
+      const code = normalizeMachineCode(rawMachine);
+      if (!code) return;
+      const presetSet = new Set<string>(MACHINE_PRESETS[section]);
+      if (presetSet.has(code) || customMachines[section].includes(code)) return;
+      setCustomMachines((prev) => {
+        if (prev[section].includes(code)) return prev;
+        return {
+          ...prev,
+          [section]: [...prev[section], code],
+        };
+      });
+      if (!silent) {
+        showToast(`已自動登記新機組 ${code} 並同步雲端`);
+      }
+    },
+    [customMachines, showToast]
+  );
+
+  const removeCustomMachine = useCallback(
+    (section: SectionKey, machine: string) => {
+      const code = normalizeMachineCode(machine);
+      if (!code || !customMachines[section].includes(code)) return;
+      setCustomMachines((prev) => {
+        if (!prev[section].includes(code)) return prev;
+        return {
+          ...prev,
+          [section]: prev[section].filter((m) => m !== code),
+        };
+      });
+      showToast(`已移除自訂機組 ${code}`);
+    },
+    [customMachines, showToast]
+  );
+
+  const registerMachinesFromState = useCallback((target: DailyReportState) => {
+    const collect = (sec: SectionKey, items: Array<{ machine?: string }>) => {
+      const additions: string[] = [];
+      const presetSet = new Set<string>(MACHINE_PRESETS[sec]);
+      for (const item of items) {
+        const code = normalizeMachineCode(item.machine);
+        if (code && !presetSet.has(code)) additions.push(code);
+      }
+      return additions;
+    };
+    const nextBySec: Record<SectionKey, string[]> = {
+      driven: [
+        ...collect('driven', target.drivenRows || []),
+        ...collect('driven', (target.machineNotes || []).filter((n) => n.section === 'driven')),
+      ],
+      prebore: [
+        ...collect('prebore', target.preboreRows || []),
+        ...collect('prebore', (target.machineNotes || []).filter((n) => n.section === 'prebore')),
+      ],
+      pipe: [
+        ...collect('pipe', target.pipeRows || []),
+        ...collect('pipe', (target.machineNotes || []).filter((n) => n.section === 'pipe')),
+      ],
+      predrill: collect('predrill', target.predrillRows || []),
+    };
+    setCustomMachines((prev) => {
+      let changed = false;
+      const updated: CustomMachinesMap = { ...prev };
+      (['driven', 'prebore', 'pipe', 'predrill'] as const).forEach((sec) => {
+        const merged = [...prev[sec]];
+        for (const code of nextBySec[sec]) {
+          if (!merged.includes(code)) {
+            merged.push(code);
+            changed = true;
+          }
+        }
+        updated[sec] = merged;
+      });
+      return changed ? updated : prev;
+    });
+  }, []);
+
+  const effectiveMachines = useMemo(() => {
+    const merge = (sec: SectionKey) => Array.from(new Set([...MACHINE_PRESETS[sec], ...customMachines[sec]]));
+    return {
+      driven: merge('driven'),
+      prebore: merge('prebore'),
+      pipe: merge('pipe'),
+      predrill: merge('predrill'),
+    };
+  }, [customMachines]);
+
   const applyRemoteSnapshot = useCallback(
     (remote: {
       draft: DailyReportState;
       history?: HistoryRecord[];
+      customMachines?: CustomMachinesMap;
       updatedAt: number;
       deviceId?: string;
       savedAt?: string;
@@ -319,11 +470,16 @@ export function App() {
             },
           }))
         : undefined;
+      const normalizedMachines =
+        remote.customMachines !== undefined ? normalizeCustomMachines(remote.customMachines) : undefined;
       try {
         localStorage.setItem(UPDATED_AT_KEY, String(remote.updatedAt));
         localStorage.setItem(DRAFT_KEY, JSON.stringify(normalizedDraft));
         if (normalizedHistory) {
           localStorage.setItem(HISTORY_KEY, JSON.stringify(normalizedHistory));
+        }
+        if (normalizedMachines) {
+          localStorage.setItem(CUSTOM_MACHINES_KEY, JSON.stringify(normalizedMachines));
         }
       } catch {
         // ignore storage quota errors
@@ -331,6 +487,9 @@ export function App() {
       setState(normalizedDraft);
       if (normalizedHistory) {
         setHistory(normalizedHistory);
+      }
+      if (normalizedMachines) {
+        setCustomMachines(normalizedMachines);
       }
       setCloudStatus('synced');
       setCloudSyncedAt(remote.savedAt || new Date(remote.updatedAt).toISOString());
@@ -342,7 +501,12 @@ export function App() {
   );
 
   const pushToCloud = useCallback(
-    async (draftToSave: DailyReportState, historyToSave: HistoryRecord[], force = false) => {
+    async (
+      draftToSave: DailyReportState,
+      historyToSave: HistoryRecord[],
+      customMachinesToSave: CustomMachinesMap,
+      force = false
+    ) => {
       pushingRef.current = true;
       setCloudStatus('syncing');
       const mutationTs = localUpdatedAtRef.current || Date.now();
@@ -360,6 +524,7 @@ export function App() {
           body: JSON.stringify({
             draft: draftToSave,
             history: historyToSave,
+            customMachines: customMachinesToSave,
             updatedAt: mutationTs,
             deviceId: deviceIdRef.current,
             force,
@@ -371,6 +536,7 @@ export function App() {
           data?: {
             draft: DailyReportState;
             history?: HistoryRecord[];
+            customMachines?: CustomMachinesMap;
             updatedAt: number;
             deviceId?: string;
             savedAt?: string;
@@ -528,6 +694,7 @@ export function App() {
           data?: {
             draft: DailyReportState;
             history?: HistoryRecord[];
+            customMachines?: CustomMachinesMap;
             updatedAt: number;
             deviceId?: string;
             savedAt?: string;
@@ -546,7 +713,7 @@ export function App() {
           if (hasReportData(state, history)) {
             const initTs = localUpdatedAtRef.current || Date.now();
             localUpdatedAtRef.current = initTs;
-            await pushToCloud(state, history, true);
+            await pushToCloud(state, history, customMachines, true);
             if (manual) showToast('已將本機進度上傳建立雲端同步基準');
           } else {
             setCloudStatus('synced');
@@ -559,7 +726,7 @@ export function App() {
         const remoteHasData = hasReportData(remote.draft, remote.history || []);
         const localHasData = hasReportData(state, history);
         if ((!remoteHasData && localHasData) || (remoteHistLen === 0 && history.length > 0)) {
-          await pushToCloud(state, history, true);
+          await pushToCloud(state, history, customMachines, true);
           if (manual) showToast('已保護本機歷史並同步至雲端');
           return;
         }
@@ -569,9 +736,15 @@ export function App() {
           applyRemoteSnapshot(remote);
           if (manual) showToast('已從雲端載入最新進度');
         } else if (dirtyRef.current || (localTs > remote.updatedAt && remote.deviceId !== deviceIdRef.current)) {
-          await pushToCloud(state, history, false);
+          await pushToCloud(state, history, customMachines, false);
           if (manual) showToast('已將本機最新進度同步至雲端');
         } else {
+          if (remote.customMachines !== undefined) {
+            const normalizedRemoteMachines = normalizeCustomMachines(remote.customMachines);
+            if (JSON.stringify(normalizedRemoteMachines) !== JSON.stringify(customMachines)) {
+              setCustomMachines(normalizedRemoteMachines);
+            }
+          }
           setCloudStatus('synced');
           setCloudSyncedAt(remote.savedAt || new Date(remote.updatedAt).toISOString());
           if (manual) showToast('電腦與手機進度已屬最新同步');
@@ -581,7 +754,7 @@ export function App() {
         if (manual) showToast('無法連線雲端同步服務');
       }
     },
-    [applyRemoteSnapshot, fetchBlowcountSuggestions, hasReportData, history, pushToCloud, showToast, state]
+    [applyRemoteSnapshot, customMachines, fetchBlowcountSuggestions, hasReportData, history, pushToCloud, showToast, state]
   );
 
   const pullRef = useRef(pullFromCloud);
@@ -626,10 +799,10 @@ export function App() {
       // ignore storage quota errors
     }
     const timer = window.setTimeout(() => {
-      void pushToCloud(state, history, false);
+      void pushToCloud(state, history, customMachines, false);
     }, 2000);
     return () => window.clearTimeout(timer);
-  }, [state, history, pushToCloud]);
+  }, [state, history, customMachines, pushToCloud]);
 
   const syncFromCmt = useCallback(
     async (silent = false) => {
@@ -797,6 +970,7 @@ export function App() {
   const handleImport = (rawText: string) => {
     const parsed = parseLegacyReport(rawText, state.baselines);
     setState(parsed);
+    registerMachinesFromState(parsed);
     showToast(`已成功匯入 ${formatDisplayDate(parsed.date)} 報表`);
   };
 
@@ -837,6 +1011,7 @@ export function App() {
 
   const handleSaveReport = () => {
     const wasSaved = history.some((h) => h.date === state.date);
+    registerMachinesFromState(state);
     const rec = buildHistoryRecord(state, liveZones);
     setHistory((prev) => upsertHistoryRecord(prev, rec));
     showToast(
@@ -847,6 +1022,7 @@ export function App() {
   };
 
   const handleStartNextDay = () => {
+    registerMachinesFromState(state);
     let nextHistory = history;
     if (hasDailyEntries(state) || !history.some((h) => h.date === state.date)) {
       const rec = buildHistoryRecord(state, liveZones);
@@ -1102,7 +1278,10 @@ export function App() {
               title="1. Driven H-Pile 工字樁"
               subtitle="校驗 Site 2 全部 1,543 支工字樁號 · 於終點隔離點選 Pre-final Set 或 Final Set 即自動計入累計"
               accentColor="amber"
-              machines={MACHINE_PRESETS.driven}
+              machines={effectiveMachines.driven}
+              customMachines={customMachines.driven}
+              onRegisterMachine={(m) => registerCustomMachine('driven', m)}
+              onRemoveCustomMachine={(m) => removeCustomMachine('driven', m)}
               rows={state.drivenRows}
               currentDate={state.date}
               historicalDepths={historicalDepths.driven}
@@ -1129,7 +1308,10 @@ export function App() {
               title="2. Pre-boring 預鑽孔"
               subtitle={`優先核對 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單 — ${PREBORE_REFUSAL_PILES.length} Refusal + ${PREBORE_PILOT_PILES.length} Pilot · 於終點隔離點選「完成」自動計數`}
               accentColor="orange"
-              machines={MACHINE_PRESETS.prebore}
+              machines={effectiveMachines.prebore}
+              customMachines={customMachines.prebore}
+              onRegisterMachine={(m) => registerCustomMachine('prebore', m)}
+              onRemoveCustomMachine={(m) => removeCustomMachine('prebore', m)}
               rows={state.preboreRows}
               currentDate={state.date}
               historicalDepths={historicalDepths.prebore}
@@ -1156,7 +1338,10 @@ export function App() {
               title="3. Pipe Pile 管樁牆"
               subtitle="校驗 Site 2 管樁編號 · 打完於終點隔離點選「完成」即計入今日起貨支數"
               accentColor="emerald"
-              machines={MACHINE_PRESETS.pipe}
+              machines={effectiveMachines.pipe}
+              customMachines={customMachines.pipe}
+              onRegisterMachine={(m) => registerCustomMachine('pipe', m)}
+              onRemoveCustomMachine={(m) => removeCustomMachine('pipe', m)}
               rows={state.pipeRows}
               currentDate={state.date}
               historicalDepths={historicalDepths.pipe}
@@ -1205,7 +1390,10 @@ export function App() {
                     title="Pre-drill 預鑽工程"
                     subtitle="S2-PR01 至 S2-PR53 鑽探進度"
                     accentColor="slate"
-                    machines={MACHINE_PRESETS.predrill}
+                    machines={effectiveMachines.predrill}
+                    customMachines={customMachines.predrill}
+                    onRegisterMachine={(m) => registerCustomMachine('predrill', m)}
+                    onRemoveCustomMachine={(m) => removeCustomMachine('predrill', m)}
                     rows={state.predrillRows}
                     currentDate={state.date}
                     historicalDepths={historicalDepths.predrill}

@@ -1,6 +1,29 @@
 import { readDriveJson, writeDriveJson } from './_gdrive.js';
 
 const STATE_KEY = 'p4030-site2-daily-state.json';
+const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
+const MACHINE_SECTIONS = ['driven', 'prebore', 'pipe', 'predrill'];
+
+function normalizeCustomMachines(raw) {
+  const result = {
+    driven: [],
+    prebore: [],
+    pipe: [],
+    predrill: [],
+  };
+  if (!raw || typeof raw !== 'object') return result;
+  for (const sec of MACHINE_SECTIONS) {
+    const list = Array.isArray(raw[sec]) ? raw[sec] : [];
+    const seen = new Set();
+    for (const item of list) {
+      const code = String(item || '').trim().toUpperCase();
+      if (!code || !MACHINE_CODE_RE.test(code) || seen.has(code)) continue;
+      seen.add(code);
+      result[sec].push(code);
+    }
+  }
+  return result;
+}
 
 function hasDraftRows(draft) {
   if (!draft || typeof draft !== 'object') return false;
@@ -69,6 +92,10 @@ export default async function handler(req, res) {
       const payload = {
         draft: body.draft,
         history: Array.isArray(body.history) ? body.history : [],
+        customMachines:
+          body.customMachines !== undefined
+            ? normalizeCustomMachines(body.customMachines)
+            : normalizeCustomMachines(existing?.customMachines),
         updatedAt: body.updatedAt,
         deviceId: typeof body.deviceId === 'string' ? body.deviceId : 'unknown',
         savedAt: new Date().toISOString(),
