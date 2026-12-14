@@ -129,42 +129,118 @@ function formatEntryToken(
   return `${pid}${zoneStr}${rangeStr}${tag}`;
 }
 
-function groupRowsOptimized(rows: PileEntryRow[], showZone: boolean, liveZones?: Record<string, string>): string[] {
+function getStatusLabel(status: PileEntryRow['status']): string {
+  if (status === 'final_set') return 'Final Set';
+  if (status === 'pre_final_set') return 'Pre-final Set';
+  if (status === 'completed') return '完成';
+  if (status === 'backfilled') return '已回填';
+  return '進行中';
+}
+
+function formatPileLine(
+  row: PileEntryRow,
+  includeStatusTag: boolean,
+  showZoneInLine: boolean,
+  liveZones?: Record<string, string>
+): string {
+  const pid = normalizePileId(row.pileNo) || '未填樁號';
+  const parts: string[] = [pid];
+
+  if (showZoneInLine && row.pileNo.trim()) {
+    const zone = getPileZone(row.pileNo, liveZones);
+    if (zone) parts.push(`Zone ${zone}`);
+  }
+
+  const f = formatDepthValue(row.fromDepth);
+  const t = formatDepthValue(row.toDepth);
+  if (row.fromDepth.trim() !== '' || row.toDepth.trim() !== '') {
+    parts.push(`${f}-${t}m`);
+  }
+
+  if (includeStatusTag) {
+    parts.push(getStatusLabel(row.status));
+  }
+
+  return `• ${parts.join('｜')}`;
+}
+
+function groupRowsOptimized(
+  rows: PileEntryRow[],
+  notes: MachineIdleNote[],
+  section: 'driven' | 'prebore' | 'pipe' | 'predrill',
+  showZone: boolean,
+  liveZones?: Record<string, string>
+): string[] {
   const valid = rows.filter((r) => r.pileNo.trim() || calcRowDelta(r) > 0);
-  if (valid.length === 0) return [];
+  const secNotes =
+    section === 'predrill'
+      ? []
+      : notes.filter((n) => n.section === section && (n.machine.trim() || n.note.trim()));
+
+  if (valid.length === 0 && secNotes.length === 0) return [];
 
   const machinesOrder: string[] = [];
   const byMachine = new Map<string, PileEntryRow[]>();
+  const notesByMachine = new Map<string, MachineIdleNote[]>();
+
   for (const r of valid) {
     const m = r.machine.trim().toUpperCase() || '未指定機組';
     if (!byMachine.has(m)) {
       machinesOrder.push(m);
       byMachine.set(m, []);
+      notesByMachine.set(m, []);
     }
     byMachine.get(m)!.push(r);
   }
 
-  const lines: string[] = [];
-  for (const m of machinesOrder) {
-    const list = byMachine.get(m)!;
-    const doneItems = list.filter((r) => r.status !== 'progress');
-    const progItems = list.filter((r) => r.status === 'progress');
-    if (doneItems.length > 0 && progItems.length > 0) {
-      lines.push(`• ${m}：${doneItems.map((r) => formatEntryToken(r, true, showZone, liveZones)).join('、')}`);
-      lines.push(`• ${m}：${progItems.map((r) => formatEntryToken(r, true, showZone, liveZones)).join('、')}`);
-    } else {
-      lines.push(`• ${m}：${list.map((r) => formatEntryToken(r, true, showZone, liveZones)).join('、')}`);
+  for (const n of secNotes) {
+    const m = n.machine.trim().toUpperCase() || '未指定機組';
+    if (!notesByMachine.has(m)) {
+      machinesOrder.push(m);
+      byMachine.set(m, []);
+      notesByMachine.set(m, []);
     }
+    notesByMachine.get(m)!.push(n);
   }
-  return lines;
-}
 
-function formatIdleSummary(notes: MachineIdleNote[], section: 'driven' | 'prebore' | 'pipe'): string[] {
-  const list = notes.filter((n) => n.section === section && (n.machine.trim() || n.note.trim()));
-  if (list.length === 0) {
-    return [];
-  }
-  return list.map((n) => `• ${n.machine.trim() || '機組'}：${n.note.trim() || '全日待命／執場'}`);
+  const out: string[] = [];
+  machinesOrder.forEach((m, idx) => {
+    const rawList = byMachine.get(m) || [];
+    const doneItems = rawList.filter((r) => r.status !== 'progress');
+    const progItems = rawList.filter((r) => r.status === 'progress');
+    const orderedRows = [...doneItems, ...progItems];
+    const mNotes = notesByMachine.get(m) || [];
+
+    let uniformZone: string | undefined;
+    if (showZone && orderedRows.length > 0) {
+      const zones = new Set<string>();
+      let allHaveZone = true;
+      for (const r of orderedRows) {
+        const z = r.pileNo.trim() ? getPileZone(r.pileNo, liveZones) : undefined;
+        if (!z) {
+          allHaveZone = false;
+          break;
+        }
+        zones.add(z);
+      }
+      if (allHaveZone && zones.size === 1) {
+        uniformZone = Array.from(zones)[0];
+      }
+    }
+
+    if (idx > 0) out.push('');
+    out.push(uniformZone ? `*${m}* — Zone ${uniformZone}` : `*${m}*`);
+
+    const showZoneInLine = showZone && !uniformZone;
+    for (const r of orderedRows) {
+      out.push(formatPileLine(r, true, showZoneInLine, liveZones));
+    }
+    for (const n of mNotes) {
+      out.push(`• 動態：${n.note.trim() || '全日待命／執場'}`);
+    }
+  });
+
+  return out;
 }
 
 export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record<string, string>): string {
@@ -241,11 +317,10 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       ? `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Pre-final Set：${stats.drivenPreFinalSetToday}支｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`
       : `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`;
   lines.push(drivenSummary);
-  const drivenLines = groupRowsOptimized(state.drivenRows, showZone, liveZones);
+  const drivenLines = groupRowsOptimized(state.drivenRows, state.machineNotes, 'driven', showZone, liveZones);
   if (drivenLines.length > 0) {
     lines.push(...drivenLines);
   }
-  lines.push(...formatIdleSummary(state.machineNotes, 'driven'));
   lines.push('');
 
   // 2. Pre-boring
@@ -253,11 +328,10 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   lines.push(
     `今日進尺：${stats.preboreMeters.toFixed(1)}m｜完成：${stats.preboreCompletedToday}支｜累計完成：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
   );
-  const pbLines = groupRowsOptimized(state.preboreRows, showZone, liveZones);
+  const pbLines = groupRowsOptimized(state.preboreRows, state.machineNotes, 'prebore', showZone, liveZones);
   if (pbLines.length > 0) {
     lines.push(...pbLines);
   }
-  lines.push(...formatIdleSummary(state.machineNotes, 'prebore'));
   lines.push('');
 
   // 3. Pipe Pile
@@ -265,18 +339,17 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   lines.push(
     `今日進尺：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支`
   );
-  const ppLines = groupRowsOptimized(state.pipeRows, showZone, liveZones);
+  const ppLines = groupRowsOptimized(state.pipeRows, state.machineNotes, 'pipe', showZone, liveZones);
   if (ppLines.length > 0) {
     lines.push(...ppLines);
   }
-  lines.push(...formatIdleSummary(state.machineNotes, 'pipe'));
   lines.push('');
 
   let nextSec = 4;
 
   // Optional Pre-drill
   if (state.includePredrill) {
-    const pdLines = groupRowsOptimized(state.predrillRows, showZone, liveZones);
+    const pdLines = groupRowsOptimized(state.predrillRows, state.machineNotes, 'predrill', showZone, liveZones);
     lines.push(`*${nextSec}. Pre-drill 預鑽*`);
     lines.push(`今日進尺：${stats.predrillMeters.toFixed(1)}m`);
     if (pdLines.length > 0) {
