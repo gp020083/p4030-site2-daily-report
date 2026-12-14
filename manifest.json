@@ -1,0 +1,17 @@
+{
+  "name": "P4030 Site 2 Daily Report 生成器",
+  "short_name": "P4030 日報",
+  "description": "P4030 Site 2 地盤每日打樁、預鑽與管樁牆進度計算及 WhatsApp 日報生成工具",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F5F0",
+  "theme_color": "#111827",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
