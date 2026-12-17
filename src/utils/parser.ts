@@ -1,5 +1,5 @@
 import { DEFAULT_BASELINES } from '../data/site2Piles';
-import type { DailyReportState, MachineIdleNote, PileEntryRow, PileStatus } from '../types';
+import type { DailyReportState, MachineIdleNote, PileEntryRow, PileStatus, PlantCountEntry } from '../types';
 import { normalizePileId } from './pileValidator';
 
 function uid(prefix: string, idx: number): string {
@@ -39,13 +39,14 @@ Remark: SC16 上午維修保養下午執場待入場後做prebore ; SC10 機組�
 export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BASELINES): DailyReportState {
   const lines = rawText.replace(/\r/g, '').split('\n');
   let date = getTodayHkIso();
-  let section: 'none' | 'driven' | 'prebore' | 'pipe' | 'predrill' | 'remark' = 'none';
+  let section: 'none' | 'driven' | 'prebore' | 'pipe' | 'predrill' | 'plants' | 'remark' = 'none';
   let currentMachine = '';
 
   const drivenRows: PileEntryRow[] = [];
   const preboreRows: PileEntryRow[] = [];
   const pipeRows: PileEntryRow[] = [];
   const predrillRows: PileEntryRow[] = [];
+  const plantCounts: PlantCountEntry[] = [];
   const remarkLines: string[] = [];
   const machineSeenWithRows = new Set<string>();
   const standaloneMachines: Array<{ section: 'driven' | 'prebore' | 'pipe'; machine: string }> = [];
@@ -80,6 +81,31 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
     if (section === 'remark') {
       remarkLines.push(line.replace(/^[•\-*]\s*/, ''));
       continue;
+    }
+
+    if (/今日機械數量/.test(line)) {
+      section = 'plants';
+      continue;
+    }
+
+    if (section === 'plants') {
+      const cleanedPlant = line.replace(/^[•\-*]\s*/, '').trim();
+      if (/^今日總機數/.test(cleanedPlant)) continue;
+      const pm = /^(.+?)\s*[:：]\s*(\d+)\s*台(?:\s*[—\-–]+\s*(.+))?$/.exec(cleanedPlant);
+      if (pm) {
+        const category = pm[1].trim();
+        const count = Number.parseInt(pm[2], 10) || 0;
+        const codes = pm[3]
+          ? pm[3]
+              .split(/[、,，/]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+        if (category && (count > 0 || codes.length > 0)) {
+          plantCounts.push({ category, count: Math.max(count, codes.length), codes });
+        }
+        continue;
+      }
     }
 
     if (/driven\s*h/i.test(line)) {
@@ -213,6 +239,7 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
     pipeRows,
     pipeBackfillPiles: '',
     machineNotes,
+    plantCounts,
     remarks: remarkLines
       .flatMap((l) => l.split(/[;；]+/))
       .map((s) => s.trim())

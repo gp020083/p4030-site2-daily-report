@@ -18,6 +18,7 @@ import { Sparkles } from 'pulsoicon-react/icons/sparkles';
 import { Upload } from 'pulsoicon-react/icons/upload';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
+import { PlantCountCard } from './components/PlantCountCard';
 import { SectionCard } from './components/SectionCard';
 import {
   BlowcountSuggestionsModal,
@@ -29,6 +30,7 @@ import {
 import {
   DEFAULT_BASELINES,
   MACHINE_PRESETS,
+  PLANT_CATEGORY_PRESETS,
   PREBORE_ALL_PILES,
   PREBORE_PILOT_PILES,
   PREBORE_REFUSAL_PILES,
@@ -38,8 +40,10 @@ import type {
   BlowcountSuggestion,
   BlowcountSuggestionsPayload,
   CustomMachinesMap,
+  CustomPlantCatalog,
   DailyReportState,
   HistoryRecord,
+  PlantCountEntry,
   SectionKey,
 } from './types';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
@@ -49,6 +53,7 @@ import {
   formatWhatsAppReport,
 } from './utils/formatter';
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
+import { apiFetch, openPileMapFromGas } from './utils/gasApi';
 
 const DRAFT_KEY = 'p4030_s2_draft_v4';
 const LEGACY_DRAFT_KEYS = ['p4030_s2_draft_v3', 'p4030_s2_draft_v2'];
@@ -58,6 +63,9 @@ const DEVICE_ID_KEY = 'p4030_s2_device_id';
 const UPDATED_AT_KEY = 'p4030_s2_updated_at';
 const HANDLED_BC_SUGGESTIONS_KEY = 'p4030_s2_handled_bc_suggestions_v1';
 const CUSTOM_MACHINES_KEY = 'p4030_s2_custom_machines_v1';
+const CUSTOM_PLANT_CATALOG_KEY = 'p4030_s2_custom_plant_catalog_v1';
+const FONT_SCALE_KEY = 'p4030_s2_font_scale_v1';
+type FontScaleMode = 'auto' | 'large' | 'xlarge';
 
 const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
 const EMPTY_CUSTOM_MACHINES: CustomMachinesMap = {
@@ -143,6 +151,37 @@ function normalizeBaselines(b: BaselineCounts): BaselineCounts {
   };
 }
 
+function normalizeCustomPlantCatalog(raw: unknown): CustomPlantCatalog {
+  const out: CustomPlantCatalog = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const presetCodesByCat = new Map<string, Set<string>>(
+    PLANT_CATEGORY_PRESETS.map((p) => [p.category, new Set(p.codes)])
+  );
+  for (const [rawCat, rawCodes] of Object.entries(raw as Record<string, unknown>)) {
+    const cat = rawCat.trim();
+    if (!cat) continue;
+    const presetSet = presetCodesByCat.get(cat) || new Set<string>();
+    const list = Array.isArray(rawCodes) ? rawCodes : [];
+    const seen = new Set<string>();
+    const cleanCodes: string[] = [];
+    for (const item of list) {
+      const code = String(item || '').trim().toUpperCase();
+      if (!code || presetSet.has(code) || seen.has(code)) continue;
+      seen.add(code);
+      cleanCodes.push(code);
+    }
+    if (cleanCodes.length > 0 || !presetCodesByCat.has(cat)) {
+      out[cat] = cleanCodes;
+    }
+  }
+  return out;
+}
+
+function hasActivePlantCounts(counts?: PlantCountEntry[]): boolean {
+  if (!Array.isArray(counts)) return false;
+  return counts.some((p) => (Number(p?.count) || 0) > 0 || (Array.isArray(p?.codes) && p.codes.length > 0));
+}
+
 function hasDailyEntries(s: DailyReportState): boolean {
   return (
     s.drivenRows.length > 0 ||
@@ -150,6 +189,7 @@ function hasDailyEntries(s: DailyReportState): boolean {
     s.pipeRows.length > 0 ||
     s.predrillRows.length > 0 ||
     s.machineNotes.length > 0 ||
+    hasActivePlantCounts(s.plantCounts) ||
     s.remarks.trim().length > 0
   );
 }
@@ -214,6 +254,7 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
     pipeRows: [],
     pipeBackfillPiles: '',
     machineNotes: [],
+    plantCounts: [],
     remarks: '',
     includePredrill: false,
     predrillRows: [],
@@ -283,6 +324,16 @@ export function App() {
     return { ...EMPTY_CUSTOM_MACHINES };
   });
 
+  const [customPlantCatalog, setCustomPlantCatalog] = useState<CustomPlantCatalog>(() => {
+    try {
+      const saved = localStorage.getItem(CUSTOM_PLANT_CATALOG_KEY);
+      if (saved) return normalizeCustomPlantCatalog(JSON.parse(saved));
+    } catch {
+      // ignore corrupted custom plant catalog
+    }
+    return {};
+  });
+
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -305,6 +356,32 @@ export function App() {
   const [rawView, setRawView] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [fontScale, setFontScale] = useState<FontScaleMode>(() => {
+    try {
+      const saved = localStorage.getItem(FONT_SCALE_KEY);
+      if (saved === 'large' || saved === 'xlarge' || saved === 'auto') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'auto';
+  });
+
+  useEffect(() => {
+    if (fontScale === 'auto') {
+      document.documentElement.removeAttribute('data-font-scale');
+    } else {
+      document.documentElement.setAttribute('data-font-scale', fontScale);
+    }
+    try {
+      localStorage.setItem(FONT_SCALE_KEY, fontScale);
+    } catch {
+      // ignore storage errors
+    }
+  }, [fontScale]);
+
+  const cycleFontScale = () => {
+    setFontScale((prev) => (prev === 'auto' ? 'large' : prev === 'large' ? 'xlarge' : 'auto'));
+  };
   const [syncingCmt, setSyncingCmt] = useState(false);
   const [cmtSyncedAt, setCmtSyncedAt] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
@@ -349,6 +426,14 @@ export function App() {
       // ignore storage quota errors
     }
   }, [customMachines]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_PLANT_CATALOG_KEY, JSON.stringify(customPlantCatalog));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [customPlantCatalog]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -433,6 +518,95 @@ export function App() {
       });
       return changed ? updated : prev;
     });
+
+    if (Array.isArray(target.plantCounts) && target.plantCounts.length > 0) {
+      const presetMap = new Map<string, Set<string>>(
+        PLANT_CATEGORY_PRESETS.map((p) => [p.category, new Set(p.codes)])
+      );
+      setCustomPlantCatalog((prev) => {
+        let changed = false;
+        const next: CustomPlantCatalog = { ...prev };
+        for (const entry of target.plantCounts || []) {
+          const cat = entry.category.trim();
+          if (!cat) continue;
+          const presetSet = presetMap.get(cat);
+          if (!presetSet && !(cat in next)) {
+            next[cat] = [];
+            changed = true;
+          }
+          const existingCodes = next[cat] || [];
+          const additions = (entry.codes || [])
+            .map((c) => c.trim().toUpperCase())
+            .filter((c) => c && !(presetSet && presetSet.has(c)) && !existingCodes.includes(c));
+          if (additions.length > 0) {
+            next[cat] = Array.from(new Set([...existingCodes, ...additions]));
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
+  }, []);
+
+  const registerCustomPlantCategory = useCallback(
+    (rawCategory: string) => {
+      const cat = rawCategory.trim();
+      if (!cat) return;
+      if (PLANT_CATEGORY_PRESETS.some((p) => p.category === cat)) return;
+      setCustomPlantCatalog((prev) => {
+        if (cat in prev) return prev;
+        return { ...prev, [cat]: [] };
+      });
+      showToast(`已新增自訂機種 ${cat}`);
+    },
+    [showToast]
+  );
+
+  const removeCustomPlantCategory = useCallback(
+    (category: string) => {
+      setCustomPlantCatalog((prev) => {
+        if (!(category in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[category];
+        return copy;
+      });
+      setState((prev) => ({
+        ...prev,
+        plantCounts: (prev.plantCounts || []).filter((p) => p.category !== category),
+      }));
+      showToast(`已移除自訂機種 ${category}`);
+    },
+    [showToast]
+  );
+
+  const registerCustomPlantCode = useCallback(
+    (category: string, rawCode: string) => {
+      const cat = category.trim();
+      const code = rawCode.trim().toUpperCase();
+      if (!cat || !code) return;
+      const preset = PLANT_CATEGORY_PRESETS.find((p) => p.category === cat);
+      if (preset && (preset.codes as readonly string[]).includes(code)) return;
+      setCustomPlantCatalog((prev) => {
+        const cur = prev[cat] || [];
+        if (cur.includes(code)) return prev;
+        return { ...prev, [cat]: [...cur, code] };
+      });
+    },
+    []
+  );
+
+  const removeCustomPlantCode = useCallback((category: string, rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
+    setCustomPlantCatalog((prev) => {
+      const cur = prev[category];
+      if (!cur || !cur.includes(code)) return prev;
+      const filtered = cur.filter((c) => c !== code);
+      const copy = { ...prev, [category]: filtered };
+      if (filtered.length === 0 && PLANT_CATEGORY_PRESETS.some((p) => p.category === category)) {
+        delete copy[category];
+      }
+      return copy;
+    });
   }, []);
 
   const effectiveMachines = useMemo(() => {
@@ -487,6 +661,15 @@ export function App() {
       setState(normalizedDraft);
       if (normalizedHistory) {
         setHistory(normalizedHistory);
+        const latestWithPlants = [...normalizedHistory]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .find((h) => hasActivePlantCounts(h.state?.plantCounts));
+        if (latestWithPlants) {
+          registerMachinesFromState(latestWithPlants.state);
+        }
+      }
+      if (hasActivePlantCounts(normalizedDraft.plantCounts)) {
+        registerMachinesFromState(normalizedDraft);
       }
       if (normalizedMachines) {
         setCustomMachines(normalizedMachines);
@@ -517,7 +700,7 @@ export function App() {
         // ignore storage quota errors
       }
       try {
-        const res = await fetch('/api/daily-sync', {
+        const res = await apiFetch('/api/daily-sync', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
@@ -572,6 +755,7 @@ export function App() {
         draft.pipeRows?.length ||
         draft.predrillRows?.length ||
         draft.machineNotes?.length ||
+        hasActivePlantCounts(draft.plantCounts) ||
         String(draft.remarks || '').trim() ||
         String(draft.pipeBackfillPiles || '').trim()
     );
@@ -580,7 +764,7 @@ export function App() {
   const fetchBlowcountSuggestions = useCallback(async () => {
     setLoadingBcSuggestions(true);
     try {
-      const res = await fetch('/api/blowcount-suggestions', { cache: 'no-store' });
+      const res = await apiFetch('/api/blowcount-suggestions', { cache: 'no-store' });
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean;
         data?: BlowcountSuggestionsPayload | null;
@@ -688,7 +872,7 @@ export function App() {
       if (!manual && (dirtyRef.current || pushingRef.current)) return;
       if (manual) setCloudStatus('syncing');
       try {
-        const res = await fetch('/api/daily-sync', { cache: 'no-store' });
+        const res = await apiFetch('/api/daily-sync', { cache: 'no-store' });
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           data?: {
@@ -811,7 +995,7 @@ export function App() {
       try {
         // 1. Authoritative local Summary baseline takes precedence over legacy CMT API
         try {
-          const sumRes = await fetch('/api/summary-baseline', { cache: 'no-store' });
+          const sumRes = await apiFetch('/api/summary-baseline', { cache: 'no-store' });
           const sumJson = (await sumRes.json().catch(() => null)) as {
             ok?: boolean;
             data?: {
@@ -863,7 +1047,7 @@ export function App() {
         }
 
         // 2. Fallback to legacy CMT system API only when summary-baseline has no snapshot yet
-        const res = await fetch('/api/cmt-sync', { cache: 'no-store' });
+        const res = await apiFetch('/api/cmt-sync', { cache: 'no-store' });
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
           syncedAt?: string;
@@ -923,6 +1107,32 @@ export function App() {
   const stats = useMemo(() => computeReportStats(state), [state]);
   const previewText = useMemo(() => formatWhatsAppReport(state, liveZones), [state, liveZones]);
   const isDateSaved = useMemo(() => history.some((h) => h.date === state.date), [history, state.date]);
+  const previousPlantSource = useMemo(() => {
+    const prior = history
+      .filter((h) => h.date < state.date && hasActivePlantCounts(h.state?.plantCounts))
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!prior || !prior.state?.plantCounts) return null;
+    return {
+      date: prior.date,
+      entries: prior.state.plantCounts.map((p) => ({
+        category: p.category,
+        count: Math.max(Number(p.count) || 0, Array.isArray(p.codes) ? p.codes.length : 0),
+        codes: Array.isArray(p.codes) ? [...p.codes] : [],
+      })),
+    };
+  }, [history, state.date]);
+
+  const handleCarryOverPreviousPlants = () => {
+    if (!previousPlantSource) return;
+    setState((prev) => ({
+      ...prev,
+      plantCounts: previousPlantSource.entries.map((p) => ({ ...p, codes: [...p.codes] })),
+    }));
+    showToast(`已帶入 ${formatDisplayDate(previousPlantSource.date)} 的機械配置`);
+  };
+
+  const editorPlantSecNo = state.includePredrill ? 5 : 4;
+  const editorRemarkSecNo = editorPlantSecNo + 1;
   const historicalDepths = useMemo(
     () => ({
       driven: buildHistoricalDepthMap(history, state.date, 'driven'),
@@ -1079,31 +1289,31 @@ export function App() {
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(previewText)}`;
 
   return (
-    <div className="min-h-screen bg-[#F6F5F0] pb-24 text-[#111827] lg:pb-12">
+    <div className="min-h-screen overflow-x-hidden bg-[#F6F5F0] pb-24 text-[#111827] lg:pb-12">
       {/* Top Toast */}
       {toast && (
-        <div className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xl">
+        <div className="fixed left-1/2 top-4 z-50 w-[92vw] max-w-md -translate-x-1/2 rounded-2xl bg-slate-900 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-xl sm:w-auto sm:rounded-full sm:py-2 sm:text-xs">
           {toast}
         </div>
       )}
 
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E2DFD7] bg-[#F6F5F0]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <header className="border-b border-[#E2DFD7] bg-[#F6F5F0]/95 backdrop-blur lg:sticky lg:top-0 lg:z-30">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3.5 py-3 lg:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-sm">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-sm">
               <Hammer className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-900">
+              <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-extrabold tracking-wider text-amber-900 lg:text-[10px]">
                   P4030 SITE 2
                 </span>
-                <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
                   地盤每日進度 WhatsApp 生成器
                 </h1>
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500 lg:text-[11px]">
                 自動計算進尺與累計支數 · 支援 2,002 支樁號防錯校驗 · PC 與手機雲端同步
               </p>
             </div>
@@ -1114,7 +1324,7 @@ export function App() {
               type="button"
               onClick={() => void pullFromCloud(true)}
               title="點擊立即與雲端雙向同步 PC / 手機最新進度"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold shadow-2xs transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-bold shadow-2xs transition cursor-pointer lg:text-xs ${
                 cloudStatus === 'synced'
                   ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
                   : cloudStatus === 'syncing'
@@ -1122,7 +1332,7 @@ export function App() {
                     : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
-              <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
+              <Cloud className={`h-4 w-4 lg:h-3.5 lg:w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
               {cloudStatus === 'syncing'
                 ? '雲端同步中'
                 : cloudStatus === 'synced'
@@ -1132,52 +1342,53 @@ export function App() {
                     : '連線雲端同步'}
             </button>
 
-            <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs lg:py-1.5 lg:text-xs">
               <Calendar className="h-4 w-4 text-slate-500" />
               <input
                 type="date"
                 value={state.date}
                 onChange={(e) => handleDateChange(e.target.value)}
-                className="bg-transparent text-xs font-bold text-slate-900 outline-none"
+                className="bg-transparent text-sm font-bold text-slate-900 outline-none lg:text-xs"
               />
             </label>
 
             <button
               type="button"
               onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
               匯入舊報表
             </button>
 
             <button
               type="button"
               onClick={handleLoadSample}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer lg:text-xs"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Sparkles className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
               23/11 範例
             </button>
 
             <a
-              href="/pile-map.html"
+              href="./pile-map.html"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-800"
+              onClick={openPileMapFromGas}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm font-bold text-white shadow-2xs transition hover:bg-slate-800 lg:text-xs"
             >
-              <Layers className="h-3.5 w-3.5 text-sky-300" />
+              <Layers className="h-4 w-4 text-sky-300 lg:h-3.5 lg:w-3.5" />
               樁位狀態地圖
             </a>
 
             <button
               type="button"
               onClick={() => setSuggestionsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer lg:text-xs"
             >
               <span>數錘建議</span>
               <span
-                className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                className={`tabular-nums rounded-full px-1.5 py-0.5 text-xs font-extrabold lg:text-[10px] ${
                   pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
                 }`}
               >
@@ -1188,9 +1399,9 @@ export function App() {
             <button
               type="button"
               onClick={() => setHistoryOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
             >
-              <RotateCcwClock className="h-3.5 w-3.5" />
+              <RotateCcwClock className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
               歷史 · {history.length}
             </button>
 
@@ -1198,71 +1409,92 @@ export function App() {
               type="button"
               disabled={syncingCmt}
               onClick={() => void syncFromCmt(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer lg:text-xs"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 lg:h-3.5 lg:w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
               {syncingCmt ? '同步中...' : '同步總表基準'}
+            </button>
+
+            <button
+              type="button"
+              onClick={cycleFontScale}
+              title="切換版面字體大小"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
+            >
+              字體：{fontScale === 'auto' ? '自動' : fontScale === 'large' ? '大' : '特大'}
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
+      <main className="mx-auto max-w-7xl px-3.5 pt-4 lg:px-6 lg:pt-5">
         {/* Summary KPI Strip */}
         <motion.div
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-3 lg:grid-cols-5"
         >
           <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500">Driven H-Pile 工字樁</div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="tabular-nums text-xl font-extrabold text-slate-900">
+            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">Driven H-Pile 工字樁</div>
+            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
+              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
                 {stats.drivenMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
               </span>
-              <span className="tabular-nums text-[11px] font-bold text-amber-800">
+              <span className="tabular-nums text-xs font-bold text-amber-800 lg:text-[11px]">
                 累計 {stats.drivenFinalSetCum} / {state.baselines.drivenTotal}
               </span>
             </div>
           </div>
 
           <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500">Pre-boring 預鑽孔</div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="tabular-nums text-xl font-extrabold text-slate-900">
+            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pre-boring 預鑽孔</div>
+            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
+              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
                 {stats.preboreMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
               </span>
-              <span className="tabular-nums text-[11px] font-bold text-orange-800">
+              <span className="tabular-nums text-xs font-bold text-orange-800 lg:text-[11px]">
                 累計 {stats.preboreCompletedCum} / {state.baselines.preboreTotal}
               </span>
             </div>
           </div>
 
           <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500">Pipe Pile 管樁牆</div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="tabular-nums text-xl font-extrabold text-slate-900">
+            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pipe Pile 管樁牆</div>
+            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
+              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
                 {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
               </span>
-              <span className="tabular-nums text-[11px] font-bold text-emerald-800">
+              <span className="tabular-nums text-xs font-bold text-emerald-800 lg:text-[11px]">
                 今日起貨 {stats.pipeCompletedToday} 支
               </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-900 bg-slate-900 p-3.5 text-white shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-300">今日總生產米數</div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="tabular-nums text-xl font-extrabold text-amber-400">
+          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
+            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">今日在場機數</div>
+            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
+              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
+                {stats.plantTotalCount} <span className="text-xs font-semibold text-slate-500">台</span>
+              </span>
+              <span className="tabular-nums text-xs font-bold text-sky-800 lg:text-[11px]">
+                {(state.plantCounts || []).filter((p) => p.count > 0 || p.codes.length > 0).length} 類機種
+              </span>
+            </div>
+          </div>
+
+          <div className="col-span-2 rounded-2xl border border-slate-900 bg-slate-900 p-3.5 text-white shadow-2xs lg:col-span-1">
+            <div className="text-xs font-semibold text-slate-300 lg:text-[11px]">今日總生產米數</div>
+            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
+              <span className="tabular-nums text-2xl font-extrabold text-amber-400 lg:text-xl">
                 {stats.totalMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-300">m</span>
               </span>
               <button
                 type="button"
                 onClick={handleClearToday}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer lg:px-2 lg:py-1 lg:text-[11px]"
               >
-                <RefreshCw className="h-3 w-3" />
+                <RefreshCw className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
                 重設今日
               </button>
             </div>
@@ -1403,9 +1635,23 @@ export function App() {
               )}
             </div>
 
+            {/* Plant Counts Card */}
+            <PlantCountCard
+              sectionNumber={editorPlantSecNo}
+              entries={state.plantCounts || []}
+              customCatalog={customPlantCatalog}
+              onChangeEntries={(plantCounts) => setState((prev) => ({ ...prev, plantCounts }))}
+              onRegisterCustomCategory={registerCustomPlantCategory}
+              onRemoveCustomCategory={removeCustomPlantCategory}
+              onRegisterCustomCode={registerCustomPlantCode}
+              onRemoveCustomCode={removeCustomPlantCode}
+              previousPlantSource={previousPlantSource}
+              onCarryOverPrevious={handleCarryOverPreviousPlants}
+            />
+
             {/* Remarks Card */}
             <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs sm:p-5">
-              <h2 className="text-base font-bold text-slate-900">4. 備註及機械動態</h2>
+              <h2 className="text-base font-bold text-slate-900">{editorRemarkSecNo}. 備註及機械動態</h2>
               <p className="text-xs text-slate-500">每行或以分號「;」分隔一項，輸出時自動排版為清單</p>
 
               <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1656,16 +1902,16 @@ export function App() {
       </main>
 
       {/* Mobile Sticky Bottom Action Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#DFDCD3] bg-white/95 px-4 py-2.5 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#DFDCD3] bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold text-slate-500">今日總生產</div>
-          <div className="tabular-nums text-sm font-extrabold text-slate-900">{stats.totalMeters.toFixed(1)} m</div>
+          <div className="text-xs font-semibold text-slate-500">今日總生產</div>
+          <div className="tabular-nums text-base font-extrabold text-slate-900">{stats.totalMeters.toFixed(1)} m</div>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => copyText(previewText)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white"
           >
             {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
             複製日報
@@ -1674,7 +1920,7 @@ export function App() {
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C7E] px-3.5 py-2.5 text-xs font-bold text-white"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C7E] px-4 py-3 text-sm font-bold text-white"
           >
             <Send className="h-4 w-4" />
             WhatsApp

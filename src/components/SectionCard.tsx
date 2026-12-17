@@ -160,8 +160,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       </div>
 
       {/* Quick machine add buttons */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-xs font-medium text-slate-500">快速加樁：</span>
+      <div className="mt-3 flex flex-wrap items-center gap-2 lg:gap-1.5">
+        <span className="mr-1 text-sm font-medium text-slate-500 lg:text-xs">快速加樁：</span>
         {machines.map((m) => {
           const isCustom = customMachines.includes(m);
           return (
@@ -169,13 +169,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
               <button
                 type="button"
                 onClick={() => addRow(m)}
-                className={`inline-flex items-center gap-1 border border-[#DDD9CF] bg-[#FAF9F5] py-1.5 text-xs font-semibold text-slate-700 transition cursor-pointer ${accent.btn} ${
+                className={`inline-flex items-center gap-1 border border-[#DDD9CF] bg-[#FAF9F5] py-2 text-sm font-semibold text-slate-700 transition cursor-pointer lg:py-1.5 lg:text-xs ${accent.btn} ${
                   isCustom && onRemoveCustomMachine
-                    ? 'rounded-l-lg border-r-0 pl-2.5 pr-1.5'
-                    : 'rounded-lg px-2.5'
+                    ? 'rounded-l-lg border-r-0 pl-3 pr-2 lg:pl-2.5 lg:pr-1.5'
+                    : 'rounded-lg px-3 lg:px-2.5'
                 }`}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
                 {m}
               </button>
               {isCustom && onRemoveCustomMachine && (
@@ -184,7 +184,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   onClick={() => onRemoveCustomMachine(m)}
                   aria-label={`移除自訂機組 ${m}`}
                   title={`移除自訂機組 ${m}`}
-                  className="inline-flex items-center justify-center rounded-r-lg border border-l border-[#DDD9CF] bg-[#FAF9F5] px-1.5 py-1.5 text-xs font-bold leading-none text-slate-400 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-r-lg border border-l border-[#DDD9CF] bg-[#FAF9F5] px-2 py-2 text-sm font-bold leading-none text-slate-400 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 cursor-pointer lg:px-1.5 lg:py-1.5 lg:text-xs"
                 >
                   ×
                 </button>
@@ -196,9 +196,9 @@ export const SectionCard: React.FC<SectionCardProps> = ({
           <button
             type="button"
             onClick={() => onAddIdleNote(machines[0] || '')}
-            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-500 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:border-slate-500 hover:bg-slate-50 hover:text-slate-900 cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-xs"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
             加無進尺機組狀態
           </button>
         )}
@@ -246,10 +246,10 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       : 'border-[#E6E3DC] bg-[#FCFBF8]'
                 }`}
               >
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+                <div className="grid grid-cols-5 gap-2.5 lg:grid-cols-12 lg:items-center lg:gap-2">
                   {/* Machine */}
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500 sm:hidden">機組</label>
+                  <div className="col-span-2 lg:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-slate-500 lg:hidden">機組</label>
                     <input
                       type="text"
                       value={row.machine}
@@ -260,13 +260,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         if (e.key === 'Enter') onRegisterMachine?.(e.currentTarget.value);
                       }}
                       placeholder="機名"
-                      className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-2 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
+                      className="w-full rounded-lg border border-[#D8D4CA] bg-white px-3 py-2.5 text-base font-bold uppercase text-slate-800 outline-none focus:border-slate-900 lg:px-2.5 lg:py-2 lg:text-xs"
                     />
                   </div>
 
                   {/* Pile No. with autocomplete */}
-                  <div className="relative sm:col-span-3">
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500 sm:hidden">樁號</label>
+                  <div className="relative col-span-3 lg:col-span-3">
+                    <label className="mb-1 block text-xs font-semibold text-slate-500 lg:hidden">樁號</label>
                     <div className="relative flex items-center">
                       <input
                         type="text"
@@ -275,7 +275,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         onBlur={() => setTimeout(() => setFocusedRowId((cur) => (cur === row.id ? null : cur)), 160)}
                         onChange={(e) => updateRow(row.id, { pileNo: e.target.value.toUpperCase() })}
                         placeholder={section === 'pipe' ? '如 PPA2027' : section === 'predrill' ? '如 S2-PR19' : '如 AP38'}
-                        className={`w-full rounded-lg border bg-white py-2 pl-2.5 pr-7 text-xs font-bold uppercase text-slate-900 outline-none ${
+                        className={`w-full rounded-lg border bg-white py-2.5 pl-3 pr-8 text-base font-bold uppercase text-slate-900 outline-none lg:py-2 lg:pl-2.5 lg:pr-7 lg:text-xs ${
                           validation.severity === 'error'
                             ? 'border-red-400 focus:border-red-600'
                             : validation.severity === 'ok'
@@ -284,11 +284,11 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         }`}
                       />
                       {validation.severity === 'ok' && (
-                        <Check className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-emerald-600" />
+                        <Check className="pointer-events-none absolute right-2.5 h-4 w-4 text-emerald-600 lg:right-2 lg:h-3.5 lg:w-3.5" />
                       )}
                       {(validation.severity === 'error' || validation.severity === 'warning') && (
                         <TriangleAlert
-                          className={`pointer-events-none absolute right-2 h-3.5 w-3.5 ${
+                          className={`pointer-events-none absolute right-2.5 h-4 w-4 lg:right-2 lg:h-3.5 lg:w-3.5 ${
                             validation.severity === 'error' ? 'text-red-500' : 'text-amber-500'
                           }`}
                         />
@@ -349,11 +349,11 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   </div>
 
                   {/* Depth Range + Inline Completion Toggle Next to End Depth */}
-                  <div className="sm:col-span-5">
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500 sm:hidden">
+                  <div className="col-span-5 lg:col-span-5">
+                    <label className="mb-1 block text-xs font-semibold text-slate-500 lg:hidden">
                       進尺起點 → 終點 m 及完成標記
                     </label>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2 lg:gap-1.5">
                       <input
                         type="number"
                         step="0.1"
@@ -361,13 +361,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         value={row.fromDepth}
                         onChange={(e) => updateRow(row.id, { fromDepth: e.target.value })}
                         placeholder="起點"
-                        className={`tabular-nums w-[4.25rem] rounded-lg border px-2 py-2 text-xs font-semibold outline-none ${
+                        className={`tabular-nums min-w-[4.75rem] flex-1 rounded-lg border px-2.5 py-2.5 text-base font-semibold outline-none lg:w-[4.25rem] lg:flex-none lg:px-2 lg:py-2 lg:text-xs ${
                           isAutoCarried
                             ? 'border-sky-300 bg-sky-50/70 text-sky-950 focus:border-sky-700'
                             : 'border-[#D8D4CA] bg-white text-slate-900 focus:border-slate-900'
                         }`}
                       />
-                      <span className="text-xs font-bold text-slate-400">→</span>
+                      <span className="text-sm font-bold text-slate-400 lg:text-xs">→</span>
                       <input
                         ref={(el) => {
                           toInputRefs.current[row.id] = el;
@@ -378,18 +378,18 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         value={row.toDepth}
                         onChange={(e) => updateRow(row.id, { toDepth: e.target.value })}
                         placeholder="終點 m"
-                        className={`tabular-nums w-[4.5rem] rounded-lg border bg-white px-2 py-2 text-xs font-semibold text-slate-900 outline-none ${
+                        className={`tabular-nums min-w-[5rem] flex-1 rounded-lg border bg-white px-2.5 py-2.5 text-base font-semibold text-slate-900 outline-none lg:w-[4.5rem] lg:flex-none lg:px-2 lg:py-2 lg:text-xs ${
                           depthInvalid ? 'border-red-400 focus:border-red-600' : 'border-[#D8D4CA] focus:border-slate-900'
                         }`}
                       />
 
                       {section === 'driven' && (
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5 lg:gap-1">
                           <button
                             type="button"
                             onClick={() => toggleStatus(row, 'pre_final_set')}
                             aria-pressed={row.status === 'pre_final_set'}
-                            className={`whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                            className={`whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2 lg:py-1.5 lg:text-[11px] ${
                               row.status === 'pre_final_set'
                                 ? 'border-amber-600 bg-amber-600 text-white shadow-2xs'
                                 : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-amber-400 hover:bg-amber-50'
@@ -401,13 +401,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                             type="button"
                             onClick={() => toggleStatus(row, 'final_set')}
                             aria-pressed={row.status === 'final_set'}
-                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2 lg:py-1.5 lg:text-[11px] ${
                               row.status === 'final_set'
                                 ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
                                 : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
                             }`}
                           >
-                            {row.status === 'final_set' && <Check className="h-3 w-3" />}
+                            {row.status === 'final_set' && <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />}
                             Final Set
                           </button>
                         </div>
@@ -418,13 +418,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                           type="button"
                           onClick={() => toggleStatus(row, 'completed')}
                           aria-pressed={row.status === 'completed'}
-                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3.5 py-2 text-sm font-bold transition cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-[11px] ${
                             row.status === 'completed'
                               ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
                               : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
                           }`}
                         >
-                          <Check className="h-3 w-3" />
+                          <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
                           完成
                         </button>
                       )}
@@ -432,9 +432,9 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   </div>
 
                   {/* Delta + Delete */}
-                  <div className="flex items-center justify-between gap-1.5 sm:col-span-2 sm:justify-end">
+                  <div className="col-span-5 flex items-center justify-between gap-1.5 pt-1 lg:col-span-2 lg:justify-end lg:pt-0">
                     <span
-                      className={`tabular-nums rounded-md px-2 py-1 text-[11px] font-bold ${
+                      className={`tabular-nums rounded-md px-2.5 py-1.5 text-sm font-bold lg:px-2 lg:py-1 lg:text-[11px] ${
                         delta > 0 ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'
                       }`}
                     >
@@ -445,9 +445,9 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       type="button"
                       onClick={() => removeRow(row.id)}
                       aria-label="刪除此行"
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                      className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600 cursor-pointer lg:p-1.5"
                     >
-                      <Trash className="h-4 w-4" />
+                      <Trash className="h-5 w-5 lg:h-4 lg:w-4" />
                     </button>
                   </div>
                 </div>
@@ -459,7 +459,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   pileZone ||
                   prevRecord ||
                   depthInvalid) && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs lg:mt-1.5 lg:text-[11px]">
                     {pileZone && (
                       <span className={`rounded border px-1.5 py-0.5 font-bold ${getZoneBadgeClass(pileZone)}`}>
                         Zone {pileZone}

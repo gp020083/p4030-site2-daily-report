@@ -1,6 +1,43 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Touch devices: scale root rem automatically so high-DPI / desktop-mode mobile browsers never look tiny */
+  @media (pointer: coarse) and (max-width: 540px) {
+    html {
+      font-size: 17px;
+    }
+  }
+
+  @media (pointer: coarse) and (min-width: 541px) and (max-width: 1024px) {
+    html {
+      font-size: 26px;
+    }
+  }
+
+  /* User manual font-size override */
+  html[data-font-scale="large"] {
+    font-size: 20px;
+  }
+
+  html[data-font-scale="xlarge"] {
+    font-size: 26px;
+  }
+
+  @media (pointer: coarse) and (min-width: 541px) and (max-width: 1024px) {
+    html[data-font-scale="large"] {
+      font-size: 28px;
+    }
+
+    html[data-font-scale="xlarge"] {
+      font-size: 32px;
+    }
+  }
+
   body {
     font-family: "Inter", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
     background-color: #F6F5F0;

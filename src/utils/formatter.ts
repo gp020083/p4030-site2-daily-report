@@ -58,6 +58,7 @@ export interface ComputedStats {
   pipeWorkedCum: number;
   predrillMeters: number;
   totalMeters: number;
+  plantTotalCount: number;
 }
 
 export function computeReportStats(state: DailyReportState): ComputedStats {
@@ -90,6 +91,10 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
 
   const predrillMeters = state.includePredrill ? sumSectionMeters(validPredrill) : 0;
   const totalMeters = round1(drivenMeters + preboreMeters + pipeMeters + predrillMeters);
+  const plantTotalCount = (state.plantCounts || []).reduce(
+    (sum, p) => sum + Math.max(Number(p.count) || 0, Array.isArray(p.codes) ? p.codes.length : 0),
+    0
+  );
 
   return {
     drivenMeters,
@@ -105,6 +110,7 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
     pipeWorkedCum,
     predrillMeters,
     totalMeters,
+    plantTotalCount,
   };
 }
 
@@ -296,6 +302,21 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
       out.push('');
     }
+    const activePlantsClassic = (state.plantCounts || [])
+      .map((p) => {
+        const cleanCodes = (p.codes || []).map((c) => c.trim()).filter(Boolean);
+        const count = Math.max(Number(p.count) || 0, cleanCodes.length);
+        return { category: p.category.trim(), count, codes: cleanCodes };
+      })
+      .filter((p) => p.category && p.count > 0);
+    if (activePlantsClassic.length > 0) {
+      const plantTotal = activePlantsClassic.reduce((sum, p) => sum + p.count, 0);
+      const parts = activePlantsClassic.map((p) =>
+        p.codes.length > 0 ? `${p.category}${p.count}台 ${p.codes.join('/')}` : `${p.category}${p.count}台`
+      );
+      out.push(`今日機械共${plantTotal}台：${parts.join('、')}`);
+      out.push('');
+    }
     const remarkClean = state.remarks
       .split(/\n+/)
       .map((s) => s.trim())
@@ -354,6 +375,26 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     lines.push(`今日進尺：${stats.predrillMeters.toFixed(1)}m`);
     if (pdLines.length > 0) {
       lines.push(...pdLines);
+    }
+    lines.push('');
+    nextSec += 1;
+  }
+
+  // Plant counts (only emitted when at least one category has >0 count or codes)
+  const activePlants = (state.plantCounts || [])
+    .map((p) => {
+      const cleanCodes = (p.codes || []).map((c) => c.trim()).filter(Boolean);
+      const count = Math.max(Number(p.count) || 0, cleanCodes.length);
+      return { category: p.category.trim(), count, codes: cleanCodes };
+    })
+    .filter((p) => p.category && p.count > 0);
+  if (activePlants.length > 0) {
+    const totalPlants = activePlants.reduce((sum, p) => sum + p.count, 0);
+    lines.push(`*${nextSec}. 今日機械數量*`);
+    lines.push(`今日總機數：${totalPlants}台`);
+    for (const p of activePlants) {
+      const codePart = p.codes.length > 0 ? ` — ${p.codes.join('、')}` : '';
+      lines.push(`• ${p.category}：${p.count}台${codePart}`);
     }
     lines.push('');
     nextSec += 1;

@@ -25,6 +25,14 @@ export interface MachineIdleNote {
   note: string;
 }
 
+export interface PlantCountEntry {
+  category: string;
+  count: number;
+  codes: string[];
+}
+
+export type CustomPlantCatalog = Record<string, string[]>;
+
 export interface DailyReportState {
   date: string;
   site: string;
@@ -36,6 +44,7 @@ export interface DailyReportState {
   pipeRows: PileEntryRow[];
   pipeBackfillPiles: string;
   machineNotes: MachineIdleNote[];
+  plantCounts?: PlantCountEntry[];
   remarks: string;
   includePredrill: boolean;
   predrillRows: PileEntryRow[];
