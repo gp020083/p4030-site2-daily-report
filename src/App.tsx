@@ -262,9 +262,31 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
 }
 
 function renderWhatsAppFormattedText(raw: string): React.ReactNode {
-  return raw.split('\n').map((line, i) => {
+  const lines = raw.split('\n');
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim() === '```') {
+      const blockLines: string[] = [];
+      i += 1;
+      while (i < lines.length && lines[i].trim() !== '```') {
+        blockLines.push(lines[i]);
+        i += 1;
+      }
+      nodes.push(
+        <pre
+          key={`code-${i}`}
+          className="my-1 overflow-x-auto rounded-lg bg-emerald-950/5 px-2.5 py-1.5 font-mono text-[12px] leading-relaxed text-slate-900 whitespace-pre"
+        >
+          {blockLines.join('\n')}
+        </pre>
+      );
+      i += 1;
+      continue;
+    }
     const parts = line.split(/(\*[^*]+\*)/g);
-    return (
+    nodes.push(
       <div key={i} className={line === '' ? 'h-2.5' : 'leading-relaxed'}>
         {parts.map((part, j) => {
           if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
@@ -278,7 +300,9 @@ function renderWhatsAppFormattedText(raw: string): React.ReactNode {
         })}
       </div>
     );
-  });
+    i += 1;
+  }
+  return nodes;
 }
 
 export function App() {
@@ -1314,7 +1338,7 @@ export function App() {
                 </h1>
               </div>
               <p className="text-xs text-slate-500 lg:text-[11px]">
-                自動計算進尺與累計支數 · 支援 2,002 支樁號防錯校驗 · PC 與手機雲端同步
+                自動計算生產與累計支數 · 支援 2,002 支樁號防錯校驗 · PC 與手機雲端同步
               </p>
             </div>
           </div>
@@ -1371,7 +1395,11 @@ export function App() {
             </button>
 
             <a
-              href="./pile-map.html"
+              href={
+                typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')
+                  ? './pile-map.html'
+                  : 'https://p4030-site2-pile-map-public.vercel.app'
+              }
               target="_blank"
               rel="noopener noreferrer"
               onClick={openPileMapFromGas}

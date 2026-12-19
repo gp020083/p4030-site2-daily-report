@@ -143,31 +143,44 @@ function getStatusLabel(status: PileEntryRow['status']): string {
   return '進行中';
 }
 
-function formatPileLine(
-  row: PileEntryRow,
-  includeStatusTag: boolean,
-  showZoneInLine: boolean,
-  liveZones?: Record<string, string>
-): string {
-  const pid = normalizePileId(row.pileNo) || '未填樁號';
-  const parts: string[] = [pid];
-
-  if (showZoneInLine && row.pileNo.trim()) {
-    const zone = getPileZone(row.pileNo, liveZones);
-    if (zone) parts.push(`Zone ${zone}`);
-  }
-
+function formatDepthRange(row: PileEntryRow): string {
+  if (row.fromDepth.trim() === '' && row.toDepth.trim() === '') return '';
   const f = formatDepthValue(row.fromDepth);
   const t = formatDepthValue(row.toDepth);
-  if (row.fromDepth.trim() !== '' || row.toDepth.trim() !== '') {
-    parts.push(`${f}-${t}m`);
-  }
+  return `${f}-${t}m`;
+}
 
-  if (includeStatusTag) {
-    parts.push(getStatusLabel(row.status));
-  }
+function getZoneToken(row: PileEntryRow, liveZones?: Record<string, string>): string {
+  if (!row.pileNo.trim()) return '';
+  const zone = getPileZone(row.pileNo, liveZones);
+  return zone ? `Zone ${zone}` : '';
+}
 
-  return `• ${parts.join('｜')}`;
+function buildMachineProductionSummary(
+  rows: PileEntryRow[],
+  section: 'driven' | 'prebore' | 'pipe' | 'predrill'
+): string {
+  const meters = sumSectionMeters(rows);
+  const parts: string[] = [`生產 ${meters.toFixed(1)}m`];
+  if (section === 'prebore') {
+    const doneCount = rows.filter((r) => r.status === 'completed').length;
+    parts.push(`完成 ${doneCount}支`);
+  } else if (section === 'driven') {
+    const fsCount = rows.filter((r) => r.status === 'final_set' || r.status === 'completed').length;
+    const pfsCount = rows.filter((r) => r.status === 'pre_final_set').length;
+    if (pfsCount > 0) parts.push(`Pre-final Set ${pfsCount}支`);
+    parts.push(`Final Set ${fsCount}支`);
+  } else if (section === 'pipe') {
+    const completedKeys = new Set<string>();
+    for (const r of rows) {
+      if (r.status === 'completed') {
+        const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
+        completedKeys.add(cleanId || `row:${r.id}`);
+      }
+    }
+    parts.push(`起貨 ${completedKeys.size}支`);
+  }
+  return parts.join('｜');
 }
 
 function groupRowsOptimized(
@@ -209,6 +222,20 @@ function groupRowsOptimized(
     notesByMachine.get(m)!.push(n);
   }
 
+  // Compute uniform column widths across the entire section so APXXX, |, and status align vertically
+  const pileColWidth = Math.max(
+    5,
+    ...valid.map((r) => (normalizePileId(r.pileNo) || '未填樁號').length)
+  );
+  const rangeColWidth = Math.max(
+    9,
+    ...valid.map((r) => formatDepthRange(r).length)
+  );
+  const zoneColWidth = Math.max(
+    7,
+    ...valid.map((r) => getZoneToken(r, liveZones).length)
+  );
+
   const out: string[] = [];
   machinesOrder.forEach((m, idx) => {
     const rawList = byMachine.get(m) || [];
@@ -235,11 +262,29 @@ function groupRowsOptimized(
     }
 
     if (idx > 0) out.push('');
-    out.push(uniformZone ? `*${m}* — Zone ${uniformZone}` : `*${m}*`);
+    const baseHeader = uniformZone ? `*${m}* — Zone ${uniformZone}` : `*${m}*`;
+    if (orderedRows.length > 0) {
+      const prodSummary = buildMachineProductionSummary(orderedRows, section);
+      out.push(`${baseHeader}｜${prodSummary}`);
+    } else {
+      out.push(baseHeader);
+    }
 
-    const showZoneInLine = showZone && !uniformZone;
-    for (const r of orderedRows) {
-      out.push(formatPileLine(r, true, showZoneInLine, liveZones));
+    if (orderedRows.length > 0) {
+      const showZoneInLine = showZone && !uniformZone;
+      out.push('```');
+      for (const r of orderedRows) {
+        const pid = (normalizePileId(r.pileNo) || '未填樁號').padEnd(pileColWidth);
+        const rangeStr = formatDepthRange(r).padEnd(rangeColWidth);
+        const statusStr = getStatusLabel(r.status);
+        if (showZoneInLine) {
+          const zStr = getZoneToken(r, liveZones).padEnd(zoneColWidth);
+          out.push(`${pid} | ${zStr} | ${rangeStr} | ${statusStr}`);
+        } else {
+          out.push(`${pid} | ${rangeStr} | ${statusStr}`);
+        }
+      }
+      out.push('```');
     }
     for (const n of mNotes) {
       out.push(`• 動態：${n.note.trim() || '全日待命／執場'}`);
@@ -270,7 +315,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       drivenByM.get(m)!.push(r);
     }
     for (const [m, list] of drivenByM) {
-      out.push(`${m}：`);
+      out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
       for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
     }
     out.push('');
@@ -284,7 +329,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       pbByM.get(m)!.push(r);
     }
     for (const [m, list] of pbByM) {
-      out.push(`${m}：`);
+      out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
       for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
     }
     out.push('');
@@ -298,7 +343,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       ppByM.get(m)!.push(r);
     }
     for (const [m, list] of ppByM) {
-      out.push(m);
+      out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
       for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
       out.push('');
     }
@@ -335,8 +380,8 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   lines.push('*1. Driven H-Pile 工字樁*');
   const drivenSummary =
     stats.drivenPreFinalSetToday > 0
-      ? `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Pre-final Set：${stats.drivenPreFinalSetToday}支｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`
-      : `今日進尺：${stats.drivenMeters.toFixed(1)}m｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`;
+      ? `今日生產：${stats.drivenMeters.toFixed(1)}m｜Pre-final Set：${stats.drivenPreFinalSetToday}支｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`
+      : `今日生產：${stats.drivenMeters.toFixed(1)}m｜Final Set：${stats.drivenFinalSetToday}支｜累計 Final Set：${stats.drivenFinalSetCum} / ${state.baselines.drivenTotal}`;
   lines.push(drivenSummary);
   const drivenLines = groupRowsOptimized(state.drivenRows, state.machineNotes, 'driven', showZone, liveZones);
   if (drivenLines.length > 0) {
@@ -347,7 +392,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   // 2. Pre-boring
   lines.push('*2. Pre-boring 預鑽孔*');
   lines.push(
-    `今日進尺：${stats.preboreMeters.toFixed(1)}m｜完成：${stats.preboreCompletedToday}支｜累計完成：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
+    `今日生產：${stats.preboreMeters.toFixed(1)}m｜完成：${stats.preboreCompletedToday}支｜累計完成：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
   );
   const pbLines = groupRowsOptimized(state.preboreRows, state.machineNotes, 'prebore', showZone, liveZones);
   if (pbLines.length > 0) {
@@ -358,7 +403,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   // 3. Pipe Pile
   lines.push('*3. Pipe Pile 管樁牆*');
   lines.push(
-    `今日進尺：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支`
+    `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支`
   );
   const ppLines = groupRowsOptimized(state.pipeRows, state.machineNotes, 'pipe', showZone, liveZones);
   if (ppLines.length > 0) {
@@ -372,7 +417,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   if (state.includePredrill) {
     const pdLines = groupRowsOptimized(state.predrillRows, state.machineNotes, 'predrill', showZone, liveZones);
     lines.push(`*${nextSec}. Pre-drill 預鑽*`);
-    lines.push(`今日進尺：${stats.predrillMeters.toFixed(1)}m`);
+    lines.push(`今日生產：${stats.predrillMeters.toFixed(1)}m`);
     if (pdLines.length > 0) {
       lines.push(...pdLines);
     }

@@ -199,7 +199,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
             className="ml-auto inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:border-slate-500 hover:bg-slate-50 hover:text-slate-900 cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-xs"
           >
             <Plus className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-            加無進尺機組狀態
+            加無生產機組狀態
           </button>
         )}
       </div>
@@ -351,7 +351,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   {/* Depth Range + Inline Completion Toggle Next to End Depth */}
                   <div className="col-span-5 lg:col-span-5">
                     <label className="mb-1 block text-xs font-semibold text-slate-500 lg:hidden">
-                      進尺起點 → 終點 m 及完成標記
+                      生產起點 → 終點 m 及完成標記
                     </label>
                     <div className="flex flex-wrap items-center gap-2 lg:gap-1.5">
                       <input
@@ -530,7 +530,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       {/* Idle machine notes */}
       {idleNotes.length > 0 && onUpdateIdleNote && onRemoveIdleNote && (
         <div className="mt-3 space-y-2 border-t border-dashed border-[#E2DFD7] pt-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">當日無進尺機組／執場狀態</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">當日無生產機組／執場狀態</div>
           {idleNotes.map((item) => (
             <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-2">
               <input

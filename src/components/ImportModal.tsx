@@ -20,7 +20,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose, onImpor
         <div className="flex items-center justify-between border-b border-[#EFECE6] pb-3">
           <div>
             <h3 className="text-base font-bold text-slate-900">貼上舊 WhatsApp 日報自動匯入</h3>
-            <p className="text-xs text-slate-500">系統會自動識別日期、機組、樁號、起止深度並計數，空行無進尺機組亦會轉成狀態備註</p>
+            <p className="text-xs text-slate-500">系統會自動識別日期、機組、樁號、起止深度並計數，空行無生產機組亦會轉成狀態備註</p>
           </div>
           <button
             type="button"

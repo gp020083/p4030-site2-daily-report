@@ -212,16 +212,41 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<ApiFe
   return fetch(input, init);
 }
 
+const PUBLIC_MAP_URL = 'https://p4030-site2-pile-map-public.vercel.app';
+
 /** Open pile-map.html from Apps Script Drive storage when hosted inside Google Apps Script. */
 export function openPileMapFromGas(e: { preventDefault: () => void }): void {
   if (!isGasHosted()) return;
   const run = (window as unknown as { google?: { script?: { run?: GasRunBridge } } }).google?.script?.run;
   if (!run || typeof run.getPileMapHtml !== 'function') return;
   e.preventDefault();
+  const popup = window.open('', '_blank');
+  if (!popup) {
+    window.open(PUBLIC_MAP_URL, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  try {
+    popup.document.open();
+    popup.document.write(
+      '<!doctype html><meta charset="utf-8"><title>Loading Pile Map...</title><body style="font-family:Segoe UI,sans-serif;padding:24px;color:#0f172a;">正在載入 P4030 Site 2 樁位狀態地圖...</body>'
+    );
+    popup.document.close();
+  } catch {
+    // Ignore transient document access errors and continue loading from GAS
+  }
   run
     .withSuccessHandler((html) => {
-      const url = URL.createObjectURL(new Blob([String(html || '')], { type: 'text/html;charset=utf-8' }));
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const content = String(html || '');
+      if (content.trim()) {
+        popup.document.open();
+        popup.document.write(content);
+        popup.document.close();
+      } else {
+        popup.location.href = PUBLIC_MAP_URL;
+      }
+    })
+    .withFailureHandler(() => {
+      popup.location.href = PUBLIC_MAP_URL;
     })
     .getPileMapHtml!();
 }

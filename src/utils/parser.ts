@@ -129,7 +129,7 @@ export function parseLegacyReport(rawText: string, currentBaselines = DEFAULT_BA
       continue;
     }
 
-    if (/^(?:今日進尺|今日無進尺)/.test(line.replace(/^[•\-*]\s*/, ''))) {
+    if (/^(?:今日生產|今日無生產|今日進尺|今日無進尺)/.test(line.replace(/^[•\-*]\s*/, ''))) {
       continue;
     }
 
