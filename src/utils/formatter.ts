@@ -244,25 +244,8 @@ function groupRowsOptimized(
     const orderedRows = [...doneItems, ...progItems];
     const mNotes = notesByMachine.get(m) || [];
 
-    let uniformZone: string | undefined;
-    if (showZone && orderedRows.length > 0) {
-      const zones = new Set<string>();
-      let allHaveZone = true;
-      for (const r of orderedRows) {
-        const z = r.pileNo.trim() ? getPileZone(r.pileNo, liveZones) : undefined;
-        if (!z) {
-          allHaveZone = false;
-          break;
-        }
-        zones.add(z);
-      }
-      if (allHaveZone && zones.size === 1) {
-        uniformZone = Array.from(zones)[0];
-      }
-    }
-
     if (idx > 0) out.push('');
-    const baseHeader = uniformZone ? `*${m}* — Zone ${uniformZone}` : `*${m}*`;
+    const baseHeader = `*${m}*`;
     if (orderedRows.length > 0) {
       const prodSummary = buildMachineProductionSummary(orderedRows, section);
       out.push(`${baseHeader}｜${prodSummary}`);
@@ -271,7 +254,7 @@ function groupRowsOptimized(
     }
 
     if (orderedRows.length > 0) {
-      const showZoneInLine = showZone && !uniformZone;
+      const showZoneInLine = showZone && orderedRows.some((r) => Boolean(getZoneToken(r, liveZones)));
       out.push('```');
       for (const r of orderedRows) {
         const pid = (normalizePileId(r.pileNo) || '未填樁號').padEnd(pileColWidth);
