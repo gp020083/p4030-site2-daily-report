@@ -12,6 +12,7 @@ import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { RotateCcwClock } from 'pulsoicon-react/icons/rotate-ccw-clock';
 import { Save } from 'pulsoicon-react/icons/save';
+import { Search } from 'pulsoicon-react/icons/search';
 import { Send } from 'pulsoicon-react/icons/send';
 import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
 import { Sparkles } from 'pulsoicon-react/icons/sparkles';
@@ -360,6 +361,7 @@ export function App() {
 
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyFocusSearch, setHistoryFocusSearch] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [baselineOpen, setBaselineOpen] = useState(false);
   const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
@@ -377,6 +379,18 @@ export function App() {
     }
     return [];
   });
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setHistoryFocusSearch(true);
+        setHistoryOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const [rawView, setRawView] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -1426,7 +1440,23 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setHistoryOpen(true)}
+              onClick={() => {
+                setHistoryFocusSearch(true);
+                setHistoryOpen(true);
+              }}
+              title="搜尋紀錄，快捷鍵 Ctrl+K"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100 cursor-pointer lg:text-xs"
+            >
+              <Search className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
+              搜尋紀錄
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setHistoryFocusSearch(false);
+                setHistoryOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
             >
               <RotateCcwClock className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
@@ -1962,6 +1992,8 @@ export function App() {
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
         records={history}
+        currentDraft={state}
+        initialFocusSearch={historyFocusSearch}
         onLoad={(rec) => {
           setState({
             ...rec.state,

@@ -1881,12 +1881,16 @@ function recomputeAllStatuses() {
       const p = pileById[pileId];
       if (!p || !rec || typeof rec !== "object") continue;
       const nextSt = normalizeStatus(rec.status);
-      if (nextSt !== p.autoStatus) {
+      const nextOrd = statusOrder(nextSt);
+      const autoOrd = statusOrder(p.autoStatus);
+      const allowDown = Boolean(rec.allowDowngrade);
+      if (nextSt !== p.autoStatus && (nextOrd > autoOrd || allowDown)) {
         p.status = nextSt;
         overridesMap[pileId] = {
           status: nextSt,
           baseStatus: p.baseStatus,
           autoStatus: p.autoStatus,
+          allowDowngrade: allowDown,
           updatedAt: String(rec.updatedAt || "")
         };
       }
@@ -1908,6 +1912,7 @@ function applyOverridesObject(rawMap) {
       rawOverridesCache[pileId] = {
         status: normalizeStatus(rec.status),
         baseStatus: rec.baseStatus ? normalizeStatus(rec.baseStatus) : undefined,
+        allowDowngrade: Boolean(rec.allowDowngrade),
         updatedAt: String(rec.updatedAt || "")
       };
     }
@@ -1970,7 +1975,7 @@ function saveLocalOverrides() {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
       schemaVersion: 1,
       updatedAt: new Date().toISOString(),
-      overrides: overridesMap
+      overrides: rawOverridesCache
     }));
   } catch (e) {}
 }
@@ -2001,7 +2006,7 @@ async function pushOverridesToCloud() {
         data: {
           schemaVersion: 1,
           updatedAt: new Date().toISOString(),
-          overrides: overridesMap
+          overrides: rawOverridesCache
         }
       }),
       redirect: "follow"
@@ -2065,6 +2070,7 @@ async function loadCloudSync(isBackground = false) {
         rawOverridesCache[pileId] = {
           status: normalizeStatus(rec.status),
           baseStatus: rec.baseStatus ? normalizeStatus(rec.baseStatus) : undefined,
+          allowDowngrade: Boolean(rec.allowDowngrade),
           updatedAt: String(rec.updatedAt || "")
         };
       }
@@ -2105,16 +2111,19 @@ function setPileStatus(p, newStatus) {
     delete overridesMap[p.id];
     delete rawOverridesCache[p.id];
   } else {
+    const isDowngrade = statusOrder(normalized) < statusOrder(autoTarget);
     const rec = {
       status: normalized,
       baseStatus: p.baseStatus,
       autoStatus: autoTarget,
+      allowDowngrade: isDowngrade,
       updatedAt: formatHktStamp()
     };
     overridesMap[p.id] = rec;
     rawOverridesCache[p.id] = {
       status: rec.status,
       baseStatus: rec.baseStatus,
+      allowDowngrade: isDowngrade,
       updatedAt: rec.updatedAt
     };
   }
@@ -2276,8 +2285,9 @@ document.getElementById("overridesModal").addEventListener("click", (ev) => {
   }
 });
 document.getElementById("btnRestoreAll").onclick = () => {
-  if (IS_READONLY_HOST || Object.keys(overridesMap).length === 0) return;
-  applyOverridesObject({});
+  if (IS_READONLY_HOST || (Object.keys(overridesMap).length === 0 && Object.keys(rawOverridesCache).length === 0)) return;
+  rawOverridesCache = {};
+  recomputeAllStatuses();
   scheduleCloudPush();
   renderOverridesModal();
 };
