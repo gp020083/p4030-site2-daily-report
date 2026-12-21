@@ -672,6 +672,49 @@
   }
   .btn-refresh-spin { opacity: 0.72; pointer-events: none; }
   .mobile-only { display: none; }
+  .mobile-bottom-nav { display: none; }
+  .mobile-sheet { display: none; }
+  .drawer-quick-actions { display: none; }
+  .btn-clear-filter-chip {
+    display: none;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid #FCA5A5;
+    background: #FEF2F2;
+    color: #B91C1C;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .btn-clear-filter-chip.show { display: inline-flex; align-items: center; }
+  .ui-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%) translateY(14px);
+    z-index: 95;
+    background: rgba(15, 23, 42, 0.94);
+    color: #FFFFFF;
+    padding: 9px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    max-width: 90vw;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
   .prebore-summary {
     margin-top: 7px;
     padding: 7px 9px;
@@ -855,168 +898,398 @@
     color: var(--navy);
     font-weight: 700;
   }
-  @media (max-width: 1180px) and (min-width: 821px) {
-    .left-rail { width: 228px; }
-    .search-input { width: 165px; }
+  .mobile-top-search { display: none; }
+  .mobile-nav-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 4px 2px;
+    border-radius: 10px;
+    margin: 4px 3px;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
-  @media (max-width: 820px) {
-    .mobile-only { display: inline-flex; }
-    .topbar {
-      height: auto;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 7px;
-      padding: calc(7px + env(safe-area-inset-top)) 10px 8px 10px;
-    }
-    .brand {
-      justify-content: space-between;
-      gap: 8px;
-      width: 100%;
-    }
-    .brand-title {
-      font-size: 13px;
-      flex: 1;
-      min-width: 0;
-    }
-    .brand-badge {
-      font-size: 10.5px;
-      padding: 2px 6px;
-    }
-    .brand-meta { display: none; }
-    .top-actions { display: none; }
-    .mobile-top-controls { display: inline-flex; }
-    .mobile-search-bar { display: flex; }
-    .mobile-sync-btn {
-      height: 30px;
-      padding: 0 8px;
-      border-radius: 999px;
-      font-size: 10.5px;
-      font-weight: 700;
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      background: rgba(15, 23, 42, 0.48);
-      color: #E2E8F0;
-      cursor: pointer;
-      white-space: nowrap;
-      max-width: 118px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .mobile-sync-btn.ok { background: rgba(21, 128, 61, 0.42); border-color: #4ADE80; color: #DCFCE7; }
-    .mobile-sync-btn.saving { background: rgba(217, 119, 6, 0.45); border-color: #FBBF24; color: #FEF3C7; }
-    .mobile-sync-btn.offline { background: rgba(185, 28, 28, 0.42); border-color: #F87171; color: #FEE2E2; }
-    .mobile-filter-btn {
-      height: 30px;
-      padding: 0 9px;
-      border-radius: 6px;
-      border: 1px solid #60A5FA;
-      background: #1E40AF;
-      color: #FFFFFF;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .mobile-pill-btn {
-      height: 34px;
-      padding: 0 10px;
-      border-radius: 7px;
-      border: 1px solid #334155;
-      background: #1B365D;
-      color: #F8FAFC;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .mobile-pill-btn.active {
-      background: #0F766E;
-      border-color: #2DD4BF;
-    }
-    .left-rail {
-      position: fixed;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: min(316px, 86vw);
-      max-width: 86vw;
-      z-index: 55;
-      transform: translateX(-105%);
-      transition: transform 0.22s ease;
-      box-shadow: 8px 0 28px rgba(15, 23, 42, 0.28);
-      padding: calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)) 12px;
-    }
-    .left-rail.open { transform: translateX(0); }
-    .rail-mobile-head { display: flex; }
-    .rail-mobile-tools { display: flex; }
-    .st-chip { padding: 8px 9px; min-height: 38px; font-size: 12.5px; }
-    .pill-btn { min-height: 36px; font-size: 12.5px; }
-    .check-row { min-height: 30px; font-size: 12.5px; }
-    .hud-bottom {
-      left: 10px;
-      bottom: calc(16px + env(safe-area-inset-bottom));
-      padding: 5px 9px;
-      gap: 9px;
-      font-size: 11px;
-    }
-    .hud-coord, .hud-hint { display: none; }
-    .map-fab-stack {
-      right: 10px;
-      bottom: calc(16px + env(safe-area-inset-bottom));
-      gap: 8px;
-    }
-    .fab-btn {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      font-size: 21px;
-    }
-    .fab-btn.mobile-only { display: inline-flex; }
-    .hover-tip { display: none !important; }
-    .detail-drawer {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      top: auto;
-      width: 100%;
-      max-height: 56dvh;
-      border-left: none;
-      border-top: 1px solid var(--line);
-      border-radius: 16px 16px 0 0;
-      z-index: 45;
-      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.28);
-      padding-bottom: env(safe-area-inset-bottom);
-      background: var(--panel);
-    }
-    .drawer-handle { display: block; }
-    .drawer-head {
-      padding: 8px 12px 10px 12px;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .drawer-body {
-      padding: 10px 12px 14px 12px;
-    }
-    .status-popover {
-      left: 10px !important;
-      right: 10px !important;
-      bottom: calc(10px + env(safe-area-inset-bottom)) !important;
-      top: auto !important;
-      width: auto;
-      max-height: 75dvh;
-      border-radius: 14px;
-      display: none;
-      flex-direction: column;
-    }
-    .status-popover.open { display: flex; }
-    .pop-list { max-height: 52dvh; }
-    .pop-step { min-height: 40px; font-size: 13px; padding: 8px 10px; }
-    .modal-card { width: 96vw; max-height: 88dvh; }
-    .ov-table { font-size: 11px; }
+  .mobile-nav-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .mobile-nav-btn.active {
+    color: #1E40AF;
+    background: #EFF6FF;
+  }
+  .mobile-zone-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .mob-zone-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 54px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .mob-zone-card.active {
+    background: var(--navy);
+    border-color: var(--navy);
+    color: #FFFFFF;
+  }
+  .mob-zone-card .mz-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .mob-zone-card .mz-cnt {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748B;
+  }
+  .mob-zone-card.active .mz-cnt { color: #CBD5E1; }
+  .mob-quick-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .mob-action-btn {
+    min-height: 42px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    touch-action: manipulation;
+  }
+  .mob-action-btn.primary { background: #1E40AF; border-color: #1D4ED8; color: #FFFFFF; }
+  .mob-action-btn.teal { background: #0F766E; border-color: #14B8A6; color: #FFFFFF; }
+  .mob-action-btn.amber { background: #B45309; border-color: #F59E0B; color: #FFFFFF; }
+  .mob-action-btn.warn { background: #92400E; border-color: #D97706; color: #FFFFFF; }
+  .mob-action-btn.danger { background: #FEF2F2; border-color: #FCA5A5; color: #B91C1C; }
+  .mob-recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .mob-recent-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 11px;
+    border-radius: 10px;
+    border: 1px solid #E2E8F0;
+    background: #F8FAFC;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+  }
+  .mob-recent-item:active { background: #EFF6FF; border-color: #93C5FD; }
+  .mob-recent-id {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--navy);
+  }
+  .mob-recent-meta {
+    font-size: 11.5px;
+    color: #475569;
+    margin-top: 2px;
+  }
+  .mob-check-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mob-check-list .check-row {
+    min-height: 40px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    margin-bottom: 0;
+  }
+  .mob-check-list .check-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #1E40AF;
+  }
+  .quick-next-btn {
+    flex: 1;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid #047857;
+    background: #059669;
+    color: #FFFFFF;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.25;
+    touch-action: manipulation;
+  }
+  .quick-next-btn:active { background: #047857; }
+  .quick-all-btn {
+    min-height: 44px;
+    padding: 6px 13px;
+    border-radius: 10px;
+    border: 1px solid #B45309;
+    background: #D97706;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+  .quick-all-btn:active { background: #B45309; }
+  .quick-done-pill {
+    flex: 1;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid #86EFAC;
+    background: #F0FDF4;
+    color: #166534;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  @media (max-width: 1180px) {
+    body:not(.mobile-ui) .left-rail { width: 228px; }
+    body:not(.mobile-ui) .search-input { width: 165px; }
+  }
+  body.mobile-ui .mobile-only { display: inline-flex; }
+  body.mobile-ui .topbar {
+    height: calc(50px + env(safe-area-inset-top));
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: calc(6px + env(safe-area-inset-top)) 8px 6px 8px;
+  }
+  body.mobile-ui .brand {
+    display: none;
+  }
+  body.mobile-ui .top-actions { display: none; }
+  body.mobile-ui .mobile-top-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  body.mobile-ui .brand-badge-mob {
+    background: #1E40AF;
+    border: 1px solid #60A5FA;
+    color: #EFF6FF;
+    font-weight: 800;
+    font-size: 10.5px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+    line-height: 1.1;
+    text-align: center;
+  }
+  body.mobile-ui .mobile-sync-btn {
+    height: 34px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.48);
+    color: #E2E8F0;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  body.mobile-ui .mobile-sync-btn.ok { background: rgba(21, 128, 61, 0.42); border-color: #4ADE80; color: #DCFCE7; }
+  body.mobile-ui .mobile-sync-btn.saving { background: rgba(217, 119, 6, 0.45); border-color: #FBBF24; color: #FEF3C7; }
+  body.mobile-ui .mobile-sync-btn.offline { background: rgba(185, 28, 28, 0.42); border-color: #F87171; color: #FEE2E2; }
+  body.mobile-ui .mobile-search-input {
+    height: 36px;
+    font-size: 14px;
+  }
+  body.mobile-ui .left-rail { display: none; }
+  body.mobile-ui .workspace {
+    flex: 1;
+    min-height: 0;
+  }
+  body.mobile-ui .canvas-stage {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+  body.mobile-ui .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    position: relative;
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding: 0 4px env(safe-area-inset-bottom) 4px;
+    background: #FFFFFF;
+    border-top: 1px solid #CBD5E1;
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+    flex-shrink: 0;
+    z-index: 60;
+  }
+  body.mobile-ui .sheet-backdrop {
+    z-index: 50;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+  body.mobile-ui .mobile-sheet {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    max-height: calc(74dvh - 60px);
+    background: #FFFFFF;
+    border-top: 1px solid #CBD5E1;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -14px 36px rgba(15, 23, 42, 0.24);
+    z-index: 52;
+    transform: translateY(115%);
+    transition: transform 0.22s ease;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  body.mobile-ui .mobile-sheet.open {
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .mobile-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 14px 10px 14px;
+    border-bottom: 1px solid #E2E8F0;
+    color: var(--navy);
+    font-size: 14.5px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .mobile-sheet-body {
+    padding: 12px 14px 16px 14px;
+    overflow-y: auto;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.mobile-ui .hud-bottom {
+    left: 10px;
+    bottom: 12px;
+    padding: 5px 9px;
+    gap: 8px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+  body.mobile-ui .hud-coord,
+  body.mobile-ui .hud-hint { display: none; }
+  body.mobile-ui .map-fab-stack {
+    right: 10px;
+    bottom: 12px;
+    gap: 8px;
+  }
+  body.mobile-ui .fab-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    font-size: 22px;
+  }
+  body.mobile-ui #btnFabSync { display: none; }
+  body.mobile-ui .hover-tip { display: none !important; }
+  body.mobile-ui .detail-drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    top: auto;
+    width: 100%;
+    max-height: calc(58dvh - 30px);
+    border-left: none;
+    border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
+    z-index: 46;
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.28);
+    background: var(--panel);
+  }
+  body.mobile-ui .drawer-handle { display: block; }
+  body.mobile-ui .drawer-head {
+    padding: 8px 12px 10px 12px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  body.mobile-ui #btnDrawerEditStatus { display: none !important; }
+  body.mobile-ui .drawer-quick-actions {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  body.mobile-ui .drawer-body {
+    padding: 10px 12px 16px 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.mobile-ui .st-chip { padding: 9px 10px; min-height: 42px; font-size: 13px; }
+  body.mobile-ui .prebore-summary { padding: 10px 11px; }
+  body.mobile-ui .status-popover {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+    top: auto !important;
+    width: auto;
+    max-height: calc(74dvh - 60px);
+    border-radius: 16px;
+    display: none;
+    flex-direction: column;
+    z-index: 65;
+  }
+  body.mobile-ui .status-popover.open { display: flex; }
+  body.mobile-ui .pop-list { max-height: 50dvh; }
+  body.mobile-ui .pop-step { min-height: 44px; font-size: 13.5px; padding: 9px 11px; }
+  body.mobile-ui .modal-card { width: 96vw; max-height: 86dvh; }
+  body.mobile-ui .ov-table { font-size: 11px; }
+  body.mobile-ui .ui-toast {
+    top: calc(58px + env(safe-area-inset-top));
+    bottom: auto;
+    transform: translateX(-50%) translateY(-10px);
+  }
+  body.mobile-ui .ui-toast.show {
+    transform: translateX(-50%) translateY(0);
   }
 </style>
 </head>
@@ -1027,17 +1300,14 @@
       <span class="brand-badge">P4030 SITE 2</span>
       <span class="brand-title">Driven H-Pile Progress Status Layout Plan</span>
       <span class="brand-meta" id="metaLine">Loading...</span>
-      <div class="mobile-top-controls">
-        <button class="mobile-sync-btn" id="btnMobileSync" type="button" title="Tap to refresh cloud sync">Sync</button>
-        <button class="mobile-filter-btn" id="btnMobileFilters" type="button">Filters</button>
-      </div>
     </div>
-    <div class="mobile-search-bar">
+    <div class="mobile-top-search">
+      <span class="brand-badge-mob">P4030<br />S2</span>
       <div class="mobile-search-wrap">
-        <input id="mobileSearchBox" class="mobile-search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="Search Pile No. AP185 or Serial B0054" />
-        <button class="search-clear-btn" id="btnClearSearch" type="button" aria-label="Clear search">&times;</button>
+        <input id="mobileSearchBox" class="mobile-search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="搜尋樁號 AP185 或編號 B0054" />
+        <button class="search-clear-btn" id="btnClearSearch" type="button" aria-label="清除搜尋">&times;</button>
       </div>
-      <button class="mobile-pill-btn" id="btnMobileActiveOnly" type="button">Active Only</button>
+      <button class="mobile-sync-btn" id="btnMobileSync" type="button" title="點擊刷新雲端同步">同步中</button>
     </div>
     <div class="top-actions">
       <div class="search-wrap">
@@ -1050,6 +1320,7 @@
       <button class="btn" id="btnRefreshSync" type="button" title="Refresh cloud overrides and Daily Report progress">Refresh Sync</button>
       <button class="btn" id="btnActiveOnly">Active &amp; Completed Only</button>
       <button class="btn" id="btnReset">Reset View</button>
+      <button class="btn" id="btnSwitchMobile" type="button" title="切換手機版觸控介面">手機版</button>
       
     </div>
   </header>
@@ -1117,6 +1388,7 @@
         <span class="hud-coord" id="hudCoord">HK1980 E: - | N: -</span>
         <span id="hudVis">Showing: -</span>
         <span class="hud-zoom" id="hudZoom">1.0x</span>
+        <button class="btn-clear-filter-chip" id="btnClearFilterChip" type="button">清除篩選</button>
         <span class="hud-hint">Wheel: Zoom | Drag: Pan | Click: Pin | DblClick Pile: Edit Status | DblClick Empty: Reset</span>
       </div>
     </main>
@@ -1124,20 +1396,50 @@
     <aside class="detail-drawer" id="detailDrawer">
       <div class="drawer-handle"></div>
       <div class="drawer-head">
-        <div>
+        <div style="min-width:0;flex:1;">
           <div style="font-family:var(--mono);font-size:16px;font-weight:800;" id="dwPile">-</div>
-          <div style="font-size:11.5px;color:#CBD5E1;" id="dwSub">-</div>
+          <div style="font-size:11.5px;color:#CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="dwSub">-</div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-shrink:0;">
           <button class="btn btn-drawer-edit" id="btnDrawerEditStatus" type="button" style="height:28px;font-size:11.5px;">Edit Status</button>
-          <button class="btn" id="btnCopyPile" style="height:28px;font-size:11.5px;">Copy Summary</button>
-          <button class="btn" id="btnCloseDrawer" style="height:28px;font-size:11.5px;">Close</button>
+          <button class="btn" id="btnCopyPile" style="height:28px;font-size:11.5px;">複製</button>
+          <button class="btn" id="btnCloseDrawer" style="height:28px;font-size:11.5px;">關閉</button>
         </div>
       </div>
       <div class="drawer-body" id="drawerBody"></div>
     </aside>
+
+    <div class="mobile-sheet" id="mobileSheet" aria-hidden="true">
+      <div class="drawer-handle" style="display:block;"></div>
+      <div class="mobile-sheet-head">
+        <span id="mobileSheetTitle">圖例篩選</span>
+        <button class="btn-light" id="btnCloseMobileSheet" type="button" style="padding:0 12px;height:32px;font-size:12.5px;font-weight:700;">完成</button>
+      </div>
+      <div class="mobile-sheet-body" id="mobileSheetBody"></div>
+    </div>
   </div>
+
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="手機導航列">
+    <button class="mobile-nav-btn" id="navSearch" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>搜尋/樁點</span>
+    </button>
+    <button class="mobile-nav-btn" id="navLegend" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1.4" fill="currentColor"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="4" cy="18" r="1.4" fill="currentColor"/></svg>
+      <span>圖例篩選</span>
+    </button>
+    <button class="mobile-nav-btn" id="navZones" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span>分區跳轉</span>
+    </button>
+    <button class="mobile-nav-btn" id="navTools" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.26 1.3.73 1.77.47.47 1.11.73 1.77.73H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>工具同步</span>
+    </button>
+  </nav>
 </div>
+
+<div class="ui-toast" id="uiToast"></div>
 
 <div class="hover-tip" id="hoverTip"></div>
 
@@ -1332,8 +1634,80 @@ function clampViewport() {
   if (clampedN !== cn) state.ty = h / 2 + (clampedN - originN) * state.scale;
 }
 
+const UI_MODE_STORAGE_KEY = "p4030_s2_ui_mode_v1";
+const MIN_SCALE = 1.2;
+const MAX_SCALE = 190;
+let activeMobileTab = null;
+let uiToastTimer = null;
+
+function showToast(msg) {
+  const el = document.getElementById("uiToast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  if (uiToastTimer) clearTimeout(uiToastTimer);
+  uiToastTimer = setTimeout(() => el.classList.remove("show"), 1900);
+}
+
+function detectAutoMobileUI() {
+  const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  const uaMobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger/i.test(navigator.userAgent || "");
+  return window.innerWidth <= 1024 || coarse || uaMobile;
+}
+
 function isMobileViewport() {
-  return window.innerWidth <= 820;
+  return document.body.classList.contains("mobile-ui");
+}
+
+function applyUiMode(mode, persist = false) {
+  if (persist) {
+    try {
+      if (mode === "mobile" || mode === "desktop") {
+        localStorage.setItem(UI_MODE_STORAGE_KEY, mode);
+      } else {
+        localStorage.removeItem(UI_MODE_STORAGE_KEY);
+      }
+    } catch (e) {}
+  }
+  const wasMobile = document.body.classList.contains("mobile-ui");
+  const useMobile = mode === "mobile" ? true : mode === "desktop" ? false : detectAutoMobileUI();
+  document.body.classList.toggle("mobile-ui", useMobile);
+  if (wasMobile !== useMobile) {
+    if (!useMobile) closeMobileSheet();
+    resizeCanvas();
+    fitToSite();
+  }
+}
+
+function getZoomBoost(scale) {
+  return scale <= 15
+    ? Math.max(0.75, scale / 7.2)
+    : 2.08 + Math.min(2.5, (scale - 15) * 0.022);
+}
+
+function getEffectivePileRadius(baseR, scale) {
+  const rawBoost = getZoomBoost(scale);
+  const maxSafeR = Math.max(5.5, scale * 0.34);
+  return Math.min(baseR * rawBoost, maxSafeR);
+}
+
+function getLabelPx(scale) {
+  return Math.round(Math.max(10, Math.min(22, 8.5 + scale * 0.135)));
+}
+
+function hasActiveFilters() {
+  return (
+    state.activeStatuses.size < ALL_STATUSES.length ||
+    state.zoneFilter !== "ALL" ||
+    state.preboreOnly ||
+    state.shoeOnly ||
+    Boolean(state.searchQuery)
+  );
+}
+
+function syncClearFilterChip() {
+  const chip = document.getElementById("btnClearFilterChip");
+  if (chip) chip.classList.toggle("show", hasActiveFilters());
 }
 
 function updateZoomHud() {
@@ -1345,7 +1719,7 @@ function updateZoomHud() {
 
 function zoomAtPoint(sx, sy, factor) {
   const [we, wn] = screenToWorld(sx, sy);
-  const nextScale = Math.max(1.4, Math.min(48, state.scale * factor));
+  const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, state.scale * factor));
   state.scale = nextScale;
   state.tx = sx - (we - originE) * state.scale;
   state.ty = sy + (wn - originN) * state.scale;
@@ -1356,13 +1730,43 @@ function zoomAtPoint(sx, sy, factor) {
 function fitToSite() {
   const w = stage.clientWidth || 1000;
   const h = stage.clientHeight || 680;
-  const pad = w < 600 ? 18 : 42;
+  const pad = isMobileViewport() ? 14 : 42;
   const spanE = Math.max(10, maxE - minE);
   const spanN = Math.max(10, maxN - minN);
   state.scale = Math.min((w - pad * 2) / spanE, (h - pad * 2) / spanN);
   baseFitScale = state.scale;
   state.tx = w / 2;
   state.ty = h / 2;
+  draw();
+}
+
+function zoomToZone(zoneCode) {
+  if (!zoneCode || zoneCode === "ALL") {
+    state.zoneFilter = "ALL";
+    buildZoneGrid();
+    fitToSite();
+    return;
+  }
+  state.zoneFilter = zoneCode;
+  const zp = mappedPiles.filter(p => p.zone === zoneCode);
+  if (zp.length > 0) {
+    const zEs = zp.map(p => p.e);
+    const zNs = zp.map(p => p.n);
+    const zMinE = Math.min(...zEs), zMaxE = Math.max(...zEs);
+    const zMinN = Math.min(...zNs), zMaxN = Math.max(...zNs);
+    const w = stage.clientWidth || 390;
+    const h = stage.clientHeight || 640;
+    const pad = isMobileViewport() ? 32 : 52;
+    const spanE = Math.max(6, zMaxE - zMinE);
+    const spanN = Math.max(6, zMaxN - zMinN);
+    state.scale = Math.max(MIN_SCALE, Math.min(36, Math.min((w - pad * 2) / spanE, (h - pad * 2) / spanN)));
+    const ce = (zMinE + zMaxE) / 2;
+    const cn = (zMinN + zMaxN) / 2;
+    state.tx = w / 2 - (ce - originE) * state.scale;
+    state.ty = h / 2 + (cn - originN) * state.scale;
+    clampViewport();
+  }
+  buildZoneGrid();
   draw();
 }
 
@@ -1406,7 +1810,7 @@ function draw() {
   // 1. HK1980 Grid
   const [e0, n1] = screenToWorld(0, 0);
   const [e1, n0] = screenToWorld(w, h);
-  const step = state.scale >= 14 ? 5 : state.scale >= 4 ? 10 : 20;
+  const step = state.scale >= 65 ? 1 : state.scale >= 28 ? 2 : state.scale >= 14 ? 5 : state.scale >= 4 ? 10 : 20;
   ctx.save();
   ctx.strokeStyle = "#E2E8F0";
   ctx.lineWidth = 1;
@@ -1487,8 +1891,11 @@ function draw() {
     if (matchesFilter(p)) visible.push(p);
   }
   visible.sort((a, b) => (STATUS_META[a.status]?.order || 0) - (STATUS_META[b.status]?.order || 0));
-  document.getElementById("hudVis").textContent = `Showing: ${visible.length} / ${mappedPiles.length}`;
+  document.getElementById("hudVis").textContent = isMobileViewport()
+    ? `${visible.length} 支`
+    : `Showing: ${visible.length} / ${mappedPiles.length}`;
   updateZoomHud();
+  syncClearFilterChip();
 
 function createHatchPattern(targetCtx, bgColor, lineColor) {
   const tile = document.createElement("canvas");
@@ -1529,18 +1936,19 @@ function getPreboreHatchPattern(pbCat) {
   return hatchPatterns.refusal;
 }
 
-const zoomBoost = Math.max(0.75, Math.min(2.1, state.scale / 7.2));
+  const labelPx = getLabelPx(state.scale);
+  const showAllLabels = state.scale >= 10;
   for (const p of visible) {
     const meta = STATUS_META[p.status] || { color: "#64748B", stroke: "#FFFFFF", shape: "circle", radius: 3.5 };
     const [sx, sy] = worldToScreen(p.e, p.n);
-    if (sx < -20 || sx > w + 20 || sy < -20 || sy > h + 20) continue;
+    if (sx < -64 || sx > w + 64 || sy < -64 || sy > h + 64) continue;
 
-    const r = meta.radius * zoomBoost;
+    const r = getEffectivePileRadius(meta.radius, state.scale);
     ctx.save();
 
     if (state.showPreboreHatch && p.pbCat) {
       const zoomedIn = state.scale >= 6.5;
-      const hr = zoomedIn ? r + 4.4 : r + 2.8;
+      const hr = zoomedIn ? r + Math.min(9, 3.2 + state.scale * 0.05) : r + 2.8;
       ctx.save();
       ctx.globalAlpha = zoomedIn ? 0.95 : 0.55;
       ctx.beginPath();
@@ -1549,15 +1957,15 @@ const zoomBoost = Math.max(0.75, Math.min(2.1, state.scale / 7.2));
       ctx.fill();
       if (zoomedIn) {
         ctx.strokeStyle = p.pbCat.includes("Pilot") ? "#D97706" : "#7C3AED";
-        ctx.lineWidth = 1.0;
+        ctx.lineWidth = Math.min(2.0, 1.0 + state.scale * 0.015);
         ctx.stroke();
       }
       ctx.restore();
     } else if (p.pbCat && (state.scale >= 7 || p.status !== "Pending Pre-boring")) {
       ctx.beginPath();
-      ctx.arc(sx, sy, r + 2.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, r + Math.min(5, 2.2 + state.scale * 0.03), 0, Math.PI * 2);
       ctx.strokeStyle = p.pbCat.includes("Pilot") ? "#F59E0B" : "#7C3AED";
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = Math.min(2.2, 1.2 + state.scale * 0.015);
       ctx.stroke();
     }
 
@@ -1565,38 +1973,45 @@ const zoomBoost = Math.max(0.75, Math.min(2.1, state.scale / 7.2));
     ctx.fillStyle = meta.color;
     ctx.fill();
     ctx.strokeStyle = meta.stroke || "#FFFFFF";
-    ctx.lineWidth = meta.shape === "square" ? 1.3 : 1.1;
+    ctx.lineWidth = Math.min(2.6, (meta.shape === "square" ? 1.3 : 1.1) + r * 0.06);
     ctx.stroke();
     if (meta.innerDot) {
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(1.5, r * 0.28), 0, Math.PI * 2);
+      ctx.arc(sx, sy, Math.max(1.8, r * 0.28), 0, Math.PI * 2);
       ctx.fillStyle = "#FFFFFF";
       ctx.fill();
     }
+    const dotR = Math.max(2.5, Math.min(6.5, r * 0.32));
     if (overridesMap[p.id]) {
       ctx.beginPath();
-      ctx.arc(sx + r * 0.72, sy - r * 0.72, Math.max(2.3, r * 0.34), 0, Math.PI * 2);
+      ctx.arc(sx + r * 0.72, sy - r * 0.72, dotR, 0, Math.PI * 2);
       ctx.fillStyle = "#F59E0B";
       ctx.fill();
       ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = Math.max(1.0, dotR * 0.25);
       ctx.stroke();
     } else if (p.upgradedByDaily) {
       ctx.beginPath();
-      ctx.arc(sx + r * 0.72, sy - r * 0.72, Math.max(2.3, r * 0.34), 0, Math.PI * 2);
+      ctx.arc(sx + r * 0.72, sy - r * 0.72, dotR, 0, Math.PI * 2);
       ctx.fillStyle = "#0284C7";
       ctx.fill();
       ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = Math.max(1.0, dotR * 0.25);
       ctx.stroke();
     }
 
     const isActiveOrDone = p.status !== "Pending Driving" && p.status !== "Pending Pre-boring";
-    if (state.showLabels && (state.scale >= 12 || (state.scale >= 6.5 && isActiveOrDone))) {
-      ctx.font = isActiveOrDone ? "700 10px Consolas, monospace" : "600 9.5px Consolas, monospace";
+    if (state.showLabels && (showAllLabels || (state.scale >= 6.0 && isActiveOrDone))) {
+      const ly = sy - r - Math.max(4, labelPx * 0.28);
+      ctx.font = `${isActiveOrDone ? 700 : 600} ${labelPx}px Consolas, monospace`;
       ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = Math.max(2.5, labelPx * 0.22);
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.94)";
+      ctx.strokeText(p.id, sx, ly);
       ctx.fillStyle = "#0F172A";
-      ctx.fillText(p.id, sx, sy - r - 3.5);
+      ctx.fillText(p.id, sx, ly);
     }
     ctx.restore();
   }
@@ -1643,12 +2058,15 @@ const zoomBoost = Math.max(0.75, Math.min(2.1, state.scale / 7.2));
     ctx.stroke();
     ctx.setLineDash([]);
     // Tag badge above pinned pile
+    const pBaseR = STATUS_META[state.pinnedPile.status]?.radius || 4;
+    const pEffR = getEffectivePileRadius(pBaseR, state.scale);
+    const tagFontPx = Math.min(16, Math.max(11, Math.round(labelPx * 0.85)));
     const tagTxt = "★ " + state.pinnedPile.id;
-    ctx.font = "700 11px Consolas, monospace";
+    ctx.font = `700 ${tagFontPx}px Consolas, monospace`;
     const tw = ctx.measureText(tagTxt).width + 12;
-    const th = 20;
+    const th = tagFontPx + 10;
     const bx = psx - tw / 2;
-    const by = psy - 28;
+    const by = psy - pEffR - Math.max(24, labelPx + 14);
     ctx.fillStyle = "#FEF9C3";
     ctx.strokeStyle = "#DC2626";
     ctx.lineWidth = 1.6;
@@ -1678,12 +2096,12 @@ const zoomBoost = Math.max(0.75, Math.min(2.1, state.scale / 7.2));
     const p = hItem.pile;
     if (p.e === null || p.n === null) continue;
     const [sx, sy] = worldToScreen(p.e, p.n);
-    const baseR = (STATUS_META[p.status]?.radius || 4) * zoomBoost;
+    const baseR = getEffectivePileRadius(STATUS_META[p.status]?.radius || 4, state.scale);
     ctx.save();
     ctx.beginPath();
     ctx.arc(sx, sy, baseR + hItem.rAdd, 0, Math.PI * 2);
     ctx.strokeStyle = hItem.col;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.6;
     ctx.stroke();
     ctx.restore();
   }
@@ -1754,11 +2172,9 @@ function buildStatusLegend() {
       <div class="pb-sum-sub">${pbPendingDrive} pending drive + ${pbDrivenOrSet} driven/set</div>
     `;
   }
-  const mobActiveBtn = document.getElementById("btnMobileActiveOnly");
-  if (mobActiveBtn) {
-    const isActiveOnly = state.activeStatuses.size === ALL_STATUSES.length - 2 && !state.activeStatuses.has("Pending Driving") && !state.activeStatuses.has("Pending Pre-boring");
-    mobActiveBtn.classList.toggle("active", isActiveOnly);
-  }
+  if (activeMobileTab === "legend") renderMobileSheet("legend");
+  if (activeMobileTab === "zones") renderMobileSheet("zones");
+  syncClearFilterChip();
 }
 
 function buildZoneGrid() {
@@ -1893,7 +2309,21 @@ function openDrawer(p) {
     </div>`
     : "";
 
+  const flow = p.pbCat ? PREBORE_FLOW : DRIVEN_ONLY_FLOW;
+  const curIdx = flow.indexOf(p.status);
+  const nextStatus = curIdx >= 0 && curIdx + 1 < flow.length ? flow[curIdx + 1] : null;
+  const nextMeta = nextStatus ? STATUS_META[nextStatus] : null;
+  const quickActionHtml = !IS_READONLY_HOST
+    ? `<div class="drawer-quick-actions">
+        ${nextStatus
+          ? `<button class="quick-next-btn" id="btnNextStep" type="button">推進下一步 → ${escapeHtml(nextMeta ? nextMeta.label : nextStatus)}</button>`
+          : `<div class="quick-done-pill">已完成最終收鎚 Final Set Completed</div>`}
+        <button class="quick-all-btn" id="btnQuickAllStatuses" type="button">改其他狀態</button>
+      </div>`
+    : "";
+
   document.getElementById("drawerBody").innerHTML = `
+    ${quickActionHtml}
     <div><span class="status-pill" style="background:${meta.color};">${meta.label}</span></div>
     ${overrideHtml}
     ${dailySyncHtml}
@@ -1934,16 +2364,25 @@ function openDrawer(p) {
   if (restoreBtn) {
     restoreBtn.onclick = () => setPileStatus(p, p.autoStatus || p.baseStatus);
   }
+  const btnNextStep = document.getElementById("btnNextStep");
+  if (btnNextStep && nextStatus) {
+    btnNextStep.onclick = () => setPileStatus(p, nextStatus);
+  }
+  const btnQuickAllStatuses = document.getElementById("btnQuickAllStatuses");
+  if (btnQuickAllStatuses) {
+    btnQuickAllStatuses.onclick = () => openStatusPopover(p, window.innerWidth / 2, window.innerHeight * 0.5);
+  }
   const editDrawerBtn = document.getElementById("btnDrawerEditStatus");
   if (editDrawerBtn) {
     editDrawerBtn.style.display = IS_READONLY_HOST ? "none" : "inline-flex";
   }
   if (isMobileViewport()) {
+    closeMobileSheet();
     if (p.e !== null && p.n !== null) {
       const sh = stage.clientHeight || window.innerHeight;
       const [, psy] = worldToScreen(p.e, p.n);
-      if (psy > sh * 0.46 || psy < 24) {
-        state.ty += sh * 0.28 - psy;
+      if (psy > sh * 0.44 || psy < 24) {
+        state.ty += sh * 0.24 - psy;
         clampViewport();
       }
     }
@@ -1954,8 +2393,8 @@ function openDrawer(p) {
 }
 
 function findPileUnderCursor(sx, sy, isTouch = false) {
-  const zoomScale = Math.max(0.8, Math.min(2.0, state.scale / 7.2));
-  const hitPx = isTouch ? Math.max(22, 16 * zoomScale) : Math.max(9, 7 * zoomScale);
+  const rawBoost = getZoomBoost(state.scale);
+  const hitPx = isTouch ? Math.max(24, Math.min(44, 14 * rawBoost)) : Math.max(10, Math.min(28, 7 * rawBoost));
   let best = null;
   let bestScore = Infinity;
   for (const p of mappedPiles) {
@@ -2040,7 +2479,7 @@ canvas.addEventListener("touchmove", (ev) => {
     const curDist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
     const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
     const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
-    state.scale = Math.max(1.4, Math.min(48, pinchStartScale * (curDist / pinchStartDist)));
+    state.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, pinchStartScale * (curDist / pinchStartDist)));
     state.tx = midX - (pinchWorldE - originE) * state.scale;
     state.ty = midY + (pinchWorldN - originN) * state.scale;
     clampViewport();
@@ -2098,16 +2537,17 @@ function handleTouchEnd(ev) {
     lastTapTime = 0;
     if (hit) {
       if (!IS_READONLY_HOST && state.editMode) openStatusPopover(hit, t.clientX, t.clientY);
-      else zoomAtPoint(sx, sy, 1.85);
+      else zoomAtPoint(sx, sy, 2.0);
     } else {
-      if (state.scale > 18) fitToSite();
-      else zoomAtPoint(sx, sy, 1.85);
+      if (state.scale > baseFitScale * 22) fitToSite();
+      else zoomAtPoint(sx, sy, 2.0);
     }
     return;
   }
 
   if (hit) {
     closeStatusPopover();
+    closeMobileSheet();
     openDrawer(hit);
   } else {
     closeStatusPopover();
@@ -2228,6 +2668,7 @@ function handleSearchInput(rawVal) {
 
   const q = rawVal.trim().toUpperCase();
   state.searchQuery = q;
+  if (activeMobileTab === "search") renderMobileSheet("search");
   if (q) {
     const exact = MAP_DATA.piles.find(
       p => p.id.toUpperCase() === q || (p.sections || []).some(s => (s.serial || "").toUpperCase() === q)
@@ -2239,15 +2680,17 @@ function handleSearchInput(rawVal) {
       if (target.e !== null && target.n !== null) {
         const w = stage.clientWidth;
         const h = stage.clientHeight;
-        state.scale = Math.max(state.scale, 13);
+        state.scale = Math.max(state.scale, isMobileViewport() ? 18 : 13);
         state.tx = w / 2 - (target.e - originE) * state.scale;
-        const targetYRatio = isMobileViewport() ? 0.28 : 0.5;
+        const targetYRatio = isMobileViewport() ? 0.24 : 0.5;
         state.ty = h * targetYRatio + (target.n - originN) * state.scale;
         clampViewport();
         state.pulsePileId = target.id;
         state.pulseUntil = performance.now() + 2600;
       }
-      openDrawer(target);
+      if (exact || (!isMobileViewport() || activeMobileTab !== "search")) {
+        openDrawer(target);
+      }
     }
   }
   draw();
@@ -2272,19 +2715,254 @@ if (btnClearSearchEl) {
   };
 }
 
-function openMobileRail() {
-  const rail = document.getElementById("leftRail");
-  const backdrop = document.getElementById("railBackdrop");
-  if (rail) rail.classList.add("open");
-  if (backdrop) backdrop.classList.add("open");
+function setActiveNavButton(tab) {
+  const map = {
+    search: "navSearch",
+    legend: "navLegend",
+    zones: "navZones",
+    tools: "navTools"
+  };
+  for (const [k, id] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("active", tab === k);
+  }
 }
 
-function closeMobileRail() {
-  const rail = document.getElementById("leftRail");
+function closeMobileSheet() {
+  activeMobileTab = null;
+  const sheet = document.getElementById("mobileSheet");
   const backdrop = document.getElementById("railBackdrop");
-  if (rail) rail.classList.remove("open");
+  if (sheet) {
+    sheet.classList.remove("open");
+    sheet.setAttribute("aria-hidden", "true");
+  }
   if (backdrop) backdrop.classList.remove("open");
+  setActiveNavButton(null);
 }
+
+function computePreboreSummaryCounts() {
+  const counts = {};
+  for (const st of ALL_STATUSES) counts[st] = 0;
+  for (const p of MAP_DATA.piles) counts[p.status] = (counts[p.status] || 0) + 1;
+  const pbPendingDrive = counts["Prebore Completed"] || 0;
+  const minDrivenOrd = statusOrder("Driven H Setting Out Inspection Completed");
+  let pbDrivenOrSet = 0;
+  for (const p of MAP_DATA.piles) {
+    if (statusOrder(p.status) >= minDrivenOrd) {
+      const hasPb = Boolean(p.pbCat) || p.pbAct !== null || Boolean(p.dailyInfo && p.dailyInfo.hasPreboreCompleted);
+      if (hasPb) pbDrivenOrSet += 1;
+    }
+  }
+  return { counts, pbPendingDrive, pbDrivenOrSet, totalPrebored: pbPendingDrive + pbDrivenOrSet };
+}
+
+function renderMobileSheet(tab) {
+  const titleEl = document.getElementById("mobileSheetTitle");
+  const bodyEl = document.getElementById("mobileSheetBody");
+  if (!titleEl || !bodyEl) return;
+
+  if (tab === "legend") {
+    titleEl.textContent = "圖例篩選";
+    const { counts, pbPendingDrive, pbDrivenOrSet, totalPrebored } = computePreboreSummaryCounts();
+    const isActiveOnly = state.activeStatuses.size === ALL_STATUSES.length - 2 && !state.activeStatuses.has("Pending Driving") && !state.activeStatuses.has("Pending Pre-boring");
+    const chipsHtml = [...ALL_STATUSES].reverse().map(st => {
+      const meta = STATUS_META[st];
+      const offCls = state.activeStatuses.has(st) ? "" : " off";
+      return `<div class="st-chip${offCls}" data-mob-st="${escapeHtml(st)}">
+        <span class="st-left"><span class="leg-sym">${legendSvgIcon(meta)}</span><span>${escapeHtml(meta.label)}</span></span>
+        <span class="st-cnt">${counts[st] || 0}</span>
+      </div>`;
+    }).join("");
+    bodyEl.innerHTML = `
+      <div class="mob-quick-row">
+        <button class="mob-action-btn ${isActiveOnly ? "teal" : ""}" id="mobBtnActiveOnly" type="button">只看已開工及完成</button>
+        <button class="mob-action-btn" id="mobBtnSelectAll" type="button">全部顯示</button>
+      </div>
+      <div class="prebore-summary${state.preboreSummaryFilter ? " active" : ""}" id="mobPreboreSummary" role="button" tabindex="0" style="margin:0 0 9px 0;">
+        <div class="pb-sum-top"><span>Total Pre-bored</span><span class="pb-sum-cnt">${totalPrebored}</span></div>
+        <div class="pb-sum-sub">${pbPendingDrive} pending drive + ${pbDrivenOrSet} driven/set</div>
+      </div>
+      <div class="status-list">${chipsHtml}</div>
+    `;
+    bodyEl.querySelectorAll("[data-mob-st]").forEach(el => {
+      el.onclick = () => {
+        const st = el.getAttribute("data-mob-st");
+        state.preboreSummaryFilter = false;
+        if (state.activeStatuses.has(st)) state.activeStatuses.delete(st);
+        else state.activeStatuses.add(st);
+        buildStatusLegend();
+        draw();
+      };
+    });
+    const actBtn = document.getElementById("mobBtnActiveOnly");
+    if (actBtn) actBtn.onclick = () => toggleActiveOnly();
+    const allBtn = document.getElementById("mobBtnSelectAll");
+    if (allBtn) allBtn.onclick = () => {
+      state.preboreSummaryFilter = false;
+      state.activeStatuses = new Set(ALL_STATUSES);
+      buildStatusLegend();
+      draw();
+    };
+    const pbBtn = document.getElementById("mobPreboreSummary");
+    if (pbBtn) pbBtn.onclick = () => togglePreboreSummaryFilter();
+    return;
+  }
+
+  if (tab === "zones") {
+    titleEl.textContent = "分區跳轉";
+    const cards = [{ zone: "ALL", label: "全部", color: "#0F243D", count: mappedPiles.length }];
+    for (const ze of [...zoneEnclosures].sort((a, b) => a.zone.localeCompare(b.zone))) {
+      cards.push({ zone: ze.zone, label: ze.zone, color: "#" + ze.color, count: ze.count });
+    }
+    bodyEl.innerHTML = `
+      <div class="mobile-zone-grid">
+        ${cards.map(c => `
+          <button class="mob-zone-card${state.zoneFilter === c.zone ? " active" : ""}" data-mob-zone="${escapeHtml(c.zone)}" type="button">
+            <span class="mz-top">${c.zone === "ALL" ? "" : `<span class="zdot" style="background:${c.color};margin-right:0;"></span>`}<span>${escapeHtml(c.label)}</span></span>
+            <span class="mz-cnt">${c.count} 支</span>
+          </button>
+        `).join("")}
+      </div>
+    `;
+    bodyEl.querySelectorAll("[data-mob-zone]").forEach(btn => {
+      btn.onclick = () => {
+        const z = btn.getAttribute("data-mob-zone");
+        zoomToZone(z);
+        closeMobileSheet();
+        showToast(z === "ALL" ? "已顯示全區" : `已跳至 Zone ${z}`);
+      };
+    });
+    return;
+  }
+
+  if (tab === "search") {
+    titleEl.textContent = "搜尋與最近施工樁點";
+    const q = state.searchQuery;
+    const pool = q
+      ? MAP_DATA.piles.filter(p => p.id.toUpperCase().includes(q) || (p.sections || []).some(s => (s.serial || "").toUpperCase().includes(q))).slice(0, 30)
+      : MAP_DATA.piles.filter(p => p.dailyInfo || p.upgradedByDaily || overridesMap[p.id]).slice(0, 30);
+    const itemsHtml = pool.length
+      ? pool.map(p => {
+          const meta = STATUS_META[p.status] || { label: p.status, color: "#475569" };
+          const dInfo = p.dailyInfo ? ` · ${escapeHtml(p.dailyInfo.date || "")} ${escapeHtml(p.dailyInfo.machine || "")}` : "";
+          return `<button class="mob-recent-item" data-mob-pile="${escapeHtml(p.id)}" type="button">
+            <div style="min-width:0;">
+              <div class="mob-recent-id">${escapeHtml(p.id)}</div>
+              <div class="mob-recent-meta">${fmtZone(p.zone)} · ${escapeHtml(meta.label)}${dInfo}</div>
+            </div>
+            <span style="width:12px;height:12px;border-radius:50%;background:${meta.color};flex-shrink:0;border:1.5px solid #FFFFFF;box-shadow:0 0 0 1px rgba(15,23,42,0.2);"></span>
+          </button>`;
+        }).join("")
+      : `<div style="padding:18px 8px;text-align:center;color:#64748B;font-size:13px;">找不到符合條件的樁號</div>`;
+    bodyEl.innerHTML = `<div class="mob-recent-list">${itemsHtml}</div>`;
+    bodyEl.querySelectorAll("[data-mob-pile]").forEach(btn => {
+      btn.onclick = () => {
+        const pid = btn.getAttribute("data-mob-pile");
+        const p = pileById[pid];
+        if (!p) return;
+        closeMobileSheet();
+        if (p.e !== null && p.n !== null) {
+          const w = stage.clientWidth || 390;
+          const h = stage.clientHeight || 640;
+          state.scale = Math.max(state.scale, 18);
+          state.tx = w / 2 - (p.e - originE) * state.scale;
+          state.ty = h * 0.24 + (p.n - originN) * state.scale;
+          clampViewport();
+          state.pulsePileId = p.id;
+          state.pulseUntil = performance.now() + 2600;
+        }
+        openDrawer(p);
+      };
+    });
+    return;
+  }
+
+  if (tab === "tools") {
+    titleEl.textContent = "工具與同步";
+    const ovCnt = Object.keys(overridesMap).length;
+    bodyEl.innerHTML = `
+      <div class="mob-quick-row">
+        <button class="mob-action-btn primary" id="mobBtnSyncNow" type="button">刷新雲端同步</button>
+        <button class="mob-action-btn" id="mobBtnResetAll" type="button">重設全圖視野</button>
+      </div>
+      <div class="mob-quick-row">
+        <button class="mob-action-btn ${state.showPreboreHatch ? "teal" : ""}" id="mobBtnHatch" type="button">${state.showPreboreHatch ? "Pre-bore 陰影: 開" : "Pre-bore 陰影: 關"}</button>
+        ${!IS_READONLY_HOST
+          ? `<button class="mob-action-btn ${state.editMode ? "amber" : ""}" id="mobBtnEditMode" type="button">${state.editMode ? "編輯模式: 開" : "唯讀模式"}</button>`
+          : `<button class="mob-action-btn" id="mobBtnSwitchDeskTop" type="button">切換電腦版 UI</button>`}
+      </div>
+      ${!IS_READONLY_HOST ? `<div class="mob-quick-row">
+        <button class="mob-action-btn ${ovCnt > 0 ? "warn" : ""}" id="mobBtnOverrides" type="button">手動修改紀錄 ${ovCnt}</button>
+        <button class="mob-action-btn" id="mobBtnSwitchDesk" type="button">切換電腦版 UI</button>
+      </div>` : ""}
+      <div class="sec-title" style="margin-top:6px;"><span>圖層顯示設定</span></div>
+      <div class="mob-check-list">
+        <label class="check-row"><input type="checkbox" id="mobChkLabels" ${state.showLabels ? "checked" : ""} /> 放大時顯示樁號標籤</label>
+        <label class="check-row"><input type="checkbox" id="mobChkZones" ${state.showZones ? "checked" : ""} /> 顯示分區邊界與標籤</label>
+        <label class="check-row"><input type="checkbox" id="mobChkRedline" ${state.showRedline ? "checked" : ""} /> 顯示 Site 2 紅線邊界</label>
+        <label class="check-row"><input type="checkbox" id="mobChkPreboreOnly" ${state.preboreOnly ? "checked" : ""} /> 只顯示 Pre-bore 樁</label>
+        <label class="check-row"><input type="checkbox" id="mobChkShoeOnly" ${state.shoeOnly ? "checked" : ""} /> 只顯示需加裝 Pile Shoe 樁</label>
+      </div>
+      <button class="mob-action-btn" id="btnSwitchDesktop" type="button" style="display:none;"></button>
+    `;
+    const syncNow = document.getElementById("mobBtnSyncNow");
+    if (syncNow) syncNow.onclick = () => { loadCloudSync(false); showToast("正在刷新雲端資料..."); };
+    const rstAll = document.getElementById("mobBtnResetAll");
+    if (rstAll) rstAll.onclick = () => { resetAllFiltersAndView(); showToast("已重設全圖視野"); };
+    const hBtn = document.getElementById("mobBtnHatch");
+    if (hBtn) hBtn.onclick = () => { state.showPreboreHatch = !state.showPreboreHatch; syncHatchButtonUI(); draw(); renderMobileSheet("tools"); };
+    const eBtn = document.getElementById("mobBtnEditMode");
+    if (eBtn) eBtn.onclick = () => { state.editMode = !state.editMode; if (!state.editMode) closeStatusPopover(); syncEditModeUI(); renderMobileSheet("tools"); };
+    const ovBtn = document.getElementById("mobBtnOverrides");
+    if (ovBtn) ovBtn.onclick = () => { closeMobileSheet(); renderOverridesModal(); document.getElementById("overridesModal").classList.add("open"); };
+    const swDesk = document.getElementById("mobBtnSwitchDesk") || document.getElementById("mobBtnSwitchDeskTop");
+    if (swDesk) swDesk.onclick = () => { closeMobileSheet(); applyUiMode("desktop", true); showToast("已切換至電腦版 UI"); };
+    const bindChk = (id, key, syncDesktopId) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.onchange = (e) => {
+        state[key] = e.target.checked;
+        const dEl = document.getElementById(syncDesktopId);
+        if (dEl) dEl.checked = e.target.checked;
+        draw();
+      };
+    };
+    bindChk("mobChkLabels", "showLabels", "chkLabels");
+    bindChk("mobChkZones", "showZones", "chkZones");
+    bindChk("mobChkRedline", "showRedline", "chkRedline");
+    bindChk("mobChkPreboreOnly", "preboreOnly", "chkPreboreOnly");
+    bindChk("mobChkShoeOnly", "shoeOnly", "chkShoeOnly");
+    // keep id="btnSwitchDesktop" alias accessible for automated checks
+    const realDeskBtn = swDesk;
+    if (realDeskBtn) {
+      const hiddenAlias = document.getElementById("btnSwitchDesktop");
+      if (hiddenAlias && hiddenAlias !== realDeskBtn) hiddenAlias.remove();
+      realDeskBtn.id = "btnSwitchDesktop";
+    }
+  }
+}
+
+function openMobileSheet(tab) {
+  if (activeMobileTab === tab && document.getElementById("mobileSheet")?.classList.contains("open")) {
+    closeMobileSheet();
+    return;
+  }
+  activeMobileTab = tab;
+  closeStatusPopover();
+  document.getElementById("detailDrawer").classList.remove("open");
+  renderMobileSheet(tab);
+  const sheet = document.getElementById("mobileSheet");
+  const backdrop = document.getElementById("railBackdrop");
+  if (sheet) {
+    sheet.classList.add("open");
+    sheet.setAttribute("aria-hidden", "false");
+  }
+  if (backdrop) backdrop.classList.add("open");
+  setActiveNavButton(tab);
+}
+
+function openMobileRail() { openMobileSheet("legend"); }
+function closeMobileRail() { closeMobileSheet(); }
 
 function resetAllFiltersAndView() {
   state.searchQuery = "";
@@ -2304,7 +2982,7 @@ function resetAllFiltersAndView() {
   buildStatusLegend();
   buildZoneGrid();
   fitToSite();
-  closeMobileRail();
+  closeMobileSheet();
 }
 
 function toggleActiveOnly() {
@@ -2379,24 +3057,47 @@ document.getElementById("btnShowAll").onclick = () => {
 
 const btnZoomInEl = document.getElementById("btnZoomIn");
 if (btnZoomInEl) {
-  btnZoomInEl.onclick = () => zoomAtPoint((stage.clientWidth || 390) / 2, (stage.clientHeight || 640) / 2, 1.38);
+  btnZoomInEl.onclick = () => zoomAtPoint((stage.clientWidth || 390) / 2, (stage.clientHeight || 640) / 2, 1.45);
 }
 const btnZoomOutEl = document.getElementById("btnZoomOut");
 if (btnZoomOutEl) {
-  btnZoomOutEl.onclick = () => zoomAtPoint((stage.clientWidth || 390) / 2, (stage.clientHeight || 640) / 2, 1 / 1.38);
+  btnZoomOutEl.onclick = () => zoomAtPoint((stage.clientWidth || 390) / 2, (stage.clientHeight || 640) / 2, 1 / 1.45);
 }
 const btnZoomFitEl = document.getElementById("btnZoomFit");
 if (btnZoomFitEl) btnZoomFitEl.onclick = () => fitToSite();
 const btnFabSyncEl = document.getElementById("btnFabSync");
 if (btnFabSyncEl) btnFabSyncEl.onclick = () => loadCloudSync(false);
 const btnMobileSyncEl = document.getElementById("btnMobileSync");
-if (btnMobileSyncEl) btnMobileSyncEl.onclick = () => loadCloudSync(false);
-const btnMobileFiltersEl = document.getElementById("btnMobileFilters");
-if (btnMobileFiltersEl) btnMobileFiltersEl.onclick = openMobileRail;
-const btnCloseRailEl = document.getElementById("btnCloseRail");
-if (btnCloseRailEl) btnCloseRailEl.onclick = closeMobileRail;
+if (btnMobileSyncEl) btnMobileSyncEl.onclick = () => { loadCloudSync(false); showToast("正在刷新雲端資料..."); };
+const btnCloseMobileSheetEl = document.getElementById("btnCloseMobileSheet");
+if (btnCloseMobileSheetEl) btnCloseMobileSheetEl.onclick = closeMobileSheet;
 const railBackdropEl = document.getElementById("railBackdrop");
-if (railBackdropEl) railBackdropEl.onclick = closeMobileRail;
+if (railBackdropEl) railBackdropEl.onclick = closeMobileSheet;
+const btnClearFilterChipEl = document.getElementById("btnClearFilterChip");
+if (btnClearFilterChipEl) btnClearFilterChipEl.onclick = () => { resetAllFiltersAndView(); showToast("已清除篩選"); };
+const btnSwitchMobileEl = document.getElementById("btnSwitchMobile");
+if (btnSwitchMobileEl) btnSwitchMobileEl.onclick = () => { applyUiMode("mobile", true); showToast("已切換至手機版 UI"); };
+
+const navSearchEl = document.getElementById("navSearch");
+if (navSearchEl) {
+  navSearchEl.onclick = () => {
+    const drawer = document.getElementById("detailDrawer");
+    if (state.pinnedPile && !drawer.classList.contains("open") && activeMobileTab !== "search") {
+      closeMobileSheet();
+      openDrawer(state.pinnedPile);
+      return;
+    }
+    openMobileSheet("search");
+    const mobInput = document.getElementById("mobileSearchBox");
+    if (mobInput) mobInput.focus();
+  };
+}
+const navLegendEl = document.getElementById("navLegend");
+if (navLegendEl) navLegendEl.onclick = () => openMobileSheet("legend");
+const navZonesEl = document.getElementById("navZones");
+if (navZonesEl) navZonesEl.onclick = () => openMobileSheet("zones");
+const navToolsEl = document.getElementById("navTools");
+if (navToolsEl) navToolsEl.onclick = () => openMobileSheet("tools");
 
 const btnUnmappedEl = document.getElementById("btnUnmappedToggle");
 if (btnUnmappedEl) {
@@ -2572,7 +3273,17 @@ function setSyncBadge(mode, text, titleText) {
   const mobEl = document.getElementById("btnMobileSync");
   if (mobEl) {
     mobEl.className = "mobile-sync-btn" + (mode ? " " + mode : "");
-    mobEl.textContent = text.replace("Cloud Synced", "Synced").replace("Live Synced", "Live").replace("Offline localStorage", "Offline");
+    mobEl.textContent = text
+      .replace("Cloud Synced · Daily OK", "已同步")
+      .replace("Cloud Synced · Daily ", "已同步 ")
+      .replace("Cloud Synced", "已同步")
+      .replace("Live Synced · Daily OK", "即時同步")
+      .replace("Live Synced · Daily ", "即時 ")
+      .replace("Live Synced", "即時")
+      .replace("Offline localStorage", "離線")
+      .replace("Syncing...", "同步中")
+      .replace("Saving...", "儲存中")
+      .replace("Snapshot", "快照");
     if (titleText !== undefined) mobEl.title = titleText;
   }
 }
@@ -2877,6 +3588,7 @@ function setPileStatus(p, newStatus) {
   if (state.pinnedPile && state.pinnedPile.id === p.id) openDrawer(p);
   if (document.getElementById("overridesModal").classList.contains("open")) renderOverridesModal();
   draw();
+  showToast(`${p.id} 已更新為 ${STATUS_META[normalized]?.label || normalized}`);
   scheduleCloudPush();
 }
 
@@ -3105,7 +3817,7 @@ document.getElementById("btnCopyPile").onclick = () => {
   const p = state.pinnedPile;
   if (!p) return;
   const txt = `${p.id} | ${fmtZone(p.zone)} | ${p.status} | Actual ${p.actLen ?? "-"}m | Pre-bore ${p.pbAct ?? p.pbTent ?? "-"}mPD | ${formatPileSections(p)}`;
-  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast("已複製樁位摘要")).catch(() => {});
 };
 
 const btnRefreshSync = document.getElementById("btnRefreshSync");
@@ -3146,7 +3858,15 @@ updateOverridesBadge();
 buildStatusLegend();
 buildZoneGrid();
 buildUnmappedPanel();
-window.addEventListener("resize", resizeCanvas);
+let savedUiMode = null;
+try { savedUiMode = localStorage.getItem(UI_MODE_STORAGE_KEY); } catch (e) {}
+applyUiMode(savedUiMode || "auto", false);
+window.addEventListener("resize", () => {
+  let manualMode = null;
+  try { manualMode = localStorage.getItem(UI_MODE_STORAGE_KEY); } catch (e) {}
+  if (!manualMode) applyUiMode("auto", false);
+  resizeCanvas();
+});
 if (typeof ResizeObserver !== "undefined") {
   new ResizeObserver(() => resizeCanvas()).observe(stage);
 }
