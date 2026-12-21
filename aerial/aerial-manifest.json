@@ -1,0 +1,48 @@
+[
+  {
+    "id": "2026-12-16",
+    "date": "2026-12-16",
+    "label": "2026-12-16 Orthomosaic",
+    "file": "2026-12-16.webp",
+    "url": "https://gp020083.github.io/p4030-site2-daily-report/aerial/2026-12-16.webp",
+    "width": 3600,
+    "height": 3118,
+    "bounds": {
+      "minE": 843752.137,
+      "maxE": 844000.2358,
+      "minN": 831908.409,
+      "maxN": 832123.288
+    },
+    "refPiles": [
+      {
+        "id": "AP765",
+        "srcPx": [
+          18384.0,
+          8206.0
+        ],
+        "e": 843827.546,
+        "n": 832020.456
+      },
+      {
+        "id": "AP213",
+        "srcPx": [
+          17684.0,
+          9504.0
+        ],
+        "e": 843812.912,
+        "n": 831993.35
+      }
+    ],
+    "sourceTransform": {
+      "mPerPx": 0.020888,
+      "rotDeg": -0.0261
+    },
+    "adjust": {
+      "dE": 0,
+      "dN": 0,
+      "rotDeg": 0,
+      "scale": 1
+    },
+    "updatedAtHkt": "2026-12-21 16:38:10 HKT"
+  }
+]
