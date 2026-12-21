@@ -625,6 +625,46 @@
     font-size: 11.5px;
     color: #92400E;
   }
+  .daily-sync-box {
+    border: 1px solid #7DD3FC;
+    border-radius: 8px;
+    padding: 9px 10px;
+    background: #F0F9FF;
+    color: #0C4A6E;
+  }
+  .daily-sync-box h4 {
+    margin: 0 0 6px 0;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #0369A1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .daily-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    background: #0284C7;
+    color: #FFFFFF;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .daily-pill.draft { background: #D97706; }
+  .daily-upgrade-note {
+    margin-top: 6px;
+    padding: 4px 7px;
+    border-radius: 5px;
+    background: #E0F2FE;
+    color: #075985;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .btn-refresh-spin { opacity: 0.72; pointer-events: none; }
   @media (max-width: 900px) {
     .left-rail { width: 220px; }
     .search-input { width: 155px; }
@@ -648,6 +688,7 @@
       <button class="btn btn-edit-on" id="btnEditMode">Edit Mode: ON</button>
       <button class="btn" id="btnOverrides">Overrides 0</button>
       <span class="sync-pill" id="syncBadge">Sync Init...</span>
+      <button class="btn" id="btnRefreshSync" type="button" title="Refresh cloud overrides and Daily Report progress">Refresh Sync</button>
       <button class="btn" id="btnActiveOnly">Active &amp; Completed Only</button>
       <button class="btn" id="btnReset">Reset View</button>
       
@@ -789,8 +830,21 @@ const IS_READONLY_HOST = window.location.hostname.includes("vercel.app");
 const GAS_BRIDGE_URL = "https://script.google.com/macros/s/AKfycbxogfk2juoTSr4o7Jb-Fo7TujsQsFBc6Oe7KnRdQBOv9s5LHmCuTBXiyLFzNT1-vQ/exec";
 const GAS_BRIDGE_SECRET = "p4030-gdrive-db-2026";
 const OVERRIDES_KEY = "p4030-site2-pile-status-overrides.json";
+const DAILY_STATE_KEY = "p4030-site2-daily-state.json";
 const LOCAL_STORAGE_KEY = "p4030_s2_pile_overrides_v1";
+const LOCAL_DAILY_CACHE_KEY = "p4030_s2_daily_sync_cache_v1";
+const AUTO_REFRESH_MS = 60000;
 const overridesMap = {};
+let rawOverridesCache = {};
+let dailySyncMap = {};
+let dailySyncMeta = {
+  savedAt: "",
+  draftDate: "",
+  historyCount: 0,
+  matchedPiles: 0,
+  upgradedPiles: 0,
+  syncedAtHkt: ""
+};
 
 function drawMarkerShape(ctx, shape, sx, sy, r) {
   ctx.beginPath();
@@ -846,7 +900,10 @@ const unmappedPiles = MAP_DATA.piles.filter(p => p.e === null || p.n === null);
 const pileById = {};
 for (const p of MAP_DATA.piles) {
   p.baseStatus = normalizeStatus(p.status);
+  p.autoStatus = p.baseStatus;
   p.status = p.baseStatus;
+  p.dailyInfo = null;
+  p.upgradedByDaily = false;
   pileById[p.id] = p;
 }
 const zoneEnclosures = MAP_DATA.zoneEnclosures || [];
@@ -1104,10 +1161,18 @@ const zoomBoost = Math.max(0.75, Math.min(2.1, state.scale / 7.2));
       ctx.fillStyle = "#FFFFFF";
       ctx.fill();
     }
-    if (p.status !== p.baseStatus) {
+    if (overridesMap[p.id]) {
       ctx.beginPath();
       ctx.arc(sx + r * 0.72, sy - r * 0.72, Math.max(2.3, r * 0.34), 0, Math.PI * 2);
       ctx.fillStyle = "#F59E0B";
+      ctx.fill();
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+    } else if (p.upgradedByDaily) {
+      ctx.beginPath();
+      ctx.arc(sx + r * 0.72, sy - r * 0.72, Math.max(2.3, r * 0.34), 0, Math.PI * 2);
+      ctx.fillStyle = "#0284C7";
       ctx.fill();
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 1.0;
@@ -1313,6 +1378,10 @@ function showTooltip(p, cx, cy) {
     ? `Pre-Set ${p.pfs.date} | Set ${p.pfs.set}mm | Toe ${p.pfs.fl}mPD`
     : "-";
 
+  const dailyTipLine = p.dailyInfo
+    ? `<span class="kv-k">Daily Sync</span><span class="kv-v" style="color:#0369A1;">${escapeHtml(p.dailyInfo.date || "-")} | ${escapeHtml(p.dailyInfo.source)} | ${escapeHtml(p.dailyInfo.machine || "-")} | ${escapeHtml(formatDepthRange(p.dailyInfo))}</span>`
+    : "";
+
   hoverTip.innerHTML = `
     <div class="tip-head">
       <span class="tip-pile">${p.id}</span>
@@ -1326,6 +1395,7 @@ function showTooltip(p, cx, cy) {
         <span class="kv-k">Pre-bore</span><span class="kv-v">${pbText}</span>
         <span class="kv-k">H-Pile Sections</span><span class="kv-v">${formatPileSections(p)}</span>
         <span class="kv-k">Set Test</span><span class="kv-v">${setText}</span>
+        ${dailyTipLine}
       </div>
       ${p.remark ? `<div class="tip-rem">Remark: ${p.remark}</div>` : ""}
     </div>
@@ -1358,14 +1428,34 @@ function openDrawer(p) {
     ? p.welds.map(w => `<div>${w.joint}: Welded ${w.date || "-"} | Welder ${w.welder || "-"} | Tested ${w.testDate || "Pending"}</div>`).join("")
     : "<div>No splicing weld records yet</div>";
 
-  const isOverridden = p.status !== p.baseStatus;
+  const isOverridden = Boolean(overridesMap[p.id]);
+  const restoreTarget = p.autoStatus || p.baseStatus;
+  const overrideNote = p.upgradedByDaily
+    ? `Daily Auto: <strong>${restoreTarget}</strong> | Summary: ${p.baseStatus}`
+    : `Summary: <strong>${p.baseStatus}</strong>`;
   const overrideHtml = isOverridden
-    ? `<div class="override-banner"><span>Override active | Summary: <strong>${p.baseStatus}</strong></span>${!IS_READONLY_HOST ? `<button class="btn-light" id="btnRestorePile" type="button" style="height:24px;font-size:11px;">Restore</button>` : ""}</div>`
+    ? `<div class="override-banner"><span>Override active | ${overrideNote}</span>${!IS_READONLY_HOST ? `<button class="btn-light" id="btnRestorePile" type="button" style="height:24px;font-size:11px;">Restore</button>` : ""}</div>`
+    : "";
+  const di = p.dailyInfo;
+  const dailySyncHtml = di
+    ? `<div class="daily-sync-box">
+      <h4><span>Daily Report Live Sync</span><span class="daily-pill${di.source === "Today Draft" ? " draft" : ""}">${escapeHtml(di.source)}</span></h4>
+      <div class="kv-grid">
+        <span class="kv-k">Latest Date</span><span class="kv-v">${escapeHtml(di.date || "-")}</span>
+        <span class="kv-k">Section</span><span class="kv-v">${escapeHtml(di.section || "-")}</span>
+        <span class="kv-k">Machine</span><span class="kv-v">${escapeHtml(di.machine || "-")}</span>
+        <span class="kv-k">Depth From - To</span><span class="kv-v">${escapeHtml(formatDepthRange(di))}</span>
+        <span class="kv-k">Report Status</span><span class="kv-v">${escapeHtml(di.rawStatus || "-")} -> ${escapeHtml(di.mappedStatus || "-")}</span>
+        <span class="kv-k">Entries Found</span><span class="kv-v">${di.entriesCount || 1}</span>
+      </div>
+      ${p.upgradedByDaily ? `<div class="daily-upgrade-note">Upgraded from Summary: ${escapeHtml(p.baseStatus)} -> ${escapeHtml(p.autoStatus)}</div>` : ""}
+    </div>`
     : "";
 
   document.getElementById("drawerBody").innerHTML = `
     <div><span class="status-pill" style="background:${meta.color};">${meta.label}</span></div>
     ${overrideHtml}
+    ${dailySyncHtml}
     <div class="sec-box">
       <h4>Design &amp; Survey Coords</h4>
       <div class="kv-grid">
@@ -1401,7 +1491,7 @@ function openDrawer(p) {
   `;
   const restoreBtn = document.getElementById("btnRestorePile");
   if (restoreBtn) {
-    restoreBtn.onclick = () => setPileStatus(p, p.baseStatus);
+    restoreBtn.onclick = () => setPileStatus(p, p.autoStatus || p.baseStatus);
   }
   resizeCanvas();
 }
@@ -1619,11 +1709,233 @@ function formatHktStamp() {
   return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} HKT`;
 }
 
-function setSyncBadge(mode, text) {
+function escapeHtml(val) {
+  return String(val ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  }[ch]));
+}
+
+function normPileId(raw) {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^S2-/, "")
+    .replace(/^[*#]+/, "")
+    .replace(/\s+/g, "");
+}
+
+function formatDepthRange(di) {
+  if (!di) return "-";
+  const f = di.fromDepth !== undefined && di.fromDepth !== null && String(di.fromDepth).trim() !== "" ? String(di.fromDepth).trim() : "";
+  const t = di.toDepth !== undefined && di.toDepth !== null && String(di.toDepth).trim() !== "" ? String(di.toDepth).trim() : "";
+  if (!f && !t) return "-";
+  return `${f || "-"}m to ${t || "-"}m`;
+}
+
+function statusOrder(st) {
+  return STATUS_META[st]?.order || 0;
+}
+
+function mapDailyRowStatus(section, rawStatus) {
+  const s = String(rawStatus || "").trim().toLowerCase();
+  if (section === "Pre-boring") {
+    if (s === "completed") return "Prebore Completed";
+    return "Prebore Commenced";
+  }
+  if (s === "final_set" || s === "completed") return "Final Set Completed";
+  if (s === "pre_final_set") return "Pre-Set Pass";
+  return "Driven H Commenced";
+}
+
+function parseDailyStateToMap(data) {
+  const map = {};
+  const meta = {
+    savedAt: "",
+    draftDate: "",
+    historyCount: 0,
+    matchedPiles: 0,
+    upgradedPiles: 0,
+    syncedAtHkt: formatHktStamp()
+  };
+  if (!data || typeof data !== "object") return { map, meta };
+  meta.savedAt = String(data.savedAt || "");
+  const draft = data.draft && typeof data.draft === "object" ? data.draft : null;
+  meta.draftDate = draft ? String(draft.date || "") : "";
+  const history = Array.isArray(data.history) ? data.history : [];
+  meta.historyCount = history.length;
+
+  function ingestReport(reportObj, sourceLabel) {
+    if (!reportObj || typeof reportObj !== "object") return;
+    const reportDate = String(reportObj.date || "").trim();
+    const groups = [
+      { key: "preboreRows", section: "Pre-boring" },
+      { key: "drivenRows", section: "Driven H-Pile" }
+    ];
+    for (const grp of groups) {
+      const rows = Array.isArray(reportObj[grp.key]) ? reportObj[grp.key] : [];
+      for (const row of rows) {
+        if (!row || typeof row !== "object") continue;
+        const pid = normPileId(row.pileNo);
+        if (!pid) continue;
+        const rawSt = String(row.status || "").trim();
+        const fDep = row.fromDepth !== undefined && row.fromDepth !== null ? String(row.fromDepth).trim() : "";
+        const tDep = row.toDepth !== undefined && row.toDepth !== null ? String(row.toDepth).trim() : "";
+        if (!rawSt && !fDep && !tDep) continue;
+
+        const mapped = mapDailyRowStatus(grp.section, rawSt);
+        const mappedOrd = statusOrder(mapped);
+        const srcRank = sourceLabel === "Today Draft" ? 2 : 1;
+
+        if (!map[pid]) {
+          map[pid] = {
+            pileId: pid,
+            bestStatus: mapped,
+            bestOrder: mappedOrd,
+            date: reportDate,
+            machine: String(row.machine || "").trim(),
+            fromDepth: fDep,
+            toDepth: tDep,
+            section: grp.section,
+            source: sourceLabel,
+            rawStatus: rawSt || "progress",
+            mappedStatus: mapped,
+            entriesCount: 1,
+            _latestKey: `${reportDate}|${srcRank}|${String(mappedOrd).padStart(2, "0")}`
+          };
+        } else {
+          const cur = map[pid];
+          cur.entriesCount += 1;
+          if (mappedOrd > cur.bestOrder) {
+            cur.bestStatus = mapped;
+            cur.bestOrder = mappedOrd;
+          }
+          const candKey = `${reportDate}|${srcRank}|${String(mappedOrd).padStart(2, "0")}`;
+          if (candKey >= cur._latestKey) {
+            cur._latestKey = candKey;
+            cur.date = reportDate;
+            cur.machine = String(row.machine || "").trim();
+            cur.fromDepth = fDep;
+            cur.toDepth = tDep;
+            cur.section = grp.section;
+            cur.source = sourceLabel;
+            cur.rawStatus = rawSt || "progress";
+            cur.mappedStatus = mapped;
+          }
+        }
+      }
+    }
+  }
+
+  for (const hRec of history) {
+    if (hRec && typeof hRec === "object") {
+      ingestReport(hRec.state || hRec, "Saved History");
+    }
+  }
+  if (draft) {
+    ingestReport(draft, "Today Draft");
+  }
+  for (const rec of Object.values(map)) {
+    delete rec._latestKey;
+  }
+  return { map, meta };
+}
+
+function setSyncBadge(mode, text, titleText) {
   const el = document.getElementById("syncBadge");
   if (!el) return;
   el.className = "sync-pill" + (mode ? " " + mode : "");
   el.textContent = text;
+  if (titleText !== undefined) el.title = titleText;
+}
+
+function recomputeAllStatuses() {
+  for (const k of Object.keys(overridesMap)) delete overridesMap[k];
+  let matched = 0;
+  let upgraded = 0;
+
+  for (const p of MAP_DATA.piles) {
+    const di = dailySyncMap[p.id] || null;
+    p.dailyInfo = di;
+    let bestAuto = p.baseStatus;
+    if (di && di.bestStatus) {
+      matched += 1;
+      if (statusOrder(di.bestStatus) > statusOrder(bestAuto)) {
+        bestAuto = di.bestStatus;
+      }
+    }
+    p.autoStatus = bestAuto;
+    p.upgradedByDaily = bestAuto !== p.baseStatus;
+    if (p.upgradedByDaily) upgraded += 1;
+    p.status = p.autoStatus;
+  }
+
+  dailySyncMeta.matchedPiles = matched;
+  dailySyncMeta.upgradedPiles = upgraded;
+
+  if (rawOverridesCache && typeof rawOverridesCache === "object") {
+    for (const [pileId, rec] of Object.entries(rawOverridesCache)) {
+      const p = pileById[pileId];
+      if (!p || !rec || typeof rec !== "object") continue;
+      const nextSt = normalizeStatus(rec.status);
+      if (nextSt !== p.autoStatus) {
+        p.status = nextSt;
+        overridesMap[pileId] = {
+          status: nextSt,
+          baseStatus: p.baseStatus,
+          autoStatus: p.autoStatus,
+          updatedAt: String(rec.updatedAt || "")
+        };
+      }
+    }
+  }
+
+  updateOverridesBadge();
+  buildStatusLegend();
+  if (state.pinnedPile) openDrawer(state.pinnedPile);
+  if (document.getElementById("overridesModal").classList.contains("open")) renderOverridesModal();
+  draw();
+}
+
+function applyOverridesObject(rawMap) {
+  rawOverridesCache = {};
+  if (rawMap && typeof rawMap === "object") {
+    for (const [pileId, rec] of Object.entries(rawMap)) {
+      if (!rec || typeof rec !== "object") continue;
+      rawOverridesCache[pileId] = {
+        status: normalizeStatus(rec.status),
+        baseStatus: rec.baseStatus ? normalizeStatus(rec.baseStatus) : undefined,
+        updatedAt: String(rec.updatedAt || "")
+      };
+    }
+  }
+  recomputeAllStatuses();
+}
+
+function saveLocalDailyCache(rawData) {
+  try {
+    if (rawData && typeof rawData === "object") {
+      localStorage.setItem(LOCAL_DAILY_CACHE_KEY, JSON.stringify({
+        schemaVersion: 1,
+        cachedAt: new Date().toISOString(),
+        data: rawData
+      }));
+    }
+  } catch (e) {}
+}
+
+function loadLocalDailyCache() {
+  try {
+    const raw = localStorage.getItem(LOCAL_DAILY_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed.data || null) : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 function updateOverridesBadge() {
@@ -1651,29 +1963,7 @@ function syncEditModeUI() {
   btn.classList.toggle("btn-edit-on", state.editMode);
 }
 
-function applyOverridesObject(rawMap) {
-  for (const k of Object.keys(overridesMap)) delete overridesMap[k];
-  for (const p of MAP_DATA.piles) p.status = p.baseStatus;
-  if (rawMap && typeof rawMap === "object") {
-    for (const [pileId, rec] of Object.entries(rawMap)) {
-      const p = pileById[pileId];
-      if (!p || !rec || typeof rec !== "object") continue;
-      const nextSt = normalizeStatus(rec.status);
-      if (nextSt !== p.baseStatus) {
-        p.status = nextSt;
-        overridesMap[pileId] = {
-          status: nextSt,
-          baseStatus: p.baseStatus,
-          updatedAt: String(rec.updatedAt || "")
-        };
-      }
-    }
-  }
-  updateOverridesBadge();
-  buildStatusLegend();
-  if (state.pinnedPile) openDrawer(state.pinnedPile);
-  draw();
-}
+// applyOverridesObject is now unified with recomputeAllStatuses above.
 
 function saveLocalOverrides() {
   try {
@@ -1737,36 +2027,95 @@ function scheduleCloudPush() {
   }, 180);
 }
 
-async function loadCloudOverrides() {
-  setSyncBadge("", "Syncing...");
+let isSyncLoading = false;
+async function loadCloudSync(isBackground = false) {
+  if (isSyncLoading) return;
+  isSyncLoading = true;
+  const refreshBtn = document.getElementById("btnRefreshSync");
+  if (!isBackground) {
+    setSyncBadge("", "Syncing...");
+    if (refreshBtn) refreshBtn.classList.add("btn-refresh-spin");
+  }
+  const ts = Date.now();
+  const ovUrl = `${GAS_BRIDGE_URL}?action=read&key=${encodeURIComponent(OVERRIDES_KEY)}&secret=${encodeURIComponent(GAS_BRIDGE_SECRET)}&_t=${ts}`;
+  const dailyUrl = `${GAS_BRIDGE_URL}?action=read&key=${encodeURIComponent(DAILY_STATE_KEY)}&secret=${encodeURIComponent(GAS_BRIDGE_SECRET)}&_t=${ts}`;
   try {
-    const url = `${GAS_BRIDGE_URL}?action=read&key=${encodeURIComponent(OVERRIDES_KEY)}&secret=${encodeURIComponent(GAS_BRIDGE_SECRET)}`;
-    const resp = await fetch(url, { redirect: "follow" });
-    const json = await resp.json();
-    if (json && json.ok) {
-      const cloudOverrides = json.data && typeof json.data === "object" ? (json.data.overrides || {}) : {};
-      applyOverridesObject(cloudOverrides);
+    const [ovRes, dailyRes] = await Promise.allSettled([
+      fetch(ovUrl, { redirect: "follow", cache: "no-store" }).then(r => r.json()),
+      fetch(dailyUrl, { redirect: "follow", cache: "no-store" }).then(r => r.json())
+    ]);
+    let ovOk = false;
+    let dailyOk = false;
+
+    if (dailyRes.status === "fulfilled" && dailyRes.value && dailyRes.value.ok) {
+      dailyOk = true;
+      const rawDaily = dailyRes.value.data && typeof dailyRes.value.data === "object" ? dailyRes.value.data : null;
+      const parsed = parseDailyStateToMap(rawDaily);
+      dailySyncMap = parsed.map;
+      dailySyncMeta = parsed.meta;
+      saveLocalDailyCache(rawDaily);
+    }
+
+    if (ovRes.status === "fulfilled" && ovRes.value && ovRes.value.ok) {
+      ovOk = true;
+      const cloudOverrides = ovRes.value.data && typeof ovRes.value.data === "object" ? (ovRes.value.data.overrides || {}) : {};
+      rawOverridesCache = {};
+      for (const [pileId, rec] of Object.entries(cloudOverrides)) {
+        if (!rec || typeof rec !== "object") continue;
+        rawOverridesCache[pileId] = {
+          status: normalizeStatus(rec.status),
+          baseStatus: rec.baseStatus ? normalizeStatus(rec.baseStatus) : undefined,
+          updatedAt: String(rec.updatedAt || "")
+        };
+      }
+      recomputeAllStatuses();
       if (!IS_READONLY_HOST) saveLocalOverrides();
-      setSyncBadge("ok", IS_READONLY_HOST ? "Live Synced" : "Cloud Synced");
+    } else if (dailyOk) {
+      recomputeAllStatuses();
+    }
+
+    const baseLabel = IS_READONLY_HOST ? "Live Synced" : "Cloud Synced";
+    const dailyTag = dailyOk
+      ? (dailySyncMeta.upgradedPiles > 0 ? ` · Daily +${dailySyncMeta.upgradedPiles}` : " · Daily OK")
+      : "";
+    const tip = `Synced ${dailySyncMeta.syncedAtHkt || formatHktStamp()} | History: ${dailySyncMeta.historyCount} | Draft: ${dailySyncMeta.draftDate || "-"} | Matched: ${dailySyncMeta.matchedPiles} | Upgraded: ${dailySyncMeta.upgradedPiles}`;
+    if (ovOk || dailyOk) {
+      setSyncBadge("ok", baseLabel + dailyTag, tip);
     } else {
-      setSyncBadge("offline", IS_READONLY_HOST ? "Snapshot" : "Offline localStorage");
+      setSyncBadge("offline", IS_READONLY_HOST ? "Snapshot" : "Offline localStorage", "Cloud unreachable; using local cache");
     }
   } catch (err) {
-    setSyncBadge("offline", IS_READONLY_HOST ? "Snapshot" : "Offline localStorage");
+    setSyncBadge("offline", IS_READONLY_HOST ? "Snapshot" : "Offline localStorage", "Cloud unreachable; using local cache");
+  } finally {
+    isSyncLoading = false;
+    if (refreshBtn) refreshBtn.classList.remove("btn-refresh-spin");
   }
+}
+
+async function loadCloudOverrides() {
+  return loadCloudSync(false);
 }
 
 function setPileStatus(p, newStatus) {
   if (IS_READONLY_HOST) return;
   const normalized = normalizeStatus(newStatus);
+  const autoTarget = p.autoStatus || p.baseStatus;
   p.status = normalized;
-  if (normalized === p.baseStatus) {
+  if (normalized === autoTarget) {
     delete overridesMap[p.id];
+    delete rawOverridesCache[p.id];
   } else {
-    overridesMap[p.id] = {
+    const rec = {
       status: normalized,
       baseStatus: p.baseStatus,
+      autoStatus: autoTarget,
       updatedAt: formatHktStamp()
+    };
+    overridesMap[p.id] = rec;
+    rawOverridesCache[p.id] = {
+      status: rec.status,
+      baseStatus: rec.baseStatus,
+      updatedAt: rec.updatedAt
     };
   }
   if (state.activeStatuses.size < ALL_STATUSES.length) {
@@ -1791,10 +2140,11 @@ function openStatusPopover(p, clientX, clientY) {
   const curIdx = flow.indexOf(p.status);
   const nextIdx = curIdx >= 0 && curIdx + 1 < flow.length ? curIdx + 1 : -1;
 
+  const autoTarget = p.autoStatus || p.baseStatus;
   document.getElementById("popTitle").textContent = `${p.id} · ${fmtZone(p.zone)}`;
   document.getElementById("popSub").textContent = p.pbCat
-    ? `Prebore Required: ${p.pbCat} | Summary: ${p.baseStatus}`
-    : `Driven H-Pile Only | Summary: ${p.baseStatus}`;
+    ? `Prebore Required: ${p.pbCat} | ${p.upgradedByDaily ? "Daily Auto: " + autoTarget : "Summary: " + p.baseStatus}`
+    : `Driven H-Pile Only | ${p.upgradedByDaily ? "Daily Auto: " + autoTarget : "Summary: " + p.baseStatus}`;
 
   const listEl = document.getElementById("popList");
   listEl.innerHTML = "";
@@ -1820,15 +2170,15 @@ function openStatusPopover(p, clientX, clientY) {
 
   const footEl = document.getElementById("popFoot");
   footEl.innerHTML = "";
-  if (p.status !== p.baseStatus) {
+  if (overridesMap[p.id]) {
     footEl.style.display = "flex";
     const rst = document.createElement("button");
     rst.type = "button";
     rst.className = "btn-light";
     rst.style.cssText = "height:26px;font-size:11px;color:#B45309;border-color:#FCD34D;";
-    rst.textContent = "Restore Summary Status";
+    rst.textContent = p.upgradedByDaily ? "Restore Daily Auto Status" : "Restore Summary Status";
     rst.onclick = () => {
-      setPileStatus(p, p.baseStatus);
+      setPileStatus(p, autoTarget);
       closeStatusPopover();
     };
     const infoBtn = document.createElement("button");
@@ -1866,21 +2216,25 @@ function renderOverridesModal() {
     const rec = overridesMap[pid];
     const p = pileById[pid];
     const zTxt = p ? fmtZone(p.zone) : "-";
+    const autoLbl = rec.autoStatus || rec.baseStatus;
+    const baseCell = p && p.upgradedByDaily
+      ? `${autoLbl}<div style="font-size:10px;color:#0369A1;">Summary: ${rec.baseStatus}</div>`
+      : rec.baseStatus;
     return `<tr>
       <td style="font-family:var(--mono);font-weight:700;">${pid}</td>
       <td>${zTxt}</td>
-      <td>${rec.baseStatus}</td>
+      <td>${baseCell}</td>
       <td style="font-weight:700;color:#1D4ED8;">${rec.status}</td>
       <td style="font-family:var(--mono);font-size:11px;">${rec.updatedAt || "-"}</td>
       <td><button class="btn-light" data-restore-id="${pid}" type="button" style="height:24px;font-size:11px;">Restore</button></td>
     </tr>`;
   }).join("");
-  body.innerHTML = `<table class="ov-table"><thead><tr><th>Pile No.</th><th>Zone</th><th>Summary Status</th><th>Override Status</th><th>Updated</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+  body.innerHTML = `<table class="ov-table"><thead><tr><th>Pile No.</th><th>Zone</th><th>Auto / Summary</th><th>Override Status</th><th>Updated</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
   body.querySelectorAll("[data-restore-id]").forEach(btn => {
     btn.onclick = () => {
       const pid = btn.getAttribute("data-restore-id");
       const p = pileById[pid];
-      if (p) setPileStatus(p, p.baseStatus);
+      if (p) setPileStatus(p, p.autoStatus || p.baseStatus);
     };
   });
 }
@@ -1969,15 +2323,32 @@ document.getElementById("btnCopyPile").onclick = () => {
   if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
 };
 
+const btnRefreshSync = document.getElementById("btnRefreshSync");
+if (btnRefreshSync) {
+  btnRefreshSync.onclick = () => loadCloudSync(false);
+}
+const cachedDaily = loadLocalDailyCache();
+if (cachedDaily) {
+  const parsedCache = parseDailyStateToMap(cachedDaily);
+  dailySyncMap = parsedCache.map;
+  dailySyncMeta = parsedCache.meta;
+}
 if (IS_READONLY_HOST) {
   document.getElementById("btnEditMode").style.display = "none";
   document.getElementById("btnOverrides").style.display = "none";
-  loadCloudOverrides();
+  recomputeAllStatuses();
+  loadCloudSync(false);
 } else {
   const cachedOverrides = loadLocalOverrides();
   if (cachedOverrides) applyOverridesObject(cachedOverrides);
-  loadCloudOverrides();
+  else recomputeAllStatuses();
+  loadCloudSync(false);
 }
+setInterval(() => {
+  if (document.visibilityState === "visible" && !popoverEl.classList.contains("open")) {
+    loadCloudSync(true);
+  }
+}, AUTO_REFRESH_MS);
 syncHatchButtonUI();
 syncEditModeUI();
 updateOverridesBadge();
