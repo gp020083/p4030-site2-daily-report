@@ -225,6 +225,49 @@ function upsertHistoryRecord(historyList: HistoryRecord[], rec: HistoryRecord): 
     .slice(0, 90);
 }
 
+function cascadeBaselinesToSubsequentHistory(
+  historyList: HistoryRecord[],
+  savedRec: HistoryRecord,
+  prevRec: HistoryRecord | undefined,
+  liveZones: Record<string, string>
+): { nextHistory: HistoryRecord[]; cascadedCount: number } {
+  const nextStats = computeReportStats(savedRec.state);
+  let dDriven = 0;
+  let dPrebore = 0;
+  let dPipe = 0;
+  if (prevRec) {
+    const prevStats = computeReportStats(prevRec.state);
+    dDriven = nextStats.drivenFinalSetCum - prevStats.drivenFinalSetCum;
+    dPrebore = nextStats.preboreCompletedCum - prevStats.preboreCompletedCum;
+    dPipe = nextStats.pipeWorkedCum - prevStats.pipeWorkedCum;
+  } else {
+    dDriven = nextStats.drivenFinalSetToday;
+    dPrebore = nextStats.preboreCompletedToday;
+    dPipe = nextStats.pipeCompletedToday;
+  }
+
+  let nextHistory = upsertHistoryRecord(historyList, savedRec);
+  if (dDriven === 0 && dPrebore === 0 && dPipe === 0) {
+    return { nextHistory, cascadedCount: 0 };
+  }
+
+  let cascadedCount = 0;
+  nextHistory = nextHistory.map((h) => {
+    if (h.date <= savedRec.date) return h;
+    cascadedCount += 1;
+    const updatedBaselines = normalizeBaselines({
+      ...h.state.baselines,
+      drivenFinalSet: Math.max(0, h.state.baselines.drivenFinalSet + dDriven),
+      preboreCompleted: Math.max(0, h.state.baselines.preboreCompleted + dPrebore),
+      pipeWorked: Math.max(0, h.state.baselines.pipeWorked + dPipe),
+    });
+    const rebuilt = buildHistoryRecord({ ...h.state, baselines: updatedBaselines }, liveZones);
+    return { ...rebuilt, savedAt: h.savedAt };
+  });
+
+  return { nextHistory, cascadedCount };
+}
+
 function buildHistoryRecord(targetState: DailyReportState, liveZones: Record<string, string>): HistoryRecord {
   const normalizedState: DailyReportState = {
     ...targetState,
@@ -1294,23 +1337,38 @@ export function App() {
   };
 
   const handleSaveReport = () => {
-    const wasSaved = history.some((h) => h.date === state.date);
+    const prevRec = history.find((h) => h.date === state.date);
+    const wasSaved = Boolean(prevRec);
     registerMachinesFromState(state);
     const rec = buildHistoryRecord(state, liveZones);
-    setHistory((prev) => upsertHistoryRecord(prev, rec));
-    showToast(
-      wasSaved
-        ? `已更新 ${formatDisplayDate(state.date)} 日報紀錄，累計總數維持不變`
-        : `已儲存 ${formatDisplayDate(state.date)} 日報紀錄，累計總數維持不變`
+    const { nextHistory, cascadedCount } = cascadeBaselinesToSubsequentHistory(
+      history,
+      rec,
+      prevRec,
+      liveZones
     );
+    setHistory(nextHistory);
+    if (cascadedCount > 0) {
+      showToast(
+        `已更新 ${formatDisplayDate(state.date)} 日報紀錄，並自動順推後續 ${cascadedCount} 日累計底數`
+      );
+    } else {
+      showToast(
+        wasSaved
+          ? `已更新 ${formatDisplayDate(state.date)} 日報紀錄，累計總數維持不變`
+          : `已儲存 ${formatDisplayDate(state.date)} 日報紀錄，累計總數維持不變`
+      );
+    }
   };
 
   const handleStartNextDay = () => {
     registerMachinesFromState(state);
     let nextHistory = history;
-    if (hasDailyEntries(state) || !history.some((h) => h.date === state.date)) {
+    const prevRec = history.find((h) => h.date === state.date);
+    if (hasDailyEntries(state) || !prevRec) {
       const rec = buildHistoryRecord(state, liveZones);
-      nextHistory = upsertHistoryRecord(history, rec);
+      const cascaded = cascadeBaselinesToSubsequentHistory(history, rec, prevRec, liveZones);
+      nextHistory = cascaded.nextHistory;
       setHistory(nextHistory);
     }
 
