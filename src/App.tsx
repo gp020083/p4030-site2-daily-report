@@ -20,6 +20,8 @@ import { Upload } from 'pulsoicon-react/icons/upload';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { PlantCountCard } from './components/PlantCountCard';
+import { ScheduleHub } from './components/ScheduleHub';
+import type { ScheduleSubTab } from './components/ScheduleHub';
 import { SectionCard } from './components/SectionCard';
 import {
   BlowcountSuggestionsModal,
@@ -362,6 +364,23 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyFocusSearch, setHistoryFocusSearch] = useState(false);
+  const [mainTab, setMainTab] = useState<'daily' | 'schedule'>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get('tab');
+      return p === 'schedule' ? 'schedule' : 'daily';
+    } catch {
+      return 'daily';
+    }
+  });
+  const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>(() => {
+    try {
+      const s = new URLSearchParams(window.location.search).get('sub');
+      if (s === 'piling' || s === 'prebore' || s === 'asbuilt') return s;
+    } catch {
+      // ignore
+    }
+    return 'prebore';
+  });
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [baselineOpen, setBaselineOpen] = useState(false);
   const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
@@ -380,8 +399,25 @@ export function App() {
     return [];
   });
   useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (mainTab === 'schedule') {
+        url.searchParams.set('tab', 'schedule');
+        url.searchParams.set('sub', scheduleSubTab);
+      } else {
+        url.searchParams.delete('tab');
+        url.searchParams.delete('sub');
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore in restricted iframe
+    }
+  }, [mainTab, scheduleSubTab]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (mainTab !== 'daily') return;
         e.preventDefault();
         setHistoryFocusSearch(true);
         setHistoryOpen(true);
@@ -389,7 +425,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [mainTab]);
 
   const [rawView, setRawView] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1358,6 +1394,31 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-[#D8D4CA] bg-white p-0.5 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setMainTab('daily')}
+                className={`rounded-lg px-3 py-1.5 text-sm font-extrabold transition cursor-pointer lg:text-xs ${
+                  mainTab === 'daily'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                日報編輯
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('schedule')}
+                className={`rounded-lg px-3 py-1.5 text-sm font-extrabold transition cursor-pointer lg:text-xs ${
+                  mainTab === 'schedule'
+                    ? 'bg-violet-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                總表查詢
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => void pullFromCloud(true)}
@@ -1486,6 +1547,16 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-7xl px-3.5 pt-4 lg:px-6 lg:pt-5">
+        {mainTab === 'schedule' ? (
+          <ScheduleHub
+            currentDraft={state}
+            history={history}
+            initialSubTab={scheduleSubTab}
+            onSubTabChange={setScheduleSubTab}
+            onShowToast={showToast}
+          />
+        ) : (
+        <>
         {/* Summary KPI Strip */}
         <motion.div
           initial={{ opacity: 0, y: 6 }}
@@ -1957,9 +2028,12 @@ export function App() {
             </div>
           </aside>
         </div>
+        </>
+        )}
       </main>
 
       {/* Mobile Sticky Bottom Action Bar */}
+      {mainTab === 'daily' && (
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#DFDCD3] bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-slate-500">今日總生產</div>
@@ -1985,6 +2059,7 @@ export function App() {
           </a>
         </div>
       </div>
+      )}
 
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} />
 

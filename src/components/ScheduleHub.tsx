@@ -1,0 +1,1138 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check } from 'pulsoicon-react/icons/check';
+import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
+import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
+import { Copy } from 'pulsoicon-react/icons/copy';
+import { Layers } from 'pulsoicon-react/icons/layers';
+import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
+import { Search } from 'pulsoicon-react/icons/search';
+import type { DailyReportState, HistoryRecord } from '../types';
+
+export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt';
+
+interface PileSectionRec {
+  sec: string;
+  serial?: string;
+  len?: number | null;
+  heat?: string;
+  date?: string;
+}
+
+interface PileWeldRec {
+  joint: string;
+  date?: string;
+  welder?: string;
+  testDate?: string;
+}
+
+interface PileSetRec {
+  date?: string;
+  time?: string;
+  fl?: number | null;
+  cpcq?: number | null;
+  set?: number | null;
+}
+
+export interface SchedulePileItem {
+  id: string;
+  e: number | null;
+  n: number | null;
+  zone: string;
+  status: string;
+  size?: string;
+  cutOff?: number | null;
+  tfl?: number | null;
+  estLen?: number | null;
+  bedrockCat?: string;
+  shoe?: string;
+  actLen?: number | null;
+  gl?: number | null;
+  pbCat?: string;
+  pbDone?: boolean;
+  pbTent?: number | null;
+  pbAct?: number | null;
+  rockhead?: number | null;
+  rockLen?: number | null;
+  sections?: PileSectionRec[];
+  welds?: PileWeldRec[];
+  pfs?: PileSetRec | null;
+  fs?: PileSetRec | null;
+  settingOut?: string;
+  remark?: string;
+}
+
+interface SchedulePayload {
+  workbook: string;
+  generatedAt: string;
+  piles: SchedulePileItem[];
+}
+
+interface DailySyncInfo {
+  pileId: string;
+  bestStatus: string;
+  bestOrder: number;
+  hasPreboreCompleted: boolean;
+  date: string;
+  machine: string;
+  fromDepth: string;
+  toDepth: string;
+  section: string;
+  source: '今日草稿' | '歷史日報';
+  rawStatus: string;
+  entriesCount: number;
+}
+
+interface MergedPileItem extends SchedulePileItem {
+  baseStatus: string;
+  mergedStatus: string;
+  dailyInfo: DailySyncInfo | null;
+  upgradedByDaily: boolean;
+  isDailyPendingSync: boolean;
+  hasSummaryAsBuilt: boolean;
+}
+
+const GH_PAGES_SCHEDULES_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-schedules.json';
+
+const LEGACY_STATUS_MAP: Record<string, string> = {
+  'Pre-boring In Progress': 'Prebore Commenced',
+  'Pre-boring Completed, Pending Driving': 'Prebore Completed',
+  Driving: 'Driven H Commenced',
+};
+
+const STATUS_ORDER: Record<string, number> = {
+  'Pending Driving': 1,
+  'Pending Pre-boring': 2,
+  'Prebore Setting Out Inspection Completed': 3,
+  'Prebore Commenced': 4,
+  'Prebore Completed': 5,
+  'Driven H Setting Out Inspection Completed': 6,
+  'Driven H Commenced': 7,
+  'Pre-Set Pass': 8,
+  'Final Set Completed': 9,
+};
+
+const STATUS_STYLE: Record<string, { label: string; bg: string; text: string; border: string }> = {
+  'Pending Driving': { label: 'Pending Driving', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200' },
+  'Pending Pre-boring': { label: 'Pending Pre-boring', bg: 'bg-amber-50', text: 'text-amber-800', border: 'border-amber-200' },
+  'Prebore Setting Out Inspection Completed': { label: 'Prebore Setting Out', bg: 'bg-orange-50', text: 'text-orange-800', border: 'border-orange-200' },
+  'Prebore Commenced': { label: 'Prebore Commenced', bg: 'bg-rose-50', text: 'text-rose-800', border: 'border-rose-200' },
+  'Prebore Completed': { label: 'Prebore Completed', bg: 'bg-violet-50', text: 'text-violet-800', border: 'border-violet-200' },
+  'Driven H Setting Out Inspection Completed': { label: 'Driven H Setting Out', bg: 'bg-indigo-50', text: 'text-indigo-800', border: 'border-indigo-200' },
+  'Driven H Commenced': { label: 'Driven H Commenced', bg: 'bg-blue-50', text: 'text-blue-800', border: 'border-blue-200' },
+  'Pre-Set Pass': { label: 'Pre-Set Pass', bg: 'bg-cyan-50', text: 'text-cyan-800', border: 'border-cyan-200' },
+  'Final Set Completed': { label: 'Final Set Completed', bg: 'bg-emerald-50', text: 'text-emerald-800', border: 'border-emerald-200' },
+};
+
+let cachedPayload: SchedulePayload | null = null;
+
+function normPileId(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^S2-/, '')
+    .replace(/^[*#]+/, '')
+    .replace(/\s+/g, '');
+}
+
+function normStatus(raw: unknown): string {
+  const s = String(raw || '').trim();
+  const mapped = LEGACY_STATUS_MAP[s] || s;
+  return STATUS_ORDER[mapped] ? mapped : 'Pending Driving';
+}
+
+function statusOrd(st: string): number {
+  return STATUS_ORDER[st] || 0;
+}
+
+function mapDailyRowStatus(section: string, rawStatus: string): string {
+  const s = rawStatus.trim().toLowerCase();
+  if (section === 'Pre-boring') {
+    return s === 'completed' ? 'Prebore Completed' : 'Prebore Commenced';
+  }
+  if (s === 'final_set' || s === 'completed') return 'Final Set Completed';
+  if (s === 'pre_final_set') return 'Pre-Set Pass';
+  return 'Driven H Commenced';
+}
+
+function parseGeneratedIsoDate(gen: string): string {
+  const m = /(\d{4}-\d{2}-\d{2})/.exec(gen || '');
+  return m ? m[1] : '';
+}
+
+function fmtNum(v: number | null | undefined, digits = 2): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '-';
+  return v.toFixed(digits);
+}
+
+function fmtDepthRange(di: DailySyncInfo | null): string {
+  if (!di) return '-';
+  const f = di.fromDepth.trim();
+  const t = di.toDepth.trim();
+  if (!f && !t) return '-';
+  return `${f || '-'}m 至 ${t || '-'}m`;
+}
+
+function getPileMapUrl(pileId: string): string {
+  const isGh = typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+  const base = isGh ? './pile-map.html' : 'https://p4030-site2-pile-map-public.vercel.app';
+  return `${base}?pile=${encodeURIComponent(pileId)}`;
+}
+
+interface ScheduleHubProps {
+  currentDraft: DailyReportState;
+  history: HistoryRecord[];
+  initialSubTab?: ScheduleSubTab;
+  onSubTabChange?: (sub: ScheduleSubTab) => void;
+  onShowToast: (msg: string) => void;
+}
+
+const PAGE_BATCH = 60;
+
+export const ScheduleHub: React.FC<ScheduleHubProps> = ({
+  currentDraft,
+  history,
+  initialSubTab = 'prebore',
+  onSubTabChange,
+  onShowToast,
+}) => {
+  const [payload, setPayload] = useState<SchedulePayload | null>(cachedPayload);
+  const [loading, setLoading] = useState<boolean>(!cachedPayload);
+  const [error, setError] = useState<string>('');
+  const [subTab, setSubTab] = useState<ScheduleSubTab>(initialSubTab);
+  const [search, setSearch] = useState<string>('');
+  const [zoneFilter, setZoneFilter] = useState<string>('ALL');
+  const [pbFilter, setPbFilter] = useState<'all' | 'refusal' | 'pilot' | 'pending' | 'done'>('all');
+  const [abFilter, setAbFilter] = useState<'records' | 'pending_sync' | 'pb_done' | 'driving' | 'preset' | 'final' | 'all'>('records');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards'
+  );
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_BATCH);
+  const [calcGlMap, setCalcGlMap] = useState<Record<string, string>>({});
+  const [calcStickUpMap, setCalcStickUpMap] = useState<Record<string, string>>({});
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  const loadSchedules = async (force = false) => {
+    if (cachedPayload && !force) {
+      setPayload(cachedPayload);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const ts = Date.now();
+    const candidates = [
+      `./site2-schedules.json?_t=${ts}`,
+      `${GH_PAGES_SCHEDULES_URL}?_t=${ts}`,
+    ];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const json = (await res.json()) as SchedulePayload;
+        if (json && Array.isArray(json.piles) && json.piles.length > 0) {
+          cachedPayload = json;
+          setPayload(json);
+          setLoading(false);
+          if (force) onShowToast(`已重新載入總表 ${json.piles.length} 支`);
+          return;
+        }
+      } catch {
+        // try fallback URL
+      }
+    }
+    setLoading(false);
+    setError('無法載入總表資料，請檢查網絡連線後再試。');
+  };
+
+  useEffect(() => {
+    void loadSchedules(false);
+  }, []);
+
+  const switchSubTab = (next: ScheduleSubTab) => {
+    setSubTab(next);
+    setExpandedId(null);
+    setVisibleCount(PAGE_BATCH);
+    if (onSubTabChange) onSubTabChange(next);
+  };
+
+  const dailyMap = useMemo(() => {
+    const map: Record<string, DailySyncInfo & { _latestKey: string }> = {};
+    const ingest = (rep: DailyReportState | undefined, sourceLabel: '今日草稿' | '歷史日報') => {
+      if (!rep || typeof rep !== 'object') return;
+      const reportDate = String(rep.date || '').trim();
+      const srcRank = sourceLabel === '今日草稿' ? 2 : 1;
+      const groups: Array<{ rows: DailyReportState['preboreRows']; section: 'Pre-boring' | 'Driven H-Pile' }> = [
+        { rows: Array.isArray(rep.preboreRows) ? rep.preboreRows : [], section: 'Pre-boring' },
+        { rows: Array.isArray(rep.drivenRows) ? rep.drivenRows : [], section: 'Driven H-Pile' },
+      ];
+      for (const grp of groups) {
+        for (const row of grp.rows) {
+          const pid = normPileId(row?.pileNo);
+          if (!pid) continue;
+          const rawSt = String(row.status || '').trim();
+          const fDep = String(row.fromDepth ?? '').trim();
+          const tDep = String(row.toDepth ?? '').trim();
+          if (!rawSt && !fDep && !tDep) continue;
+          const mapped = mapDailyRowStatus(grp.section, rawSt);
+          const ord = statusOrd(mapped);
+          const candKey = `${reportDate}|${srcRank}|${String(ord).padStart(2, '0')}`;
+          const cur = map[pid];
+          if (!cur) {
+            map[pid] = {
+              pileId: pid,
+              bestStatus: mapped,
+              bestOrder: ord,
+              hasPreboreCompleted: grp.section === 'Pre-boring' && mapped === 'Prebore Completed',
+              date: reportDate,
+              machine: String(row.machine || '').trim(),
+              fromDepth: fDep,
+              toDepth: tDep,
+              section: grp.section,
+              source: sourceLabel,
+              rawStatus: rawSt || 'progress',
+              entriesCount: 1,
+              _latestKey: candKey,
+            };
+          } else {
+            cur.entriesCount += 1;
+            if (grp.section === 'Pre-boring' && mapped === 'Prebore Completed') {
+              cur.hasPreboreCompleted = true;
+            }
+            if (ord > cur.bestOrder) {
+              cur.bestStatus = mapped;
+              cur.bestOrder = ord;
+            }
+            if (candKey >= cur._latestKey) {
+              cur._latestKey = candKey;
+              cur.date = reportDate;
+              cur.machine = String(row.machine || '').trim();
+              cur.fromDepth = fDep;
+              cur.toDepth = tDep;
+              cur.section = grp.section;
+              cur.source = sourceLabel;
+              cur.rawStatus = rawSt || 'progress';
+            }
+          }
+        }
+      }
+    };
+    for (const h of history) {
+      ingest(h.state, '歷史日報');
+    }
+    ingest(currentDraft, '今日草稿');
+    return map;
+  }, [history, currentDraft]);
+
+  const summaryGenDate = useMemo(() => parseGeneratedIsoDate(payload?.generatedAt || ''), [payload]);
+
+  const mergedPiles = useMemo<MergedPileItem[]>(() => {
+    if (!payload) return [];
+    return payload.piles.map((p) => {
+      const pid = normPileId(p.id);
+      const baseStatus = normStatus(p.status);
+      const di = dailyMap[pid] || null;
+      const upgradedByDaily = Boolean(di && statusOrd(di.bestStatus) > statusOrd(baseStatus));
+      const mergedStatus = upgradedByDaily && di ? di.bestStatus : baseStatus;
+      const hasSummaryAsBuilt = Boolean(
+        p.pbDone ||
+          p.pbAct !== null ||
+          p.actLen !== null ||
+          (p.sections && p.sections.length > 0) ||
+          (p.welds && p.welds.length > 0) ||
+          p.pfs ||
+          p.fs ||
+          (p.settingOut && p.settingOut.trim() !== '')
+      );
+      const isDailyPendingSync = Boolean(
+        di && (upgradedByDaily || (summaryGenDate && di.date > summaryGenDate))
+      );
+      return {
+        ...p,
+        baseStatus,
+        mergedStatus,
+        dailyInfo: di,
+        upgradedByDaily,
+        isDailyPendingSync,
+        hasSummaryAsBuilt,
+      };
+    });
+  }, [payload, dailyMap, summaryGenDate]);
+
+  const zones = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of mergedPiles) {
+      if (p.zone && p.zone !== '未分區') s.add(p.zone);
+    }
+    return ['ALL', ...Array.from(s).sort()];
+  }, [mergedPiles]);
+
+  const kpi = useMemo(() => {
+    const total = mergedPiles.length;
+    const pbAll = mergedPiles.filter((p) => Boolean(p.pbCat));
+    const pbRefusal = pbAll.filter((p) => !p.pbCat?.includes('Pilot'));
+    const pbPilot = pbAll.filter((p) => p.pbCat?.includes('Pilot'));
+    const pbDone = mergedPiles.filter(
+      (p) =>
+        p.mergedStatus === 'Prebore Completed' ||
+        (statusOrd(p.mergedStatus) >= statusOrd('Driven H Setting Out Inspection Completed') &&
+          (Boolean(p.pbCat) || p.pbAct !== null || Boolean(p.dailyInfo?.hasPreboreCompleted)))
+    ).length;
+    const asBuiltCnt = mergedPiles.filter((p) => p.hasSummaryAsBuilt || Boolean(p.dailyInfo)).length;
+    const pendingSyncCnt = mergedPiles.filter((p) => p.isDailyPendingSync).length;
+    const finalSetCnt = mergedPiles.filter((p) => p.mergedStatus === 'Final Set Completed').length;
+    return { total, pbTotal: pbAll.length, pbRefusal: pbRefusal.length, pbPilot: pbPilot.length, pbDone, asBuiltCnt, pendingSyncCnt, finalSetCnt };
+  }, [mergedPiles]);
+
+  const filteredPiles = useMemo(() => {
+    const q = search.trim().toUpperCase();
+    return mergedPiles.filter((p) => {
+      if (zoneFilter !== 'ALL' && p.zone !== zoneFilter) return false;
+      if (subTab === 'prebore') {
+        if (!p.pbCat) return false;
+        const isDone =
+          p.pbDone ||
+          p.pbAct !== null ||
+          p.mergedStatus === 'Prebore Completed' ||
+          statusOrd(p.mergedStatus) >= statusOrd('Driven H Setting Out Inspection Completed') ||
+          Boolean(p.dailyInfo?.hasPreboreCompleted);
+        if (pbFilter === 'refusal' && p.pbCat.includes('Pilot')) return false;
+        if (pbFilter === 'pilot' && !p.pbCat.includes('Pilot')) return false;
+        if (pbFilter === 'done' && !isDone) return false;
+        if (pbFilter === 'pending' && isDone) return false;
+      } else if (subTab === 'asbuilt') {
+        if (abFilter === 'records' && !p.hasSummaryAsBuilt && !p.dailyInfo) return false;
+        if (abFilter === 'pending_sync' && !p.isDailyPendingSync) return false;
+        if (abFilter === 'pb_done') {
+          const isPbDone =
+            p.pbDone ||
+            p.mergedStatus === 'Prebore Completed' ||
+            (statusOrd(p.mergedStatus) >= statusOrd('Driven H Setting Out Inspection Completed') &&
+              (Boolean(p.pbCat) || p.pbAct !== null || Boolean(p.dailyInfo?.hasPreboreCompleted)));
+          if (!isPbDone) return false;
+        }
+        if (abFilter === 'driving' && p.mergedStatus !== 'Driven H Commenced') return false;
+        if (abFilter === 'preset' && p.mergedStatus !== 'Pre-Set Pass') return false;
+        if (abFilter === 'final' && p.mergedStatus !== 'Final Set Completed') return false;
+      }
+
+      if (q) {
+        const hitId = p.id.toUpperCase().includes(q);
+        const hitZone = (p.zone || '').toUpperCase().includes(q);
+        const hitRem = (p.remark || '').toUpperCase().includes(q);
+        const hitSec = (p.sections || []).some(
+          (s) => (s.serial || '').toUpperCase().includes(q) || (s.heat || '').toUpperCase().includes(q)
+        );
+        const hitMachine = (p.dailyInfo?.machine || '').toUpperCase().includes(q);
+        if (!hitId && !hitZone && !hitRem && !hitSec && !hitMachine) return false;
+      }
+      return true;
+    });
+  }, [mergedPiles, subTab, zoneFilter, pbFilter, abFilter, search]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_BATCH);
+  }, [search, zoneFilter, pbFilter, abFilter, subTab]);
+
+  const displayedPiles = filteredPiles.slice(0, visibleCount);
+
+  const copySummary = (p: MergedPileItem) => {
+    const parts = [
+      p.id,
+      `Zone ${p.zone || '-'}`,
+      p.mergedStatus,
+      p.pbCat ? `PB ${p.pbCat.includes('Pilot') ? 'Pilot N-200' : 'Refusal'} 目標底 ${p.pbTent ?? '-'} mPD` : '無須 Pre-bore',
+      p.actLen !== null && p.actLen !== undefined ? `實打 ${p.actLen}m` : `預估 ${p.estLen ?? '-'}m`,
+    ];
+    if (p.dailyInfo) {
+      parts.push(`Daily ${p.dailyInfo.date} ${p.dailyInfo.machine || '-'} ${fmtDepthRange(p.dailyInfo)}`);
+    }
+    const text = parts.join(' | ');
+    navigator.clipboard?.writeText(text).catch(() => undefined);
+    onShowToast(`已複製 ${p.id} 摘要`);
+  };
+
+  const copyShareLink = () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'schedule');
+      url.searchParams.set('sub', subTab);
+      navigator.clipboard?.writeText(url.toString()).catch(() => undefined);
+      setCopiedLink(true);
+      onShowToast('已複製前線查數連結');
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      onShowToast('複製連結失敗');
+    }
+  };
+
+  const renderStatusBadge = (st: string) => {
+    const sty = STATUS_STYLE[st] || STATUS_STYLE['Pending Driving'];
+    return (
+      <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${sty.bg} ${sty.text} ${sty.border}`}>
+        {sty.label}
+      </span>
+    );
+  };
+
+  const renderSourceBadges = (p: MergedPileItem) => (
+    <div className="flex flex-wrap items-center gap-1">
+      {p.hasSummaryAsBuilt && (
+        <span className="inline-flex items-center rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900">
+          總表已核實
+        </span>
+      )}
+      {p.isDailyPendingSync && (
+        <span className="inline-flex items-center rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+          Daily 最新待入表
+        </span>
+      )}
+      {!p.hasSummaryAsBuilt && !p.isDailyPendingSync && p.dailyInfo && (
+        <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+          已連 Daily
+        </span>
+      )}
+    </div>
+  );
+
+  const renderPreboreCalculator = (p: MergedPileItem) => {
+    const glStr = calcGlMap[p.id] !== undefined ? calcGlMap[p.id] : p.gl !== null && p.gl !== undefined ? String(p.gl) : '';
+    const stickStr = calcStickUpMap[p.id] !== undefined ? calcStickUpMap[p.id] : '0';
+    const glVal = parseFloat(glStr);
+    const stickVal = parseFloat(stickStr);
+    const hasTent = p.pbTent !== null && p.pbTent !== undefined && Number.isFinite(p.pbTent);
+    const validGl = Number.isFinite(glVal);
+    const validStick = Number.isFinite(stickVal) ? stickVal : 0;
+    const groundDepth = hasTent && validGl ? glVal - (p.pbTent as number) : null;
+    const casingDepth = groundDepth !== null ? groundDepth + validStick : null;
+
+    return (
+      <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-extrabold text-violet-950">預鑽深即時計數機</div>
+          <div className="text-[11px] font-bold text-violet-800">
+            目標底標高：{hasTent ? `${fmtNum(p.pbTent)} mPD` : '未入表'}
+          </div>
+        </div>
+        {!hasTent ? (
+          <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900">
+            未有目標預鑽底標高，請查核最新預鑽表，系統嚴禁自動推算。
+          </div>
+        ) : (
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <label className="block">
+              <span className="text-[10px] font-bold text-violet-900">實測地面 GL mPD</span>
+              <input
+                type="number"
+                step="0.01"
+                inputMode="decimal"
+                value={glStr}
+                onChange={(e) => setCalcGlMap((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                placeholder="例如 26.50"
+                className="mt-0.5 w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 font-mono text-sm font-bold text-slate-900 outline-none focus:border-violet-600"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-bold text-violet-900">護筒高出地面 m</span>
+              <input
+                type="number"
+                step="0.01"
+                inputMode="decimal"
+                value={stickStr}
+                onChange={(e) => setCalcStickUpMap((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                placeholder="0"
+                className="mt-0.5 w-full rounded-lg border border-violet-300 bg-white px-2.5 py-1.5 font-mono text-sm font-bold text-slate-900 outline-none focus:border-violet-600"
+              />
+            </label>
+            <div className="rounded-lg border border-violet-200 bg-white px-2.5 py-1.5">
+              <div className="text-[10px] font-bold text-slate-500">地面數 m</div>
+              <div className="mt-0.5 font-mono text-base font-extrabold text-violet-800">
+                {groundDepth !== null ? groundDepth.toFixed(2) : '-'}
+              </div>
+            </div>
+            <div className="rounded-lg border border-violet-200 bg-white px-2.5 py-1.5">
+              <div className="text-[10px] font-bold text-slate-500">由護筒頂起計 m</div>
+              <div className="mt-0.5 font-mono text-base font-extrabold text-slate-900">
+                {casingDepth !== null ? casingDepth.toFixed(2) : '-'}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderExpandedDetails = (p: MergedPileItem) => (
+    <div className="space-y-3 border-t border-slate-200 bg-[#FAF9F5] p-3 text-xs text-slate-700">
+      {subTab === 'prebore' ? renderPreboreCalculator(p) : null}
+
+      {p.dailyInfo && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-extrabold text-sky-900">Daily Report 即時同步紀錄</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${p.dailyInfo.source === '今日草稿' ? 'bg-amber-600' : 'bg-sky-600'}`}>
+              {p.dailyInfo.source}
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div><span className="text-slate-500">日期：</span><strong className="font-mono">{p.dailyInfo.date || '-'}</strong></div>
+            <div><span className="text-slate-500">工種：</span><strong>{p.dailyInfo.section}</strong></div>
+            <div><span className="text-slate-500">機號：</span><strong className="font-mono">{p.dailyInfo.machine || '-'}</strong></div>
+            <div><span className="text-slate-500">深度：</span><strong className="font-mono">{fmtDepthRange(p.dailyInfo)}</strong></div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <div className="mb-1.5 font-extrabold text-slate-900">設計資料與座標</div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px]">
+            <span className="text-slate-500">Zone</span><span>{p.zone || '-'}</span>
+            <span className="text-slate-500">Size</span><span>{p.size || '-'}</span>
+            <span className="text-slate-500">Cut-off / TFL</span><span>{fmtNum(p.cutOff)} / {fmtNum(p.tfl)} mPD</span>
+            <span className="text-slate-500">Est. / Actual</span><span>{fmtNum(p.estLen)} / {fmtNum(p.actLen)} m</span>
+            <span className="text-slate-500">Ground G.L.</span><span>{fmtNum(p.gl)} mPD</span>
+            <span className="text-slate-500">Bedrock / Shoe</span><span>{p.bedrockCat || '-'} / {p.shoe || 'N'}</span>
+            <span className="text-slate-500">HK1980 E / N</span><span>{fmtNum(p.e)} / {fmtNum(p.n)}</span>
+            <span className="text-slate-500">Setting Out</span><span>{p.settingOut || '-'}</span>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <div className="mb-1.5 font-extrabold text-slate-900">預鑽及收鎚紀錄</div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px]">
+            <span className="text-slate-500">Pre-bore 類別</span><span>{p.pbCat ? (p.pbCat.includes('Pilot') ? 'Pilot N-200' : 'Refusal') : '無須預鑽'}</span>
+            <span className="text-slate-500">目標底標高</span><span>{fmtNum(p.pbTent)} mPD</span>
+            <span className="text-slate-500">實鑽底標高</span><span>{fmtNum(p.pbAct)} mPD</span>
+            <span className="text-slate-500">Rockhead / 入岩</span><span>{fmtNum(p.rockhead)} / {fmtNum(p.rockLen)} m</span>
+            <span className="text-slate-500">Pre-Final Set</span>
+            <span>{p.pfs ? `${p.pfs.date || '-'} · Set ${p.pfs.set ?? '-'}mm · FL ${p.pfs.fl ?? '-'}mPD` : '未做'}</span>
+            <span className="text-slate-500">Final Set</span>
+            <span>{p.fs ? `${p.fs.date || '-'} · Set ${p.fs.set ?? '-'}mm · FL ${p.fs.fl ?? '-'}mPD` : '待做'}</span>
+          </div>
+        </div>
+      </div>
+
+      {((p.sections && p.sections.length > 0) || (p.welds && p.welds.length > 0)) && (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <div className="mb-1.5 font-extrabold text-slate-900">工字樁節數 H1–H4</div>
+            {p.sections && p.sections.length > 0 ? (
+              <div className="space-y-1 font-mono text-[11px]">
+                {p.sections.map((s) => (
+                  <div key={s.sec} className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-100 pb-1 last:border-b-0 last:pb-0">
+                    <span className="font-bold text-slate-900">{s.sec} · {s.serial || '-'}</span>
+                    <span className="text-slate-600">{s.len ?? '-'}m · {s.date || '-'} · {s.heat || '-'}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-slate-400">未有工字打進紀錄</div>
+            )}
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <div className="mb-1.5 font-extrabold text-slate-900">焊口及驗焊紀錄 J1–J3</div>
+            {p.welds && p.welds.length > 0 ? (
+              <div className="space-y-1 font-mono text-[11px]">
+                {p.welds.map((w) => (
+                  <div key={w.joint} className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-100 pb-1 last:border-b-0 last:pb-0">
+                    <span className="font-bold text-slate-900">{w.joint} · 焊工 {w.welder || '-'}</span>
+                    <span className="text-slate-600">焊 {w.date || '-'} · 驗 {w.testDate || '待驗'}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-slate-400">未有焊口紀錄</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {subTab !== 'prebore' && p.pbCat ? renderPreboreCalculator(p) : null}
+
+      {p.remark && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <div className="mb-1 font-extrabold text-slate-900">備註 Remark</div>
+          <div className="whitespace-pre-wrap text-[11.5px] leading-relaxed text-slate-700">{p.remark}</div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <a
+          href={getPileMapUrl(p.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
+        >
+          <Layers className="h-3.5 w-3.5 text-sky-300" />
+          地圖定位
+        </a>
+        <button
+          type="button"
+          onClick={() => copySummary(p)}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
+        >
+          <Copy className="h-3.5 w-3.5" />
+          複製摘要
+        </button>
+      </div>
+    </div>
+  );
+
+  if (loading) {
+    return (
+      <div className="rounded-2xl border border-[#E2DFD7] bg-white p-10 text-center shadow-2xs">
+        <RefreshCw className="mx-auto h-6 w-6 animate-spin text-slate-400" />
+        <div className="mt-2 text-sm font-bold text-slate-700">正在載入 Site 2 總表與 As-built 紀錄...</div>
+      </div>
+    );
+  }
+
+  if (error || !payload) {
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
+        <div className="text-sm font-bold text-rose-900">{error || '未能載入總表資料'}</div>
+        <button
+          type="button"
+          onClick={() => void loadSchedules(true)}
+          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          重試載入
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 pb-10">
+      {/* KPI strip */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">總表基準樁數</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-slate-900">{kpi.total} 支</div>
+          <div className="mt-0.5 truncate text-[10.5px] text-slate-500">{payload.generatedAt}</div>
+        </div>
+        <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-3 shadow-2xs">
+          <div className="text-[11px] font-semibold text-violet-800">Pre-boring 完成 / 總數</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-violet-950">{kpi.pbDone} / {kpi.pbTotal}</div>
+          <div className="mt-0.5 text-[10.5px] font-medium text-violet-700">Refusal {kpi.pbRefusal} · Pilot {kpi.pbPilot}</div>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 shadow-2xs">
+          <div className="text-[11px] font-semibold text-emerald-800">As-built 有紀錄樁</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-emerald-950">{kpi.asBuiltCnt} 支</div>
+          <div className="mt-0.5 text-[10.5px] font-medium text-emerald-700">Final Set {kpi.finalSetCnt} 支</div>
+        </div>
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3 shadow-2xs">
+          <div className="text-[11px] font-semibold text-sky-800">Daily 最新待入表</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-sky-950">{kpi.pendingSyncCnt} 支</div>
+          <div className="mt-0.5 truncate text-[10.5px] font-medium text-sky-700">{payload.workbook}</div>
+        </div>
+      </div>
+
+      {/* Main controls card */}
+      <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs lg:p-4">
+        {/* Sub-tabs */}
+        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
+          {(
+            [
+              { key: 'prebore', label: 'Pre-boring Schedule', short: 'Pre-boring' },
+              { key: 'piling', label: 'Piling Schedule', short: 'Piling' },
+              { key: 'asbuilt', label: 'As-built Record', short: 'As-built' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => switchSubTab(t.key)}
+              className={`min-h-10 rounded-lg px-2 py-1.5 text-xs font-extrabold transition cursor-pointer sm:text-sm ${
+                subTab === t.key
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+              }`}
+            >
+              <span className="sm:hidden">{t.short}</span>
+              <span className="hidden sm:inline">{t.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Search + actions */}
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              inputMode="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="搜尋樁號 AP534、編號 B0074、機號 LS488 或備註"
+              className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-14 text-sm font-medium text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                清除
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'cards' ? 'table' : 'cards'))}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              {viewMode === 'cards' ? '切換表格' : '切換卡片'}
+            </button>
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 hover:bg-sky-100 cursor-pointer"
+            >
+              {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+              複製查數連結
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadSchedules(true)}
+              title="重新讀取最新總表"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-tab filters */}
+        {subTab === 'prebore' && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {(
+              [
+                { k: 'all', label: '全部預鑽' },
+                { k: 'refusal', label: 'Refusal' },
+                { k: 'pilot', label: 'Pilot N-200' },
+                { k: 'pending', label: '未完成' },
+                { k: 'done', label: '已完成' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setPbFilter(f.k)}
+                className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                  pbFilter === f.k
+                    ? 'border-violet-700 bg-violet-700 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {subTab === 'asbuilt' && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {(
+              [
+                { k: 'records', label: '有紀錄' },
+                { k: 'pending_sync', label: 'Daily 待入表' },
+                { k: 'pb_done', label: 'Pre-bore 完成' },
+                { k: 'driving', label: '打樁中' },
+                { k: 'preset', label: 'Pre-Set Pass' },
+                { k: 'final', label: 'Final Set' },
+                { k: 'all', label: '全部 1543' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setAbFilter(f.k)}
+                className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                  abFilter === f.k
+                    ? 'border-emerald-700 bg-emerald-700 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Zone filter */}
+        <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+          <span className="shrink-0 text-[11px] font-bold text-slate-500">分區：</span>
+          {zones.map((z) => (
+            <button
+              key={z}
+              type="button"
+              onClick={() => setZoneFilter(z)}
+              className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                zoneFilter === z
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {z === 'ALL' ? '全部' : z}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-1.5 flex flex-col gap-0.5 text-[11px] font-semibold text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <span>符合條件：{filteredPiles.length} 支 · 現正顯示 {displayedPiles.length} 支</span>
+          <span>點開任何樁號可檢視詳情及即時計深</span>
+        </div>
+      </div>
+
+      {/* Results: Cards Mode */}
+      {viewMode === 'cards' ? (
+        <div className="space-y-2.5">
+          {displayedPiles.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
+              找不到符合條件的樁號紀錄
+            </div>
+          ) : (
+            displayedPiles.map((p) => {
+              const isOpen = expandedId === p.id;
+              const isPilot = Boolean(p.pbCat?.includes('Pilot'));
+              return (
+                <div key={p.id} className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isOpen ? null : p.id)}
+                    className="flex w-full items-start justify-between gap-2 p-3.5 text-left transition hover:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-base font-extrabold text-slate-900">{p.id}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">
+                          Zone {p.zone || '-'}
+                        </span>
+                        {renderStatusBadge(p.mergedStatus)}
+                      </div>
+
+                      {subTab === 'prebore' && (
+                        <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-xs">
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">類別</div>
+                            <div className={`font-bold ${isPilot ? 'text-amber-700' : 'text-violet-700'}`}>
+                              {isPilot ? 'Pilot N-200' : 'Refusal'}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">目標底 mPD</div>
+                            <div className="font-bold text-slate-900">{fmtNum(p.pbTent)}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">實鑽底 mPD</div>
+                            <div className="font-bold text-emerald-700">{fmtNum(p.pbAct)}</div>
+                          </div>
+                        </div>
+                      )}
+
+                      {subTab === 'piling' && (
+                        <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-xs">
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">Cut-off mPD</div>
+                            <div className="font-bold text-slate-900">{fmtNum(p.cutOff)}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">TFL mPD</div>
+                            <div className="font-bold text-slate-900">{fmtNum(p.tfl)}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">預估長 m</div>
+                            <div className="font-bold text-slate-900">{fmtNum(p.estLen)}</div>
+                          </div>
+                        </div>
+                      )}
+
+                      {subTab === 'asbuilt' && (
+                        <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-xs">
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">實打 m</div>
+                            <div className="font-bold text-slate-900">{fmtNum(p.actLen)}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">實鑽底 mPD</div>
+                            <div className="font-bold text-violet-800">{fmtNum(p.pbAct)}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">最新 Daily</div>
+                            <div className="font-bold text-sky-800">{p.dailyInfo ? p.dailyInfo.date.slice(5) : '-'}</div>
+                          </div>
+                        </div>
+                      )}
+
+                      {renderSourceBadges(p)}
+                    </div>
+
+                    <div className="mt-1 shrink-0 rounded-lg bg-slate-100 p-1.5 text-slate-600">
+                      {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </div>
+                  </button>
+
+                  {isOpen && renderExpandedDetails(p)}
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        /* Results: PC Table Mode */
+        <div className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-100 text-[11px] font-extrabold text-slate-600">
+                <tr>
+                  <th className="sticky left-0 z-10 bg-slate-100 px-3 py-2.5">樁號</th>
+                  <th className="px-2.5 py-2.5">Zone</th>
+                  <th className="px-2.5 py-2.5">狀態</th>
+                  {subTab === 'prebore' && (
+                    <>
+                      <th className="px-2.5 py-2.5">Pre-bore 類別</th>
+                      <th className="px-2.5 py-2.5 text-right">GL mPD</th>
+                      <th className="px-2.5 py-2.5 text-right">目標底 mPD</th>
+                      <th className="px-2.5 py-2.5 text-right">實鑽底 mPD</th>
+                      <th className="px-2.5 py-2.5 text-right">Rockhead</th>
+                      <th className="px-2.5 py-2.5 text-right">入岩 m</th>
+                    </>
+                  )}
+                  {subTab === 'piling' && (
+                    <>
+                      <th className="px-2.5 py-2.5">Size</th>
+                      <th className="px-2.5 py-2.5 text-right">Cut-off mPD</th>
+                      <th className="px-2.5 py-2.5 text-right">TFL mPD</th>
+                      <th className="px-2.5 py-2.5 text-right">Est. Len m</th>
+                      <th className="px-2.5 py-2.5">Shoe</th>
+                      <th className="px-2.5 py-2.5">Pre-bore</th>
+                    </>
+                  )}
+                  {subTab === 'asbuilt' && (
+                    <>
+                      <th className="px-2.5 py-2.5">來源</th>
+                      <th className="px-2.5 py-2.5 text-right">實打 m</th>
+                      <th className="px-2.5 py-2.5 text-right">實鑽底 mPD</th>
+                      <th className="px-2.5 py-2.5">節數 Serial</th>
+                      <th className="px-2.5 py-2.5">Pre-Set / Final Set</th>
+                      <th className="px-2.5 py-2.5">最新 Daily</th>
+                    </>
+                  )}
+                  <th className="px-2.5 py-2.5 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {displayedPiles.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="px-4 py-10 text-center text-sm font-semibold text-slate-500">
+                      找不到符合條件的樁號紀錄
+                    </td>
+                  </tr>
+                ) : (
+                  displayedPiles.map((p) => {
+                    const isOpen = expandedId === p.id;
+                    const secTxt = p.sections && p.sections.length
+                      ? p.sections.map((s) => `${s.sec}:${s.serial || '-'}`).join(' ')
+                      : '-';
+                    const setTxt = p.fs
+                      ? `FS ${p.fs.date} Set ${p.fs.set ?? '-'}mm`
+                      : p.pfs
+                        ? `PFS ${p.pfs.date} Set ${p.pfs.set ?? '-'}mm`
+                        : '-';
+                    return (
+                      <React.Fragment key={p.id}>
+                        <tr
+                          onClick={() => setExpandedId(isOpen ? null : p.id)}
+                          className={`border-b border-slate-100 transition hover:bg-slate-50 cursor-pointer ${isOpen ? 'bg-slate-50' : ''}`}
+                        >
+                          <td className="sticky left-0 z-10 bg-white px-3 py-2 font-mono font-extrabold text-slate-900">
+                            {p.id}
+                          </td>
+                          <td className="px-2.5 py-2 font-semibold text-slate-700">{p.zone || '-'}</td>
+                          <td className="px-2.5 py-2">{renderStatusBadge(p.mergedStatus)}</td>
+                          {subTab === 'prebore' && (
+                            <>
+                              <td className="px-2.5 py-2 font-bold text-slate-800">
+                                {p.pbCat?.includes('Pilot') ? 'Pilot N-200' : 'Refusal'}
+                              </td>
+                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.gl)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold text-violet-900">{fmtNum(p.pbTent)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold text-emerald-700">{fmtNum(p.pbAct)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.rockhead)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.rockLen)}</td>
+                            </>
+                          )}
+                          {subTab === 'piling' && (
+                            <>
+                              <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{p.size || '-'}</td>
+                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.cutOff)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.tfl)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold">{fmtNum(p.estLen)}</td>
+                              <td className="px-2.5 py-2 font-mono">{p.shoe || 'N'}</td>
+                              <td className="px-2.5 py-2 font-bold text-violet-800">
+                                {p.pbCat ? (p.pbCat.includes('Pilot') ? 'Pilot' : 'Refusal') : '-'}
+                              </td>
+                            </>
+                          )}
+                          {subTab === 'asbuilt' && (
+                            <>
+                              <td className="px-2.5 py-2">{renderSourceBadges(p)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold">{fmtNum(p.actLen)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold text-violet-800">{fmtNum(p.pbAct)}</td>
+                              <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{secTxt}</td>
+                              <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{setTxt}</td>
+                              <td className="px-2.5 py-2 font-mono text-[11px] text-sky-800">
+                                {p.dailyInfo ? `${p.dailyInfo.date} ${p.dailyInfo.machine || ''}` : '-'}
+                              </td>
+                            </>
+                          )}
+                          <td className="px-2.5 py-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <a
+                              href={getPileMapUrl(p.id)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
+                            >
+                              地圖
+                            </a>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr>
+                            <td colSpan={10} className="p-0">
+                              {renderExpandedDetails(p)}
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {visibleCount < filteredPiles.length && (
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((n) => n + PAGE_BATCH)}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-6 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
+          >
+            載入更多 — 尚餘 {filteredPiles.length - visibleCount} 支
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
