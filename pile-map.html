@@ -246,6 +246,39 @@
     color: #1E40AF;
     border: 1px solid #BFDBFE;
   }
+  .ms-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .ms-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    font-size: 11px;
+  }
+  .ms-name {
+    font-weight: 600;
+    color: #1E40AF;
+    line-height: 1.25;
+  }
+  .ms-date {
+    font-family: Consolas, ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+  }
+  .ms-date.empty {
+    color: #94A3B8;
+  }
   .filter-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -2636,6 +2669,76 @@ function computePileMilestones(p, overrideRec) {
   return ms;
 }
 
+function extractIsoDate(raw) {
+  const s = String(raw || "").trim();
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
+  return m ? m[1] : "";
+}
+
+function normalizeMilestoneDatesMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const st = normalizeStatus(k);
+    const dt = extractIsoDate(v);
+    if (MILESTONE_STATUS_SET.has(st) && dt) {
+      if (!out[st] || dt < out[st]) out[st] = dt;
+    }
+  }
+  return out;
+}
+
+function computePileMilestoneDates(p, overrideRec) {
+  const dates = {};
+  const setIfMissing = (st, rawDt) => {
+    const dt = extractIsoDate(rawDt);
+    if (MILESTONE_STATUS_SET.has(st) && dt && !dates[st]) dates[st] = dt;
+  };
+  const setPreferEarlier = (st, rawDt) => {
+    const dt = extractIsoDate(rawDt);
+    if (MILESTONE_STATUS_SET.has(st) && dt && (!dates[st] || dt < dates[st])) dates[st] = dt;
+  };
+  const isExplicitResetToPending = Boolean(
+    overrideRec && overrideRec.allowDowngrade && statusOrder(p.status) <= statusOrder("Pending Pre-boring")
+  );
+  if (!isExplicitResetToPending && overrideRec && overrideRec.milestoneDates && typeof overrideRec.milestoneDates === "object") {
+    for (const [k, v] of Object.entries(overrideRec.milestoneDates)) {
+      const st = normalizeStatus(k);
+      setIfMissing(st, v);
+    }
+  }
+  // Prefer factual Daily site dates over fallback manual override timestamps
+  if (p.dailyInfo && p.dailyInfo.milestoneDates && typeof p.dailyInfo.milestoneDates === "object") {
+    for (const [k, v] of Object.entries(p.dailyInfo.milestoneDates)) {
+      const st = normalizeStatus(k);
+      const dt = extractIsoDate(v);
+      if (MILESTONE_STATUS_SET.has(st) && dt) dates[st] = dt;
+    }
+  }
+  const pbDone = isPilePreboreCompleted(p);
+  const hasPbContext = pbDone || Boolean(p.pbCat) || p.pbAct !== null || Boolean(p.pbDone)
+    || Boolean(p.dailyInfo && p.dailyInfo.section === "Pre-boring");
+  if (p.settingOut) {
+    if (hasPbContext) {
+      setIfMissing("Prebore Setting Out Inspection Completed", p.settingOut);
+    } else {
+      setIfMissing("Driven H Setting Out Inspection Completed", p.settingOut);
+    }
+  }
+  if (Array.isArray(p.sections)) {
+    for (const s of p.sections) {
+      if (s && s.date) setPreferEarlier("Driven H Commenced", s.date);
+    }
+  }
+  if (p.pfs && p.pfs.date) setIfMissing("Pre-Set Pass", p.pfs.date);
+  if (p.fs && p.fs.date) setIfMissing("Final Set Completed", p.fs.date);
+  if (!isExplicitResetToPending && overrideRec && overrideRec.status) {
+    const ovSt = normalizeStatus(overrideRec.status);
+    setIfMissing(ovSt, overrideRec.updatedAt);
+  }
+  return dates;
+}
+
 function computeStatusStats() {
   const currentCounts = {};
   const cumCounts = {};
@@ -2672,7 +2775,7 @@ function buildStatusLegend() {
     const meta = STATUS_META[st];
     const mainCnt = cumCounts[st] || 0;
     const curCnt = currentCounts[st] || 0;
-    const curHtml = mainCnt > curCnt ? `<span class="st-cur">現 ${curCnt}</span>` : "";
+    const curHtml = mainCnt > curCnt ? `<span class="st-cur">Now ${curCnt}</span>` : "";
     const chip = document.createElement("div");
     chip.className = "st-chip" + (state.activeStatuses.has(st) ? "" : " off");
     chip.innerHTML = `
@@ -2856,8 +2959,12 @@ function openDrawer(p) {
   const msArr = p.milestones instanceof Set
     ? MILESTONE_ORDER.filter(st => p.milestones.has(st))
     : [];
+  const msDates = p.milestoneDates && typeof p.milestoneDates === "object" ? p.milestoneDates : {};
   const msHtml = msArr.length
-    ? `<div class="sec-box"><h4>Milestones Recorded</h4><div class="ms-chip-list">${msArr.map(st => `<span class="ms-chip">${escapeHtml(STATUS_META[st]?.label || st)}</span>`).join("")}</div></div>`
+    ? `<div class="sec-box"><h4>Milestones Recorded</h4><div class="ms-timeline">${msArr.map(st => {
+        const dt = msDates[st] || "";
+        return `<div class="ms-row"><span class="ms-name">${escapeHtml(STATUS_META[st]?.label || st)}</span><span class="ms-date${dt ? "" : " empty"}">${escapeHtml(dt || "—")}</span></div>`;
+      }).join("")}</div></div>`
     : "";
 
   document.getElementById("drawerBody").innerHTML = `
@@ -3305,7 +3412,7 @@ function renderMobileSheet(tab) {
       const offCls = state.activeStatuses.has(st) ? "" : " off";
       const mainCnt = cumCounts[st] || 0;
       const curCnt = currentCounts[st] || 0;
-      const curHtml = mainCnt > curCnt ? `<span class="st-cur">現 ${curCnt}</span>` : "";
+      const curHtml = mainCnt > curCnt ? `<span class="st-cur">Now ${curCnt}</span>` : "";
       return `<div class="st-chip${offCls}" data-mob-st="${escapeHtml(st)}">
         <span class="st-left"><span class="leg-sym">${legendSvgIcon(meta)}</span><span>${escapeHtml(meta.label)}</span></span>
         <span class="st-cnt-wrap">${curHtml}<span class="st-cnt">${mainCnt}</span></span>
@@ -3749,13 +3856,32 @@ function parseDailyStateToMap(data) {
         const mapped = mapDailyRowStatus(grp.section, rawSt);
         const mappedOrd = statusOrder(mapped);
         const srcRank = sourceLabel === "Today Draft" ? 2 : 1;
+        const recordMilestoneDate = (obj, st, dt, preferEarliest) => {
+          const iso = extractIsoDate(dt);
+          if (!iso) return;
+          if (!obj[st] || (preferEarliest ? iso < obj[st] : iso > obj[st])) {
+            obj[st] = iso;
+          }
+        };
 
         if (!map[pid]) {
+          const initDates = {};
+          if (reportDate) {
+            if (grp.section === "Pre-boring") {
+              recordMilestoneDate(initDates, "Prebore Commenced", reportDate, true);
+              if (mapped === "Prebore Completed") recordMilestoneDate(initDates, "Prebore Completed", reportDate, true);
+            } else {
+              recordMilestoneDate(initDates, "Driven H Commenced", reportDate, true);
+              if (mapped === "Pre-Set Pass") recordMilestoneDate(initDates, "Pre-Set Pass", reportDate, true);
+              if (mapped === "Final Set Completed") recordMilestoneDate(initDates, "Final Set Completed", reportDate, true);
+            }
+          }
           map[pid] = {
             pileId: pid,
             bestStatus: mapped,
             bestOrder: mappedOrd,
             hasPreboreCompleted: (grp.section === "Pre-boring" && mapped === "Prebore Completed"),
+            milestoneDates: initDates,
             date: reportDate,
             machine: String(row.machine || "").trim(),
             fromDepth: fDep,
@@ -3770,6 +3896,17 @@ function parseDailyStateToMap(data) {
         } else {
           const cur = map[pid];
           cur.entriesCount += 1;
+          if (!cur.milestoneDates || typeof cur.milestoneDates !== "object") cur.milestoneDates = {};
+          if (reportDate) {
+            if (grp.section === "Pre-boring") {
+              recordMilestoneDate(cur.milestoneDates, "Prebore Commenced", reportDate, true);
+              if (mapped === "Prebore Completed") recordMilestoneDate(cur.milestoneDates, "Prebore Completed", reportDate, true);
+            } else {
+              recordMilestoneDate(cur.milestoneDates, "Driven H Commenced", reportDate, true);
+              if (mapped === "Pre-Set Pass") recordMilestoneDate(cur.milestoneDates, "Pre-Set Pass", reportDate, true);
+              if (mapped === "Final Set Completed") recordMilestoneDate(cur.milestoneDates, "Final Set Completed", reportDate, true);
+            }
+          }
           if (grp.section === "Pre-boring" && mapped === "Prebore Completed") {
             cur.hasPreboreCompleted = true;
           }
@@ -3879,6 +4016,7 @@ function recomputeAllStatuses() {
           autoStatus: p.autoStatus,
           allowDowngrade: allowDown,
           milestones: Array.isArray(rec.milestones) ? rec.milestones : [],
+          milestoneDates: normalizeMilestoneDatesMap(rec.milestoneDates),
           updatedAt: String(rec.updatedAt || "")
         };
       }
@@ -3887,6 +4025,7 @@ function recomputeAllStatuses() {
 
   for (const p of MAP_DATA.piles) {
     p.milestones = computePileMilestones(p, rawOverridesCache[p.id]);
+    p.milestoneDates = computePileMilestoneDates(p, rawOverridesCache[p.id]);
   }
 
   updateOverridesBadge();
@@ -3906,6 +4045,7 @@ function applyOverridesObject(rawMap) {
         baseStatus: rec.baseStatus ? normalizeStatus(rec.baseStatus) : undefined,
         allowDowngrade: Boolean(rec.allowDowngrade),
         milestones: Array.isArray(rec.milestones) ? rec.milestones.map(m => normalizeStatus(m)).filter(m => MILESTONE_STATUS_SET.has(m)) : [],
+        milestoneDates: normalizeMilestoneDatesMap(rec.milestoneDates),
         updatedAt: String(rec.updatedAt || "")
       };
     }
@@ -4316,6 +4456,7 @@ async function loadCloudSync(isBackground = false) {
           baseStatus: rec.baseStatus ? normalizeStatus(rec.baseStatus) : undefined,
           allowDowngrade: Boolean(rec.allowDowngrade),
           milestones: Array.isArray(rec.milestones) ? rec.milestones.map(m => normalizeStatus(m)).filter(m => MILESTONE_STATUS_SET.has(m)) : [],
+          milestoneDates: normalizeMilestoneDatesMap(rec.milestoneDates),
           updatedAt: String(rec.updatedAt || "")
         };
       }
@@ -4361,6 +4502,20 @@ function setPileStatus(p, newStatus) {
   });
   p.milestones = mergedMs;
   const msList = MILESTONE_ORDER.filter(st => mergedMs.has(st));
+  const mergedDates = computePileMilestoneDates(p, {
+    ...(prevRec || {}),
+    status: normalized,
+    allowDowngrade: isDowngrade
+  });
+  const stampDate = formatHktStamp().slice(0, 10);
+  if (MILESTONE_STATUS_SET.has(normalized) && !mergedDates[normalized]) {
+    mergedDates[normalized] = stampDate;
+  }
+  const nextDates = {};
+  for (const st of msList) {
+    if (mergedDates[st]) nextDates[st] = mergedDates[st];
+  }
+  p.milestoneDates = nextDates;
   if (normalized === autoTarget && !(prevRec && Array.isArray(prevRec.milestones) && prevRec.milestones.length > 0)) {
     delete overridesMap[p.id];
     delete rawOverridesCache[p.id];
@@ -4371,6 +4526,7 @@ function setPileStatus(p, newStatus) {
       autoStatus: autoTarget,
       allowDowngrade: isDowngrade,
       milestones: msList,
+      milestoneDates: nextDates,
       updatedAt: formatHktStamp()
     };
     overridesMap[p.id] = rec;
@@ -4379,6 +4535,7 @@ function setPileStatus(p, newStatus) {
       baseStatus: rec.baseStatus,
       allowDowngrade: isDowngrade,
       milestones: msList,
+      milestoneDates: nextDates,
       updatedAt: rec.updatedAt
     };
   }
