@@ -2921,9 +2921,13 @@ function computePileMilestones(p, overrideRec) {
   if (!isExplicitResetToPending && (
     ord === statusOrder("Prebore Setting Out Inspection Completed")
     || Boolean(p.settingOut)
+    || Boolean(p.dailyInfo && p.dailyInfo.hasPreboreSettingOut)
     || Boolean(overrideRec && normalizeStatus(overrideRec.status) === "Prebore Setting Out Inspection Completed")
   )) {
     ms.add("Prebore Setting Out Inspection Completed");
+  }
+  if (!isExplicitResetToPending && p.dailyInfo && p.dailyInfo.hasDrivenSettingOut) {
+    ms.add("Driven H Setting Out Inspection Completed");
   }
   for (const imp of impliedMilestonesForStatus(p.status, hasPbContext)) {
     if (MILESTONE_STATUS_SET.has(imp)) ms.add(imp);
@@ -3131,8 +3135,20 @@ function showTooltip(p, cx, cy) {
     ? `Pre-Set ${p.pfs.date} | Set ${p.pfs.set}mm | Toe ${p.pfs.fl}mPD`
     : "-";
 
-  const dailyTipLine = p.dailyInfo
-    ? `<span class="kv-k">Daily Sync</span><span class="kv-v" style="color:#0369A1;">${escapeHtml(p.dailyInfo.date || "-")} | ${escapeHtml(p.dailyInfo.source)} | ${escapeHtml(p.dailyInfo.machine || "-")} | ${escapeHtml(formatDepthRange(p.dailyInfo))}</span>`
+  const diTip = p.dailyInfo;
+  const effectiveGlTip = (diTip && Number.isFinite(diTip.measuredGl))
+    ? diTip.measuredGl
+    : (p.gl !== null && p.gl !== undefined && Number.isFinite(Number(p.gl)) ? Number(p.gl) : null);
+  const estPbDepthTip = (effectiveGlTip !== null && p.pbTent !== null && p.pbTent !== undefined && Number.isFinite(Number(p.pbTent)))
+    ? (effectiveGlTip - Number(p.pbTent))
+    : null;
+  const glTipLine = effectiveGlTip !== null
+    ? `<span class="kv-k">Ground G.L.</span><span class="kv-v">${formatGlMpd(effectiveGlTip)}${diTip && Number.isFinite(diTip.measuredGl) ? " · Daily" : ""}${estPbDepthTip !== null ? " | Depth " + estPbDepthTip.toFixed(2) + "m" : ""}</span>`
+    : "";
+  const dailyTipLine = diTip
+    ? (diTip.rawStatus === "setting_out"
+      ? `<span class="kv-k">Daily Sync</span><span class="kv-v" style="color:#0369A1;">${escapeHtml(diTip.date || "-")} | ${escapeHtml(diTip.source)} | ${escapeHtml(diTip.section || "Setting Out")}${Number.isFinite(diTip.measuredGl) ? " | GL " + escapeHtml(formatGlMpd(diTip.measuredGl)) : ""}</span>`
+      : `<span class="kv-k">Daily Sync</span><span class="kv-v" style="color:#0369A1;">${escapeHtml(diTip.date || "-")} | ${escapeHtml(diTip.source)} | ${escapeHtml(diTip.machine || "-")} | ${escapeHtml(formatDepthRange(diTip))}</span>`)
     : "";
 
   hoverTip.innerHTML = `
@@ -3144,6 +3160,7 @@ function showTooltip(p, cx, cy) {
       <span class="status-pill" style="background:${meta.color};">${meta.label}</span>
       <div class="kv-grid">
         <span class="kv-k">HK1980 Coords</span><span class="kv-v">E ${p.e} / N ${p.n}</span>
+        ${glTipLine}
         <span class="kv-k">Est. / Actual</span><span class="kv-v">${p.estLen ?? "-"}m / ${p.actLen ?? "-"}m</span>
         <span class="kv-k">Pre-bore</span><span class="kv-v">${pbText}</span>
         <span class="kv-k">H-Pile Sections</span><span class="kv-v">${formatPileSections(p)}</span>
@@ -3190,14 +3207,26 @@ function openDrawer(p) {
     ? `<div class="override-banner"><span>Override active | ${overrideNote}</span>${!IS_READONLY_HOST ? `<button class="btn-light" id="btnRestorePile" type="button" style="height:24px;font-size:11px;">Restore</button>` : ""}</div>`
     : "";
   const di = p.dailyInfo;
+  const effectiveGl = (di && Number.isFinite(di.measuredGl))
+    ? di.measuredGl
+    : (p.gl !== null && p.gl !== undefined && Number.isFinite(Number(p.gl)) ? Number(p.gl) : null);
+  const estPbDepth = (effectiveGl !== null && p.pbTent !== null && p.pbTent !== undefined && Number.isFinite(Number(p.pbTent)))
+    ? (effectiveGl - Number(p.pbTent))
+    : null;
+  const dailyGlRow = (di && Number.isFinite(di.measuredGl))
+    ? `<span class="kv-k">Measured GL</span><span class="kv-v">${escapeHtml(formatGlMpd(di.measuredGl))}</span>`
+    : "";
   const dailySyncHtml = di
     ? `<div class="daily-sync-box">
       <h4><span>Daily Report Live Sync</span><span class="daily-pill${di.source === "Today Draft" ? " draft" : ""}">${escapeHtml(di.source)}</span></h4>
       <div class="kv-grid">
         <span class="kv-k">Latest Date</span><span class="kv-v">${escapeHtml(di.date || "-")}</span>
         <span class="kv-k">Section</span><span class="kv-v">${escapeHtml(di.section || "-")}</span>
-        <span class="kv-k">Machine</span><span class="kv-v">${escapeHtml(di.machine || "-")}</span>
-        <span class="kv-k">Depth From - To</span><span class="kv-v">${escapeHtml(formatDepthRange(di))}</span>
+        ${di.rawStatus === "setting_out"
+          ? `<span class="kv-k">Setting Out Date</span><span class="kv-v">${escapeHtml(di.settingOutDate || di.date || "-")}</span>`
+          : `<span class="kv-k">Machine</span><span class="kv-v">${escapeHtml(di.machine || "-")}</span>
+             <span class="kv-k">Depth From - To</span><span class="kv-v">${escapeHtml(formatDepthRange(di))}</span>`}
+        ${dailyGlRow}
         <span class="kv-k">Report Status</span><span class="kv-v">${escapeHtml(di.rawStatus || "-")} -> ${escapeHtml(di.mappedStatus || "-")}</span>
         <span class="kv-k">Entries Found</span><span class="kv-v">${di.entriesCount || 1}</span>
       </div>
@@ -3240,10 +3269,10 @@ function openDrawer(p) {
       <div class="kv-grid">
         <span class="kv-k">HK1980 E / N</span><span class="kv-v">${p.e ?? "Pending CAD"} / ${p.n ?? "Pending CAD"}</span>
         <span class="kv-k">Cut-off / TFL</span><span class="kv-v">${p.cutOff ?? "-"} / ${p.tfl ?? "-"} mPD</span>
-        <span class="kv-k">Ground G.L.</span><span class="kv-v">${p.gl ?? "-"} mPD</span>
+        <span class="kv-k">Ground G.L.</span><span class="kv-v">${effectiveGl !== null ? `${escapeHtml(formatGlMpd(effectiveGl))}${di && Number.isFinite(di.measuredGl) ? " · Daily" : ""}` : "-"}</span>
         <span class="kv-k">Est. / Actual</span><span class="kv-v">${p.estLen ?? "-"}m / ${p.actLen ?? "-"}m</span>
         <span class="kv-k">Shoe / Rock Cat.</span><span class="kv-v">${p.shoe || "N"} | ${p.bedrockCat || "-"}</span>
-        <span class="kv-k">Setting Out</span><span class="kv-v">${p.settingOut || "-"}</span>
+        <span class="kv-k">Setting Out</span><span class="kv-v">${escapeHtml(p.settingOut || (di && di.settingOutDate) || "-")}</span>
       </div>
     </div>
     <div class="sec-box">
@@ -3251,6 +3280,7 @@ function openDrawer(p) {
       <div class="kv-grid">
         <span class="kv-k">Category</span><span class="kv-v">${p.pbCat || "Not required"}</span>
         <span class="kv-k">Tent. Toe</span><span class="kv-v">${p.pbTent ?? "-"} mPD</span>
+        ${estPbDepth !== null ? `<span class="kv-k">Est. Ground Depth</span><span class="kv-v">${estPbDepth.toFixed(2)} m</span>` : ""}
         <span class="kv-k">Actual Toe</span><span class="kv-v">${p.pbAct ?? "-"} mPD</span>
         <span class="kv-k">Rockhead</span><span class="kv-v">${p.rockhead ?? "-"} mPD</span>
         <span class="kv-k">Rock Socket</span><span class="kv-v">${p.rockLen ?? "-"} m</span>
@@ -4137,6 +4167,65 @@ function mapDailyRowStatus(section, rawStatus) {
   return "Driven H Commenced";
 }
 
+function parseGlValue(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const cleaned = String(raw)
+    .trim()
+    .replace(/mPD/gi, "")
+    .replace(/m$/i, "")
+    .replace(/^[+＋]\s*/, "")
+    .replace(/^[−–—]/, "-")
+    .replace(/,/g, "")
+    .trim();
+  if (!cleaned) return null;
+  const val = parseFloat(cleaned);
+  return Number.isFinite(val) ? val : null;
+}
+
+function formatGlMpd(val) {
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return "-";
+  const num = Number(val);
+  return `${num >= 0 ? "+" : ""}${num.toFixed(3)} mPD`;
+}
+
+function readSameOriginDailyState() {
+  try {
+    const rawDraft = localStorage.getItem("p4030_s2_draft_v4");
+    const rawHist = localStorage.getItem("p4030_s2_history_v1");
+    const rawTs = localStorage.getItem("p4030_s2_updated_at");
+    const draft = rawDraft ? JSON.parse(rawDraft) : null;
+    const history = rawHist ? JSON.parse(rawHist) : [];
+    const hasDraft = Boolean(draft && typeof draft === "object");
+    const hasHist = Array.isArray(history) && history.length > 0;
+    if (!hasDraft && !hasHist) return null;
+    const updatedAt = rawTs ? Number(rawTs) : 0;
+    return {
+      draft: hasDraft ? draft : null,
+      history: hasHist ? history : [],
+      updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
+      savedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? new Date(updatedAt).toISOString() : ""
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function getDailyStateTimestamp(obj) {
+  if (!obj || typeof obj !== "object") return 0;
+  const num = Number(obj.updatedAt || 0);
+  if (Number.isFinite(num) && num > 0) return num;
+  const parsed = Date.parse(String(obj.savedAt || ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function pickFresherDailyData(cloudData, localData) {
+  if (!cloudData && !localData) return null;
+  if (!cloudData) return localData;
+  if (!localData) return cloudData;
+  return getDailyStateTimestamp(localData) > getDailyStateTimestamp(cloudData) ? localData : cloudData;
+}
+
 function parseDailyStateToMap(data) {
   const map = {};
   const meta = {
@@ -4248,6 +4337,88 @@ function parseDailyStateToMap(data) {
         }
       }
     }
+
+    const soRows = Array.isArray(reportObj.settingOutRows) ? reportObj.settingOutRows : [];
+    for (const row of soRows) {
+      if (!row || typeof row !== "object") continue;
+      const pid = normPileId(row.pileNo);
+      if (!pid) continue;
+      const soType = String(row.type || "prebore").toLowerCase() === "driven" ? "driven" : "prebore";
+      const mapped = soType === "driven"
+        ? "Driven H Setting Out Inspection Completed"
+        : "Prebore Setting Out Inspection Completed";
+      const mappedOrd = statusOrder(mapped);
+      const srcRank = sourceLabel === "Today Draft" ? 2 : 1;
+      const glNum = parseGlValue(row.gl);
+      const sectionName = soType === "driven" ? "Driven H Setting Out" : "Prebore Setting Out";
+      const candKey = `${reportDate}|${srcRank}|${String(mappedOrd).padStart(2, "0")}`;
+      const glKey = `${reportDate}|${srcRank}`;
+      const recordMilestoneDate = (obj, st, dt, preferEarliest) => {
+        const iso = extractIsoDate(dt);
+        if (!iso) return;
+        if (!obj[st] || (preferEarliest ? iso < obj[st] : iso > obj[st])) {
+          obj[st] = iso;
+        }
+      };
+
+      if (!map[pid]) {
+        const initDates = {};
+        if (reportDate) recordMilestoneDate(initDates, mapped, reportDate, true);
+        map[pid] = {
+          pileId: pid,
+          bestStatus: mapped,
+          bestOrder: mappedOrd,
+          hasPreboreCompleted: false,
+          hasPreboreSettingOut: soType === "prebore",
+          hasDrivenSettingOut: soType === "driven",
+          settingOutDate: reportDate || "",
+          measuredGl: glNum,
+          measuredGlDate: glNum !== null ? reportDate : "",
+          _glKey: glNum !== null ? glKey : "",
+          milestoneDates: initDates,
+          date: reportDate,
+          machine: "",
+          fromDepth: "",
+          toDepth: "",
+          section: sectionName,
+          source: sourceLabel,
+          rawStatus: "setting_out",
+          mappedStatus: mapped,
+          entriesCount: 1,
+          _latestKey: candKey
+        };
+      } else {
+        const cur = map[pid];
+        cur.entriesCount += 1;
+        if (!cur.milestoneDates || typeof cur.milestoneDates !== "object") cur.milestoneDates = {};
+        if (reportDate) recordMilestoneDate(cur.milestoneDates, mapped, reportDate, true);
+        if (soType === "prebore") cur.hasPreboreSettingOut = true;
+        if (soType === "driven") cur.hasDrivenSettingOut = true;
+        if (reportDate && (!cur.settingOutDate || reportDate < cur.settingOutDate)) {
+          cur.settingOutDate = reportDate;
+        }
+        if (glNum !== null && (!cur._glKey || glKey >= cur._glKey)) {
+          cur.measuredGl = glNum;
+          cur.measuredGlDate = reportDate;
+          cur._glKey = glKey;
+        }
+        if (mappedOrd > cur.bestOrder) {
+          cur.bestStatus = mapped;
+          cur.bestOrder = mappedOrd;
+        }
+        if (candKey >= cur._latestKey) {
+          cur._latestKey = candKey;
+          cur.date = reportDate;
+          cur.machine = "";
+          cur.fromDepth = "";
+          cur.toDepth = "";
+          cur.section = sectionName;
+          cur.source = sourceLabel;
+          cur.rawStatus = "setting_out";
+          cur.mappedStatus = mapped;
+        }
+      }
+    }
   }
 
   for (const hRec of history) {
@@ -4260,6 +4431,7 @@ function parseDailyStateToMap(data) {
   }
   for (const rec of Object.values(map)) {
     delete rec._latestKey;
+    delete rec._glKey;
   }
   return { map, meta };
 }
@@ -4758,10 +4930,11 @@ async function loadCloudSync(isBackground = false) {
     if (dailyRes.status === "fulfilled" && dailyRes.value && dailyRes.value.ok) {
       dailyOk = true;
       const rawDaily = dailyRes.value.data && typeof dailyRes.value.data === "object" ? dailyRes.value.data : null;
-      const parsed = parseDailyStateToMap(rawDaily);
+      const effectiveDaily = pickFresherDailyData(rawDaily, readSameOriginDailyState());
+      const parsed = parseDailyStateToMap(effectiveDaily);
       dailySyncMap = parsed.map;
       dailySyncMeta = parsed.meta;
-      saveLocalDailyCache(rawDaily);
+      saveLocalDailyCache(effectiveDaily);
     }
 
     if (ovRes.status === "fulfilled" && ovRes.value && ovRes.value.ok) {
@@ -5260,7 +5433,10 @@ document.getElementById("btnCloseDrawer").onclick = () => {
 document.getElementById("btnCopyPile").onclick = () => {
   const p = state.pinnedPile;
   if (!p) return;
-  const txt = `${p.id} | ${fmtZone(p.zone)} | ${p.status} | Actual ${p.actLen ?? "-"}m | Pre-bore ${p.pbAct ?? p.pbTent ?? "-"}mPD | ${formatPileSections(p)}`;
+  const di = p.dailyInfo;
+  const effGl = (di && Number.isFinite(di.measuredGl)) ? di.measuredGl : (p.gl !== null && p.gl !== undefined && Number.isFinite(Number(p.gl)) ? Number(p.gl) : null);
+  const glPart = effGl !== null ? ` | GL ${formatGlMpd(effGl)}` : "";
+  const txt = `${p.id} | ${fmtZone(p.zone)} | ${p.status}${glPart} | Actual ${p.actLen ?? "-"}m | Pre-bore ${p.pbAct ?? p.pbTent ?? "-"}mPD | ${formatPileSections(p)}`;
   if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast("已複製樁位摘要")).catch(() => {});
 };
 
@@ -5268,12 +5444,23 @@ const btnRefreshSync = document.getElementById("btnRefreshSync");
 if (btnRefreshSync) {
   btnRefreshSync.onclick = () => loadCloudSync(false);
 }
-const cachedDaily = loadLocalDailyCache();
+const cachedDaily = pickFresherDailyData(loadLocalDailyCache(), readSameOriginDailyState());
 if (cachedDaily) {
   const parsedCache = parseDailyStateToMap(cachedDaily);
   dailySyncMap = parsedCache.map;
   dailySyncMeta = parsedCache.meta;
 }
+window.addEventListener("storage", (ev) => {
+  if (ev.key !== "p4030_s2_draft_v4" && ev.key !== "p4030_s2_history_v1" && ev.key !== "p4030_s2_updated_at") return;
+  const localFresh = readSameOriginDailyState();
+  if (!localFresh) return;
+  const parsedLive = parseDailyStateToMap(localFresh);
+  dailySyncMap = parsedLive.map;
+  dailySyncMeta = parsedLive.meta;
+  recomputeAllStatuses();
+  if (state.pinnedPile) openDrawer(state.pinnedPile);
+  setSyncBadge("ok", "Live Synced · Daily Tab", `Updated ${formatHktStamp()} | Matched: ${dailySyncMeta.matchedPiles} | Upgraded: ${dailySyncMeta.upgradedPiles}`);
+});
 if (IS_READONLY_HOST) {
   document.getElementById("btnEditMode").style.display = "none";
   document.getElementById("btnOverrides").style.display = "none";

@@ -78,6 +78,7 @@ function hasDraftRows(draft: Record<string, unknown> | undefined): boolean {
       (Array.isArray(draft.preboreRows) && draft.preboreRows.length > 0) ||
       (Array.isArray(draft.pipeRows) && draft.pipeRows.length > 0) ||
       (Array.isArray(draft.predrillRows) && draft.predrillRows.length > 0) ||
+      (Array.isArray(draft.settingOutRows) && draft.settingOutRows.length > 0) ||
       (Array.isArray(draft.machineNotes) && draft.machineNotes.length > 0) ||
       hasPlantCounts ||
       String(draft.remarks || '').trim() ||

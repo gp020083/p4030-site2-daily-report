@@ -23,6 +23,7 @@ import { PlantCountCard } from './components/PlantCountCard';
 import { ScheduleHub } from './components/ScheduleHub';
 import type { ScheduleSubTab } from './components/ScheduleHub';
 import { SectionCard } from './components/SectionCard';
+import { SettingOutCard } from './components/SettingOutCard';
 import {
   BlowcountSuggestionsModal,
   formatSuggestionDepth,
@@ -191,6 +192,7 @@ function hasDailyEntries(s: DailyReportState): boolean {
     s.preboreRows.length > 0 ||
     s.pipeRows.length > 0 ||
     s.predrillRows.length > 0 ||
+    (s.settingOutRows?.length || 0) > 0 ||
     s.machineNotes.length > 0 ||
     hasActivePlantCounts(s.plantCounts) ||
     s.remarks.trim().length > 0
@@ -299,6 +301,7 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
     preboreRows: [],
     pipeRows: [],
     pipeBackfillPiles: '',
+    settingOutRows: [],
     machineNotes: [],
     plantCounts: [],
     remarks: '',
@@ -750,6 +753,7 @@ export function App() {
       localUpdatedAtRef.current = remote.updatedAt;
       const normalizedDraft: DailyReportState = {
         ...remote.draft,
+        settingOutRows: Array.isArray(remote.draft.settingOutRows) ? remote.draft.settingOutRows : [],
         baselines: normalizeBaselines(remote.draft.baselines),
       };
       const normalizedHistory = Array.isArray(remote.history)
@@ -871,6 +875,7 @@ export function App() {
         draft.preboreRows?.length ||
         draft.pipeRows?.length ||
         draft.predrillRows?.length ||
+        draft.settingOutRows?.length ||
         draft.machineNotes?.length ||
         hasActivePlantCounts(draft.plantCounts) ||
         String(draft.remarks || '').trim() ||
@@ -1248,7 +1253,8 @@ export function App() {
     showToast(`已帶入 ${formatDisplayDate(previousPlantSource.date)} 的機械配置`);
   };
 
-  const editorPlantSecNo = state.includePredrill ? 5 : 4;
+  const editorSettingOutSecNo = state.includePredrill ? 5 : 4;
+  const editorPlantSecNo = editorSettingOutSecNo + 1;
   const editorRemarkSecNo = editorPlantSecNo + 1;
   const historicalDepths = useMemo(
     () => ({
@@ -1821,6 +1827,15 @@ export function App() {
                 </div>
               )}
             </div>
+
+            {/* Setting Out & Batch GL Card */}
+            <SettingOutCard
+              sectionNumber={editorSettingOutSecNo}
+              entries={state.settingOutRows || []}
+              liveZones={liveZones}
+              onChangeEntries={(settingOutRows) => setState((prev) => ({ ...prev, settingOutRows }))}
+              onShowToast={showToast}
+            />
 
             {/* Plant Counts Card */}
             <PlantCountCard

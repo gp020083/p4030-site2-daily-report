@@ -1,6 +1,7 @@
-import type { DailyReportState, MachineIdleNote, PileEntryRow } from '../types';
+import type { DailyReportState, MachineIdleNote, PileEntryRow, SettingOutEntry } from '../types';
 import { getPileZone } from '../data/site2Zones';
 import { normalizePileId } from './pileValidator';
+import { formatGlDisplay } from './settingOutParser';
 
 export function round1(val: number): number {
   return Math.round(val * 10) / 10;
@@ -57,6 +58,9 @@ export interface ComputedStats {
   pipeCompletedToday: number;
   pipeWorkedCum: number;
   predrillMeters: number;
+  settingOutPreboreToday: number;
+  settingOutDrivenToday: number;
+  settingOutTotalToday: number;
   totalMeters: number;
   plantTotalCount: number;
 }
@@ -90,6 +94,10 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
   const pipeWorkedCum = state.baselines.pipeWorked + pipeCompletedToday;
 
   const predrillMeters = state.includePredrill ? sumSectionMeters(validPredrill) : 0;
+  const validSettingOut = (state.settingOutRows || []).filter((r) => r.pileNo.trim());
+  const settingOutPreboreToday = validSettingOut.filter((r) => r.type === 'prebore').length;
+  const settingOutDrivenToday = validSettingOut.filter((r) => r.type === 'driven').length;
+  const settingOutTotalToday = validSettingOut.length;
   const totalMeters = round1(drivenMeters + preboreMeters + pipeMeters + predrillMeters);
   const plantTotalCount = (state.plantCounts || []).reduce(
     (sum, p) => sum + Math.max(Number(p.count) || 0, Array.isArray(p.codes) ? p.codes.length : 0),
@@ -109,6 +117,9 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
     pipeCompletedToday,
     pipeWorkedCum,
     predrillMeters,
+    settingOutPreboreToday,
+    settingOutDrivenToday,
+    settingOutTotalToday,
     totalMeters,
     plantTotalCount,
   };
@@ -277,6 +288,42 @@ function groupRowsOptimized(
   return out;
 }
 
+function formatSettingOutBlock(
+  rows: SettingOutEntry[],
+  showZone: boolean,
+  liveZones?: Record<string, string>
+): string[] {
+  const valid = rows.filter((r) => r.pileNo.trim());
+  if (valid.length === 0) return [];
+  const hasAnyGl = valid.some((r) => Boolean(r.gl && r.gl.trim()));
+  const pileWidth = Math.max(5, ...valid.map((r) => normalizePileId(r.pileNo).replace(/^S2-/, '').length));
+  const zoneWidth = Math.max(
+    7,
+    ...valid.map((r) => {
+      const z = showZone ? getPileZone(r.pileNo, liveZones) : undefined;
+      return z ? `Zone ${z}`.length : 0;
+    })
+  );
+  const showZoneInBlock = showZone && valid.some((r) => Boolean(getPileZone(r.pileNo, liveZones)));
+
+  const lines: string[] = ['```'];
+  for (const r of valid) {
+    const pid = normalizePileId(r.pileNo).replace(/^S2-/, '').padEnd(pileWidth);
+    const glFmt = r.gl && r.gl.trim() ? formatGlDisplay(r.gl) || r.gl.trim() : '-';
+    const cols = [pid];
+    if (showZoneInBlock) {
+      const z = getPileZone(r.pileNo, liveZones);
+      cols.push((z ? `Zone ${z}` : '').padEnd(zoneWidth));
+    }
+    if (hasAnyGl) {
+      cols.push(`GL ${glFmt}`);
+    }
+    lines.push(cols.join(' | '));
+  }
+  lines.push('```');
+  return lines;
+}
+
 export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record<string, string>): string {
   const stats = computeReportStats(state);
   const dateStr = formatDisplayDate(state.date);
@@ -328,6 +375,27 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     for (const [m, list] of ppByM) {
       out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
       for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
+      out.push('');
+    }
+    const validSettingOutClassic = (state.settingOutRows || []).filter((r) => r.pileNo.trim());
+    const pbSoClassic = validSettingOutClassic.filter((r) => r.type === 'prebore');
+    const dhSoClassic = validSettingOutClassic.filter((r) => r.type === 'driven');
+    if (pbSoClassic.length > 0) {
+      out.push(`Pre-boring Setting Out — ${pbSoClassic.length}支：`);
+      for (const r of pbSoClassic) {
+        const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
+        const glFmt = r.gl && r.gl.trim() ? formatGlDisplay(r.gl) || r.gl.trim() : '';
+        out.push(glFmt ? `${pid} GL：${glFmt}` : pid);
+      }
+      out.push('');
+    }
+    if (dhSoClassic.length > 0) {
+      out.push(`Driven H Setting Out — ${dhSoClassic.length}支：`);
+      for (const r of dhSoClassic) {
+        const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
+        const glFmt = r.gl && r.gl.trim() ? formatGlDisplay(r.gl) || r.gl.trim() : '';
+        out.push(glFmt ? `${pid} GL：${glFmt}` : pid);
+      }
       out.push('');
     }
     const activePlantsClassic = (state.plantCounts || [])
@@ -403,6 +471,29 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     lines.push(`今日生產：${stats.predrillMeters.toFixed(1)}m`);
     if (pdLines.length > 0) {
       lines.push(...pdLines);
+    }
+    lines.push('');
+    nextSec += 1;
+  }
+
+  // Setting Out received & measured GL
+  const validSettingOut = (state.settingOutRows || []).filter((r) => r.pileNo.trim());
+  if (validSettingOut.length > 0) {
+    const pbSo = validSettingOut.filter((r) => r.type === 'prebore');
+    const dhSo = validSettingOut.filter((r) => r.type === 'driven');
+    const sumParts: string[] = [];
+    if (pbSo.length > 0) sumParts.push(`Pre-boring ${pbSo.length}支`);
+    if (dhSo.length > 0) sumParts.push(`Driven H ${dhSo.length}支`);
+    lines.push(`*${nextSec}. Setting Out 收點*`);
+    lines.push(`今日收點：${sumParts.join('｜')}`);
+    if (pbSo.length > 0) {
+      lines.push('*Pre-boring Setting Out*');
+      lines.push(...formatSettingOutBlock(pbSo, showZone, liveZones));
+    }
+    if (dhSo.length > 0) {
+      if (pbSo.length > 0) lines.push('');
+      lines.push('*Driven H-Pile Setting Out*');
+      lines.push(...formatSettingOutBlock(dhSo, showZone, liveZones));
     }
     lines.push('');
     nextSec += 1;

@@ -132,6 +132,33 @@ function buildEntriesForReport(
     });
   }
 
+  const soRows = Array.isArray(report.settingOutRows) ? report.settingOutRows : [];
+  soRows.forEach((row, idx) => {
+    const pileNo = String(row.pileNo || '').trim().toUpperCase();
+    if (!pileNo) return;
+    const isDriven = row.type === 'driven';
+    const gl = String(row.gl || '').trim();
+    const sectionLabel = isDriven ? '工字收點' : 'Prebore 收點';
+    const detailText = gl ? `GL ${gl} mPD` : '已收點';
+    entries.push({
+      id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-so-${row.id || idx}`,
+      date: dateStr,
+      displayDate,
+      isDraft,
+      historyRec,
+      sectionKey: isDriven ? 'driven' : 'prebore',
+      sectionLabel,
+      pileNo,
+      machine: '',
+      fromDepth: '',
+      toDepth: '',
+      deltaM: 0,
+      statusLabel: 'Setting Out',
+      detailText,
+      searchable: `${dateTokens} ${sectionLabel} setting out 收點 ${pileNo} gl ${gl}`.toLowerCase(),
+    });
+  });
+
   const backfill = String(report.pipeBackfillPiles || '').trim();
   if (backfill) {
     entries.push({

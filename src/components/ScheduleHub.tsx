@@ -7,6 +7,7 @@ import { Layers } from 'pulsoicon-react/icons/layers';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
 import type { DailyReportState, HistoryRecord } from '../types';
+import { parseGlNumeric } from '../utils/settingOutParser';
 
 export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt';
 
@@ -80,6 +81,11 @@ interface DailySyncInfo {
   source: '今日草稿' | '歷史日報';
   rawStatus: string;
   entriesCount: number;
+  measuredGl?: number | null;
+  measuredGlDate?: string;
+  measuredGlKey?: string;
+  settingOutDate?: string;
+  settingOutType?: 'prebore' | 'driven';
 }
 
 interface MergedPileItem extends SchedulePileItem {
@@ -320,6 +326,70 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           }
         }
       }
+
+      const soRows = Array.isArray(rep.settingOutRows) ? rep.settingOutRows : [];
+      for (const row of soRows) {
+        const pid = normPileId(row?.pileNo);
+        if (!pid) continue;
+        const soType: 'prebore' | 'driven' = row.type === 'driven' ? 'driven' : 'prebore';
+        const mapped =
+          soType === 'driven'
+            ? 'Driven H Setting Out Inspection Completed'
+            : 'Prebore Setting Out Inspection Completed';
+        const ord = statusOrd(mapped);
+        const glNum = parseGlNumeric(row.gl);
+        const candKey = `${reportDate}|${srcRank}|${String(ord).padStart(2, '0')}`;
+        const glKey = `${reportDate}|${srcRank}`;
+        const sectionLabel = soType === 'driven' ? 'Driven H Setting Out' : 'Prebore Setting Out';
+        const cur = map[pid];
+        if (!cur) {
+          map[pid] = {
+            pileId: pid,
+            bestStatus: mapped,
+            bestOrder: ord,
+            hasPreboreCompleted: false,
+            date: reportDate,
+            machine: '',
+            fromDepth: '',
+            toDepth: '',
+            section: sectionLabel,
+            source: sourceLabel,
+            rawStatus: 'setting_out',
+            entriesCount: 1,
+            measuredGl: glNum,
+            measuredGlDate: glNum !== null ? reportDate : undefined,
+            measuredGlKey: glNum !== null ? glKey : undefined,
+            settingOutDate: reportDate || undefined,
+            settingOutType: soType,
+            _latestKey: candKey,
+          };
+        } else {
+          cur.entriesCount += 1;
+          if (ord > cur.bestOrder) {
+            cur.bestStatus = mapped;
+            cur.bestOrder = ord;
+          }
+          if (glNum !== null && (!cur.measuredGlKey || glKey >= cur.measuredGlKey)) {
+            cur.measuredGl = glNum;
+            cur.measuredGlDate = reportDate;
+            cur.measuredGlKey = glKey;
+          }
+          if (reportDate && (!cur.settingOutDate || reportDate < cur.settingOutDate)) {
+            cur.settingOutDate = reportDate;
+            cur.settingOutType = soType;
+          }
+          if (candKey >= cur._latestKey) {
+            cur._latestKey = candKey;
+            cur.date = reportDate;
+            cur.machine = '';
+            cur.fromDepth = '';
+            cur.toDepth = '';
+            cur.section = sectionLabel;
+            cur.source = sourceLabel;
+            cur.rawStatus = 'setting_out';
+          }
+        }
+      }
     };
     for (const h of history) {
       ingest(h.state, '歷史日報');
@@ -501,7 +571,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   );
 
   const renderPreboreCalculator = (p: MergedPileItem) => {
-    const glStr = calcGlMap[p.id] !== undefined ? calcGlMap[p.id] : p.gl !== null && p.gl !== undefined ? String(p.gl) : '';
+    const effectiveGl = p.dailyInfo?.measuredGl ?? p.gl ?? null;
+    const glStr = calcGlMap[p.id] !== undefined ? calcGlMap[p.id] : effectiveGl !== null && effectiveGl !== undefined ? String(effectiveGl) : '';
     const stickStr = calcStickUpMap[p.id] !== undefined ? calcStickUpMap[p.id] : '0';
     const glVal = parseFloat(glStr);
     const stickVal = parseFloat(stickStr);
@@ -582,8 +653,16 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div><span className="text-slate-500">日期：</span><strong className="font-mono">{p.dailyInfo.date || '-'}</strong></div>
             <div><span className="text-slate-500">工種：</span><strong>{p.dailyInfo.section}</strong></div>
-            <div><span className="text-slate-500">機號：</span><strong className="font-mono">{p.dailyInfo.machine || '-'}</strong></div>
-            <div><span className="text-slate-500">深度：</span><strong className="font-mono">{fmtDepthRange(p.dailyInfo)}</strong></div>
+            {p.dailyInfo.rawStatus === 'setting_out' ? (
+              <div><span className="text-slate-500">收點日期：</span><strong className="font-mono">{p.dailyInfo.settingOutDate || p.dailyInfo.date || '-'}</strong></div>
+            ) : (
+              <div><span className="text-slate-500">機號：</span><strong className="font-mono">{p.dailyInfo.machine || '-'}</strong></div>
+            )}
+            {p.dailyInfo.measuredGl !== null && p.dailyInfo.measuredGl !== undefined ? (
+              <div><span className="text-slate-500">實測 GL：</span><strong className="font-mono">{`${p.dailyInfo.measuredGl >= 0 ? '+' : ''}${p.dailyInfo.measuredGl.toFixed(3)} mPD`}</strong></div>
+            ) : (
+              <div><span className="text-slate-500">深度：</span><strong className="font-mono">{fmtDepthRange(p.dailyInfo)}</strong></div>
+            )}
           </div>
         </div>
       )}
@@ -596,10 +675,15 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             <span className="text-slate-500">Size</span><span>{p.size || '-'}</span>
             <span className="text-slate-500">Cut-off / TFL</span><span>{fmtNum(p.cutOff)} / {fmtNum(p.tfl)} mPD</span>
             <span className="text-slate-500">Est. / Actual</span><span>{fmtNum(p.estLen)} / {fmtNum(p.actLen)} m</span>
-            <span className="text-slate-500">Ground G.L.</span><span>{fmtNum(p.gl)} mPD</span>
+            <span className="text-slate-500">Ground G.L.</span>
+            <span>
+              {p.dailyInfo?.measuredGl !== null && p.dailyInfo?.measuredGl !== undefined
+                ? `${p.dailyInfo.measuredGl >= 0 ? '+' : ''}${p.dailyInfo.measuredGl.toFixed(3)} mPD · Daily`
+                : `${fmtNum(p.gl)} mPD`}
+            </span>
             <span className="text-slate-500">Bedrock / Shoe</span><span>{p.bedrockCat || '-'} / {p.shoe || 'N'}</span>
             <span className="text-slate-500">HK1980 E / N</span><span>{fmtNum(p.e)} / {fmtNum(p.n)}</span>
-            <span className="text-slate-500">Setting Out</span><span>{p.settingOut || '-'}</span>
+            <span className="text-slate-500">Setting Out</span><span>{p.settingOut || p.dailyInfo?.settingOutDate || '-'}</span>
           </div>
         </div>
 
@@ -1064,7 +1148,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               <td className="px-2.5 py-2 font-bold text-slate-800">
                                 {p.pbCat?.includes('Pilot') ? 'Pilot N-200' : 'Refusal'}
                               </td>
-                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.gl)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.dailyInfo?.measuredGl ?? p.gl)}</td>
                               <td className="px-2.5 py-2 text-right font-mono font-bold text-violet-900">{fmtNum(p.pbTent)}</td>
                               <td className="px-2.5 py-2 text-right font-mono font-bold text-emerald-700">{fmtNum(p.pbAct)}</td>
                               <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.rockhead)}</td>

@@ -8,6 +8,15 @@ export type PileStatus = 'progress' | 'pre_final_set' | 'final_set' | 'completed
 
 export type FormatMode = 'optimized' | 'classic';
 
+export type SettingOutType = 'prebore' | 'driven';
+
+export interface SettingOutEntry {
+  id: string;
+  type: SettingOutType;
+  pileNo: string;
+  gl: string;
+}
+
 export interface PileEntryRow {
   id: string;
   machine: string;
@@ -43,6 +52,7 @@ export interface DailyReportState {
   preboreRows: PileEntryRow[];
   pipeRows: PileEntryRow[];
   pipeBackfillPiles: string;
+  settingOutRows?: SettingOutEntry[];
   machineNotes: MachineIdleNote[];
   plantCounts?: PlantCountEntry[];
   remarks: string;
