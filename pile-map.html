@@ -1912,8 +1912,7 @@ function hasActiveFilters() {
     state.activeStatuses.size < ALL_STATUSES.length ||
     state.zoneFilter !== "ALL" ||
     state.preboreOnly ||
-    state.shoeOnly ||
-    Boolean(state.searchQuery)
+    state.shoeOnly
   );
 }
 
@@ -1989,7 +1988,14 @@ function screenToWorld(sx, sy) {
   return [originE + (sx - state.tx) / state.scale, originN - (sy - state.ty) / state.scale];
 }
 
+function matchesSearchQuery(p) {
+  const q = state.searchQuery;
+  if (!q) return false;
+  return p.id.toUpperCase().includes(q) || (p.sections || []).some(s => (s.serial || "").toUpperCase().includes(q));
+}
+
 function matchesFilter(p) {
+  if (state.pinnedPile && p.id === state.pinnedPile.id) return true;
   if (state.zoneFilter !== "ALL" && p.zone !== state.zoneFilter) return false;
   if (state.preboreSummaryFilter) {
     if (!isPilePreboreCompleted(p)) return false;
@@ -1998,12 +2004,6 @@ function matchesFilter(p) {
     if (state.preboreOnly && !p.pbCat && !p.pbDone) return false;
   }
   if (state.shoeOnly && p.shoe !== "Y") return false;
-  if (state.searchQuery) {
-    const q = state.searchQuery;
-    const hitId = p.id.toUpperCase().includes(q);
-    const hitSec = (p.sections || []).some(s => (s.serial || "").toUpperCase().includes(q));
-    if (!hitId && !hitSec) return false;
-  }
   return true;
 }
 
@@ -2341,6 +2341,30 @@ function getPreboreHatchPattern(pbCat) {
       ctx.stroke();
       ctx.fillStyle = colHex;
       ctx.fillText(txt, sx, sy + 0.5);
+    }
+    ctx.restore();
+  }
+
+  // 4.9 Subtle amber ring around other piles matching partial search query
+  if (state.searchQuery) {
+    ctx.save();
+    for (const p of visible) {
+      if (state.pinnedPile && p.id === state.pinnedPile.id) continue;
+      if (!matchesSearchQuery(p)) continue;
+      const [msx, msy] = worldToScreen(p.e, p.n);
+      const mBaseR = STATUS_META[p.status]?.radius || 4;
+      const mEffR = getEffectivePileRadius(mBaseR, state.scale);
+      const ringR = Math.max(mEffR + 5, 8);
+      ctx.beginPath();
+      ctx.arc(msx, msy, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.lineWidth = 4.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(msx, msy, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = "#F59E0B";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -3208,10 +3232,13 @@ function handleSearchInput(rawVal) {
         state.pulsePileId = target.id;
         state.pulseUntil = performance.now() + 2600;
       }
+      state.pinnedPile = target;
       if (exact || (!isMobileViewport() || activeMobileTab !== "search")) {
         openDrawer(target);
       }
     }
+  } else {
+    state.pulsePileId = null;
   }
   draw();
 }
