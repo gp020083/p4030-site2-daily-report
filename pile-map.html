@@ -17,6 +17,7 @@
     --red: #DC2626;
     --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
     --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mob-scale: 1;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -1455,156 +1456,156 @@
   body.mobile-ui .ui-toast.show {
     transform: translateX(-50%) translateY(0);
   }
-  /* Auto scale-up for mobile browsers reporting a wide desktop-like virtual viewport (e.g. 980px) */
+  /* Continuous viewport-proportional scale-up for mobile browsers (468px to 980px+) */
   body.mobile-ui.mobile-wide-vp .topbar {
-    height: calc(92px + env(safe-area-inset-top));
-    padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px;
-    gap: 10px;
+    height: calc(52px * var(--mob-scale) + env(safe-area-inset-top));
+    padding: calc(6px * var(--mob-scale) + env(safe-area-inset-top)) calc(8px * var(--mob-scale)) calc(6px * var(--mob-scale)) calc(8px * var(--mob-scale));
+    gap: calc(6px * var(--mob-scale));
   }
-  body.mobile-ui.mobile-wide-vp .mobile-top-search { gap: 10px; }
+  body.mobile-ui.mobile-wide-vp .mobile-top-search { gap: calc(6px * var(--mob-scale)); }
   body.mobile-ui.mobile-wide-vp .brand-badge-mob {
-    font-size: 18px;
-    padding: 7px 11px;
-    border-radius: 9px;
+    font-size: calc(10.5px * var(--mob-scale));
+    padding: calc(4px * var(--mob-scale)) calc(6px * var(--mob-scale));
+    border-radius: calc(5px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-search-input {
-    height: 60px;
-    font-size: 24px;
-    padding: 0 54px 0 18px;
-    border-radius: 14px;
+    height: calc(36px * var(--mob-scale));
+    font-size: calc(14px * var(--mob-scale));
+    padding: 0 calc(32px * var(--mob-scale)) 0 calc(10px * var(--mob-scale));
+    border-radius: calc(8px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .search-clear-btn {
-    width: 44px;
-    height: 44px;
-    font-size: 28px;
-    right: 8px;
+    width: calc(24px * var(--mob-scale));
+    height: calc(24px * var(--mob-scale));
+    font-size: calc(16px * var(--mob-scale));
+    right: calc(5px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-sync-btn {
-    height: 54px;
-    padding: 0 18px;
-    font-size: 19px;
-    max-width: 210px;
+    height: calc(34px * var(--mob-scale));
+    padding: 0 calc(10px * var(--mob-scale));
+    font-size: calc(11px * var(--mob-scale));
+    max-width: calc(120px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-bottom-nav {
-    height: calc(112px + env(safe-area-inset-bottom));
-    padding: 0 8px env(safe-area-inset-bottom) 8px;
+    height: calc(66px * var(--mob-scale) + env(safe-area-inset-bottom));
+    padding: 0 calc(4px * var(--mob-scale)) env(safe-area-inset-bottom) calc(4px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-nav-btn {
-    font-size: 21px;
+    font-size: calc(12.5px * var(--mob-scale));
     font-weight: 700;
-    gap: 6px;
-    padding: 10px 6px;
+    gap: calc(3px * var(--mob-scale));
+    padding: calc(5px * var(--mob-scale)) calc(2px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-nav-btn svg {
-    width: 36px;
-    height: 36px;
+    width: calc(22px * var(--mob-scale));
+    height: calc(22px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .sheet-backdrop,
   body.mobile-ui.mobile-wide-vp .mobile-sheet,
   body.mobile-ui.mobile-wide-vp .detail-drawer {
-    bottom: calc(112px + env(safe-area-inset-bottom));
+    bottom: calc(66px * var(--mob-scale) + env(safe-area-inset-bottom));
   }
   body.mobile-ui.mobile-wide-vp .mobile-sheet {
-    max-height: calc(76dvh - 112px);
-    border-radius: 26px 26px 0 0;
+    max-height: calc(76dvh - 66px * var(--mob-scale));
+    border-radius: calc(18px * var(--mob-scale)) calc(18px * var(--mob-scale)) 0 0;
   }
   body.mobile-ui.mobile-wide-vp .mobile-sheet-head {
-    padding: 10px 22px 16px 22px;
-    font-size: 26px;
+    padding: calc(6px * var(--mob-scale)) calc(14px * var(--mob-scale)) calc(10px * var(--mob-scale)) calc(14px * var(--mob-scale));
+    font-size: calc(15px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-sheet-body {
-    padding: 18px 22px 24px 22px;
-    font-size: 20px;
+    padding: calc(12px * var(--mob-scale)) calc(14px * var(--mob-scale)) calc(16px * var(--mob-scale)) calc(14px * var(--mob-scale));
+    font-size: calc(12.5px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-sheet .st-chip {
-    padding: 14px 16px;
-    min-height: 60px;
-    font-size: 21px;
-    border-radius: 12px;
+    padding: calc(9px * var(--mob-scale)) calc(10px * var(--mob-scale));
+    min-height: calc(40px * var(--mob-scale));
+    font-size: calc(13px * var(--mob-scale));
+    border-radius: calc(8px * var(--mob-scale));
   }
-  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-cnt { font-size: 22px; }
-  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-cur { font-size: 18px; }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-cnt { font-size: calc(13.5px * var(--mob-scale)); }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-cur { font-size: calc(11px * var(--mob-scale)); }
   body.mobile-ui.mobile-wide-vp .mobile-sheet .leg-sym {
-    transform: scale(1.45);
-    margin-right: 6px;
+    transform: scale(var(--mob-scale));
+    margin-right: calc(4px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .mobile-sheet .prebore-summary {
-    padding: 14px 16px;
-    font-size: 20px;
+    padding: calc(10px * var(--mob-scale)) calc(12px * var(--mob-scale));
+    font-size: calc(12.5px * var(--mob-scale));
   }
-  body.mobile-ui.mobile-wide-vp .mobile-sheet .pb-sum-cnt { font-size: 24px; }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .pb-sum-cnt { font-size: calc(15px * var(--mob-scale)); }
   body.mobile-ui.mobile-wide-vp .mobile-sheet .mob-zone-card,
   body.mobile-ui.mobile-wide-vp .mobile-sheet .zone-btn,
   body.mobile-ui.mobile-wide-vp .mobile-sheet .btn-light,
   body.mobile-ui.mobile-wide-vp .mobile-sheet .check-row {
-    font-size: 20px;
-    min-height: 52px;
+    font-size: calc(12.5px * var(--mob-scale));
+    min-height: calc(36px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .detail-drawer {
-    max-height: calc(64dvh - 50px);
-    border-radius: 26px 26px 0 0;
+    max-height: calc(64dvh - 30px * var(--mob-scale));
+    border-radius: calc(18px * var(--mob-scale)) calc(18px * var(--mob-scale)) 0 0;
   }
-  body.mobile-ui.mobile-wide-vp .drawer-head { padding: 12px 22px; }
-  body.mobile-ui.mobile-wide-vp .drawer-title { font-size: 28px; }
+  body.mobile-ui.mobile-wide-vp .drawer-head { padding: calc(8px * var(--mob-scale)) calc(14px * var(--mob-scale)); }
+  body.mobile-ui.mobile-wide-vp .drawer-title { font-size: calc(17px * var(--mob-scale)); }
   body.mobile-ui.mobile-wide-vp .drawer-close {
-    width: 48px;
-    height: 48px;
-    font-size: 28px;
+    width: calc(30px * var(--mob-scale));
+    height: calc(30px * var(--mob-scale));
+    font-size: calc(18px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .drawer-body {
-    padding: 16px 22px 24px 22px;
-    font-size: 19px;
+    padding: calc(10px * var(--mob-scale)) calc(14px * var(--mob-scale)) calc(16px * var(--mob-scale)) calc(14px * var(--mob-scale));
+    font-size: calc(12px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .quick-next-btn,
   body.mobile-ui.mobile-wide-vp .quick-all-btn {
-    min-height: 64px;
-    font-size: 21px;
-    padding: 12px 18px;
-    border-radius: 14px;
+    min-height: calc(42px * var(--mob-scale));
+    font-size: calc(13px * var(--mob-scale));
+    padding: calc(8px * var(--mob-scale)) calc(12px * var(--mob-scale));
+    border-radius: calc(10px * var(--mob-scale));
   }
-  body.mobile-ui.mobile-wide-vp .sec-box h4 { font-size: 19px; }
+  body.mobile-ui.mobile-wide-vp .sec-box h4 { font-size: calc(12px * var(--mob-scale)); }
   body.mobile-ui.mobile-wide-vp .ms-row {
-    padding: 8px 12px;
-    font-size: 19px;
+    padding: calc(5px * var(--mob-scale)) calc(8px * var(--mob-scale));
+    font-size: calc(12px * var(--mob-scale));
   }
-  body.mobile-ui.mobile-wide-vp .ms-date { font-size: 18px; }
+  body.mobile-ui.mobile-wide-vp .ms-date { font-size: calc(11.5px * var(--mob-scale)); }
   body.mobile-ui.mobile-wide-vp .status-popover {
-    bottom: calc(124px + env(safe-area-inset-bottom)) !important;
-    max-height: calc(74dvh - 112px);
-    border-radius: 22px;
+    bottom: calc(74px * var(--mob-scale) + env(safe-area-inset-bottom)) !important;
+    max-height: calc(74dvh - 66px * var(--mob-scale));
+    border-radius: calc(16px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .pop-step {
-    min-height: 62px;
-    font-size: 21px;
-    padding: 12px 16px;
+    min-height: calc(42px * var(--mob-scale));
+    font-size: calc(13px * var(--mob-scale));
+    padding: calc(8px * var(--mob-scale)) calc(11px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .hud-bottom {
-    left: 16px;
-    bottom: 20px;
-    padding: 10px 18px;
-    font-size: 20px;
-    border-radius: 12px;
+    left: calc(10px * var(--mob-scale));
+    bottom: calc(12px * var(--mob-scale));
+    padding: calc(6px * var(--mob-scale)) calc(10px * var(--mob-scale));
+    font-size: calc(11.5px * var(--mob-scale));
+    border-radius: calc(8px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .map-fab-stack {
-    right: 16px;
-    bottom: 20px;
-    gap: 12px;
+    right: calc(10px * var(--mob-scale));
+    bottom: calc(12px * var(--mob-scale));
+    gap: calc(8px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .fab-btn {
-    width: 74px;
-    height: 74px;
-    border-radius: 18px;
-    font-size: 34px;
+    width: calc(46px * var(--mob-scale));
+    height: calc(46px * var(--mob-scale));
+    border-radius: calc(12px * var(--mob-scale));
+    font-size: calc(22px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .btn-clear-filter-chip {
-    top: calc(106px + env(safe-area-inset-top));
-    font-size: 20px;
-    padding: 10px 18px;
+    top: calc(60px * var(--mob-scale) + env(safe-area-inset-top));
+    font-size: calc(12px * var(--mob-scale));
+    padding: calc(6px * var(--mob-scale)) calc(12px * var(--mob-scale));
   }
   body.mobile-ui.mobile-wide-vp .ui-toast {
-    top: calc(104px + env(safe-area-inset-top));
-    font-size: 21px;
-    padding: 12px 24px;
+    top: calc(58px * var(--mob-scale) + env(safe-area-inset-top));
+    font-size: calc(13px * var(--mob-scale));
+    padding: calc(8px * var(--mob-scale)) calc(16px * var(--mob-scale));
     border-radius: 999px;
   }
 </style>
@@ -2056,6 +2057,15 @@ function isMobileViewport() {
   return document.body.classList.contains("mobile-ui");
 }
 
+function updateMobileUiScale() {
+  const useMobile = document.body.classList.contains("mobile-ui");
+  const w = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 390);
+  const scale = useMobile ? Math.max(1, Math.min(2.5, w / 390)) : 1;
+  document.documentElement.style.setProperty("--mob-scale", scale.toFixed(3));
+  document.body.classList.toggle("mobile-wide-vp", useMobile && scale >= 1.2);
+  return scale;
+}
+
 function applyUiMode(mode, persist = false) {
   if (persist) {
     try {
@@ -2069,8 +2079,7 @@ function applyUiMode(mode, persist = false) {
   const wasMobile = document.body.classList.contains("mobile-ui");
   const useMobile = mode === "mobile" ? true : mode === "desktop" ? false : detectAutoMobileUI();
   document.body.classList.toggle("mobile-ui", useMobile);
-  const isWideMobileVp = useMobile && window.innerWidth >= 700;
-  document.body.classList.toggle("mobile-wide-vp", isWideMobileVp);
+  updateMobileUiScale();
   if (wasMobile !== useMobile) {
     if (!useMobile) closeMobileSheet();
     resizeCanvas();
@@ -2625,8 +2634,9 @@ function getPreboreHatchPattern(pbCat) {
 
 function drawCompassAndScale(w, h) {
   if (w < 200 || h < 140) return;
-  const wideMob = document.body.classList.contains("mobile-wide-vp");
-  const uiScale = wideMob ? 1.65 : 1;
+  const mobScaleVal = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mob-scale")) || 1;
+  const wideMob = document.body.classList.contains("mobile-wide-vp") && mobScaleVal > 1.05;
+  const uiScale = wideMob ? Math.min(2.1, mobScaleVal) : 1;
   const compact = isMobileViewport() || w < 520;
   const cardW = compact ? 112 : 124;
   const cardH = compact ? 54 : 58;
@@ -5156,12 +5166,8 @@ applyUiMode(savedUiMode || "auto", false);
 window.addEventListener("resize", () => {
   let manualMode = null;
   try { manualMode = localStorage.getItem(UI_MODE_STORAGE_KEY); } catch (e) {}
-  if (!manualMode) {
-    applyUiMode("auto", false);
-  } else {
-    const useMobile = document.body.classList.contains("mobile-ui");
-    document.body.classList.toggle("mobile-wide-vp", useMobile && window.innerWidth >= 700);
-  }
+  if (!manualMode) applyUiMode("auto", false);
+  updateMobileUiScale();
   resizeCanvas();
 });
 if (typeof ResizeObserver !== "undefined") {
