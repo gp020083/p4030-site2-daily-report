@@ -1072,7 +1072,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     cursor: pointer;
     padding: 4px 2px;
@@ -1081,7 +1081,7 @@
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
-  .mobile-nav-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .mobile-nav-btn svg { width: 22px; height: 22px; flex-shrink: 0; }
   .mobile-nav-btn.active {
     color: #1E40AF;
     background: #EFF6FF;
@@ -1323,7 +1323,7 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     position: relative;
-    height: calc(60px + env(safe-area-inset-bottom));
+    height: calc(64px + env(safe-area-inset-bottom));
     padding: 0 4px env(safe-area-inset-bottom) 4px;
     background: #FFFFFF;
     border-top: 1px solid #CBD5E1;
@@ -1333,7 +1333,7 @@
   }
   body.mobile-ui .sheet-backdrop {
     z-index: 50;
-    bottom: calc(60px + env(safe-area-inset-bottom));
+    bottom: calc(64px + env(safe-area-inset-bottom));
   }
   body.mobile-ui .mobile-sheet {
     display: flex;
@@ -1341,8 +1341,8 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: calc(60px + env(safe-area-inset-bottom));
-    max-height: calc(74dvh - 60px);
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    max-height: calc(74dvh - 64px);
     background: #FFFFFF;
     border-top: 1px solid #CBD5E1;
     border-radius: 18px 18px 0 0;
@@ -1401,7 +1401,7 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: calc(60px + env(safe-area-inset-bottom));
+    bottom: calc(64px + env(safe-area-inset-bottom));
     top: auto;
     width: 100%;
     max-height: calc(58dvh - 30px);
@@ -1433,10 +1433,10 @@
   body.mobile-ui .status-popover {
     left: 10px !important;
     right: 10px !important;
-    bottom: calc(68px + env(safe-area-inset-bottom)) !important;
+    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
     top: auto !important;
     width: auto;
-    max-height: calc(74dvh - 60px);
+    max-height: calc(74dvh - 64px);
     border-radius: 16px;
     display: none;
     flex-direction: column;
@@ -1454,6 +1454,158 @@
   }
   body.mobile-ui .ui-toast.show {
     transform: translateX(-50%) translateY(0);
+  }
+  /* Auto scale-up for mobile browsers reporting a wide desktop-like virtual viewport (e.g. 980px) */
+  body.mobile-ui.mobile-wide-vp .topbar {
+    height: calc(92px + env(safe-area-inset-top));
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px;
+    gap: 10px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-top-search { gap: 10px; }
+  body.mobile-ui.mobile-wide-vp .brand-badge-mob {
+    font-size: 18px;
+    padding: 7px 11px;
+    border-radius: 9px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-search-input {
+    height: 60px;
+    font-size: 24px;
+    padding: 0 54px 0 18px;
+    border-radius: 14px;
+  }
+  body.mobile-ui.mobile-wide-vp .search-clear-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 28px;
+    right: 8px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sync-btn {
+    height: 54px;
+    padding: 0 18px;
+    font-size: 19px;
+    max-width: 210px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-bottom-nav {
+    height: calc(112px + env(safe-area-inset-bottom));
+    padding: 0 8px env(safe-area-inset-bottom) 8px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-nav-btn {
+    font-size: 21px;
+    font-weight: 700;
+    gap: 6px;
+    padding: 10px 6px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-nav-btn svg {
+    width: 36px;
+    height: 36px;
+  }
+  body.mobile-ui.mobile-wide-vp .sheet-backdrop,
+  body.mobile-ui.mobile-wide-vp .mobile-sheet,
+  body.mobile-ui.mobile-wide-vp .detail-drawer {
+    bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet {
+    max-height: calc(76dvh - 112px);
+    border-radius: 26px 26px 0 0;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet-head {
+    padding: 10px 22px 16px 22px;
+    font-size: 26px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet-body {
+    padding: 18px 22px 24px 22px;
+    font-size: 20px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-chip {
+    padding: 14px 16px;
+    min-height: 60px;
+    font-size: 21px;
+    border-radius: 12px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-cnt { font-size: 22px; }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .st-cur { font-size: 18px; }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .leg-sym {
+    transform: scale(1.45);
+    margin-right: 6px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .prebore-summary {
+    padding: 14px 16px;
+    font-size: 20px;
+  }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .pb-sum-cnt { font-size: 24px; }
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .mob-zone-card,
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .zone-btn,
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .btn-light,
+  body.mobile-ui.mobile-wide-vp .mobile-sheet .check-row {
+    font-size: 20px;
+    min-height: 52px;
+  }
+  body.mobile-ui.mobile-wide-vp .detail-drawer {
+    max-height: calc(64dvh - 50px);
+    border-radius: 26px 26px 0 0;
+  }
+  body.mobile-ui.mobile-wide-vp .drawer-head { padding: 12px 22px; }
+  body.mobile-ui.mobile-wide-vp .drawer-title { font-size: 28px; }
+  body.mobile-ui.mobile-wide-vp .drawer-close {
+    width: 48px;
+    height: 48px;
+    font-size: 28px;
+  }
+  body.mobile-ui.mobile-wide-vp .drawer-body {
+    padding: 16px 22px 24px 22px;
+    font-size: 19px;
+  }
+  body.mobile-ui.mobile-wide-vp .quick-next-btn,
+  body.mobile-ui.mobile-wide-vp .quick-all-btn {
+    min-height: 64px;
+    font-size: 21px;
+    padding: 12px 18px;
+    border-radius: 14px;
+  }
+  body.mobile-ui.mobile-wide-vp .sec-box h4 { font-size: 19px; }
+  body.mobile-ui.mobile-wide-vp .ms-row {
+    padding: 8px 12px;
+    font-size: 19px;
+  }
+  body.mobile-ui.mobile-wide-vp .ms-date { font-size: 18px; }
+  body.mobile-ui.mobile-wide-vp .status-popover {
+    bottom: calc(124px + env(safe-area-inset-bottom)) !important;
+    max-height: calc(74dvh - 112px);
+    border-radius: 22px;
+  }
+  body.mobile-ui.mobile-wide-vp .pop-step {
+    min-height: 62px;
+    font-size: 21px;
+    padding: 12px 16px;
+  }
+  body.mobile-ui.mobile-wide-vp .hud-bottom {
+    left: 16px;
+    bottom: 20px;
+    padding: 10px 18px;
+    font-size: 20px;
+    border-radius: 12px;
+  }
+  body.mobile-ui.mobile-wide-vp .map-fab-stack {
+    right: 16px;
+    bottom: 20px;
+    gap: 12px;
+  }
+  body.mobile-ui.mobile-wide-vp .fab-btn {
+    width: 74px;
+    height: 74px;
+    border-radius: 18px;
+    font-size: 34px;
+  }
+  body.mobile-ui.mobile-wide-vp .btn-clear-filter-chip {
+    top: calc(106px + env(safe-area-inset-top));
+    font-size: 20px;
+    padding: 10px 18px;
+  }
+  body.mobile-ui.mobile-wide-vp .ui-toast {
+    top: calc(104px + env(safe-area-inset-top));
+    font-size: 21px;
+    padding: 12px 24px;
+    border-radius: 999px;
   }
 </style>
 </head>
@@ -1917,6 +2069,8 @@ function applyUiMode(mode, persist = false) {
   const wasMobile = document.body.classList.contains("mobile-ui");
   const useMobile = mode === "mobile" ? true : mode === "desktop" ? false : detectAutoMobileUI();
   document.body.classList.toggle("mobile-ui", useMobile);
+  const isWideMobileVp = useMobile && window.innerWidth >= 700;
+  document.body.classList.toggle("mobile-wide-vp", isWideMobileVp);
   if (wasMobile !== useMobile) {
     if (!useMobile) closeMobileSheet();
     resizeCanvas();
@@ -2471,6 +2625,8 @@ function getPreboreHatchPattern(pbCat) {
 
 function drawCompassAndScale(w, h) {
   if (w < 200 || h < 140) return;
+  const wideMob = document.body.classList.contains("mobile-wide-vp");
+  const uiScale = wideMob ? 1.65 : 1;
   const compact = isMobileViewport() || w < 520;
   const cardW = compact ? 112 : 124;
   const cardH = compact ? 54 : 58;
@@ -2478,6 +2634,11 @@ function drawCompassAndScale(w, h) {
   const y = 10;
 
   ctx.save();
+  if (wideMob) {
+    ctx.translate(w - 14, 14);
+    ctx.scale(uiScale, uiScale);
+    ctx.translate(-(w - 10), -10);
+  }
   ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
   ctx.strokeStyle = "rgba(148, 163, 184, 0.72)";
   ctx.lineWidth = 1.2;
@@ -2531,7 +2692,7 @@ function drawCompassAndScale(w, h) {
   let chosenM = 10;
   let bestDiff = Infinity;
   for (const m of candidates) {
-    const px = m * state.scale;
+    const px = (m * state.scale) / uiScale;
     if (px < 22 || px > (compact ? 64 : 74)) continue;
     const diff = Math.abs(px - targetPx);
     if (diff < bestDiff) {
@@ -2539,7 +2700,7 @@ function drawCompassAndScale(w, h) {
       chosenM = m;
     }
   }
-  const barPx = Math.max(22, Math.min(compact ? 64 : 74, chosenM * state.scale));
+  const barPx = Math.max(22, Math.min(compact ? 64 : 74, (chosenM * state.scale) / uiScale));
   const areaLeft = x + (compact ? 44 : 47);
   const areaW = cardW - (areaLeft - x) - 7;
   const bx0 = areaLeft + (areaW - barPx) / 2;
@@ -4995,7 +5156,12 @@ applyUiMode(savedUiMode || "auto", false);
 window.addEventListener("resize", () => {
   let manualMode = null;
   try { manualMode = localStorage.getItem(UI_MODE_STORAGE_KEY); } catch (e) {}
-  if (!manualMode) applyUiMode("auto", false);
+  if (!manualMode) {
+    applyUiMode("auto", false);
+  } else {
+    const useMobile = document.body.classList.contains("mobile-ui");
+    document.body.classList.toggle("mobile-wide-vp", useMobile && window.innerWidth >= 700);
+  }
   resizeCanvas();
 });
 if (typeof ResizeObserver !== "undefined") {
