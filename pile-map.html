@@ -2407,6 +2407,108 @@ function getPreboreHatchPattern(pbCat) {
     ctx.stroke();
     ctx.restore();
   }
+
+  // 6. Top-right North arrow & dynamic HK1980 metric scale bar
+  drawCompassAndScale(w, h);
+}
+
+function drawCompassAndScale(w, h) {
+  if (w < 200 || h < 140) return;
+  const compact = isMobileViewport() || w < 520;
+  const cardW = compact ? 112 : 124;
+  const cardH = compact ? 54 : 58;
+  const x = w - cardW - 10;
+  const y = 10;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.72)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, cardW, cardH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Left: Classic dual-tone North arrow
+  const nx = x + (compact ? 22 : 24);
+  const nyTop = y + (compact ? 18 : 19);
+  const nyBot = y + cardH - 10;
+  const nyMid = nyBot - 5;
+  const hw = 7;
+
+  ctx.font = `800 ${compact ? 11 : 12}px 'Inter', 'Segoe UI', sans-serif`;
+  ctx.fillStyle = "#0F243D";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("N", nx, y + 10.5);
+
+  // Left facet (navy)
+  ctx.beginPath();
+  ctx.moveTo(nx, nyTop);
+  ctx.lineTo(nx - hw, nyBot);
+  ctx.lineTo(nx, nyMid);
+  ctx.closePath();
+  ctx.fillStyle = "#0F243D";
+  ctx.fill();
+
+  // Right facet (red)
+  ctx.beginPath();
+  ctx.moveTo(nx, nyTop);
+  ctx.lineTo(nx + hw, nyBot);
+  ctx.lineTo(nx, nyMid);
+  ctx.closePath();
+  ctx.fillStyle = "#DC2626";
+  ctx.fill();
+
+  // Subtle center divider
+  ctx.beginPath();
+  ctx.moveTo(x + (compact ? 41 : 44), y + 8);
+  ctx.lineTo(x + (compact ? 41 : 44), y + cardH - 8);
+  ctx.strokeStyle = "rgba(203, 213, 225, 0.85)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Right: Dynamic HK1980 metric scale bar
+  const candidates = [1, 2, 5, 10, 20, 25, 50, 100];
+  const targetPx = compact ? 48 : 54;
+  let chosenM = 10;
+  let bestDiff = Infinity;
+  for (const m of candidates) {
+    const px = m * state.scale;
+    if (px < 22 || px > (compact ? 64 : 74)) continue;
+    const diff = Math.abs(px - targetPx);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      chosenM = m;
+    }
+  }
+  const barPx = Math.max(22, Math.min(compact ? 64 : 74, chosenM * state.scale));
+  const areaLeft = x + (compact ? 44 : 47);
+  const areaW = cardW - (areaLeft - x) - 7;
+  const bx0 = areaLeft + (areaW - barPx) / 2;
+  const bx1 = bx0 + barPx;
+  const by = y + (compact ? 31 : 33);
+
+  ctx.font = `700 ${compact ? 10.5 : 11}px Consolas, monospace`;
+  ctx.fillStyle = "#0F172A";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`${chosenM}m`, (bx0 + bx1) / 2, by - 4);
+
+  ctx.strokeStyle = "#0F243D";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(bx0, by - 3.5);
+  ctx.lineTo(bx0, by + 2);
+  ctx.lineTo(bx1, by + 2);
+  ctx.lineTo(bx1, by - 3.5);
+  ctx.stroke();
+
+  ctx.font = "600 8.5px Consolas, monospace";
+  ctx.fillStyle = "#64748B";
+  ctx.textBaseline = "top";
+  ctx.fillText("HK1980", (bx0 + bx1) / 2, by + 6);
+  ctx.restore();
 }
 
 function legendSvgIcon(meta) {
@@ -4717,6 +4819,27 @@ if (typeof ResizeObserver !== "undefined") {
 }
 resizeCanvas();
 fitToSite();
+try {
+  const urlPile = new URLSearchParams(window.location.search).get("pile");
+  if (urlPile) {
+    const targetId = normPileId(urlPile);
+    const target = pileById[targetId];
+    if (target) {
+      if (target.e !== null && target.n !== null) {
+        const cw = stage.clientWidth || window.innerWidth;
+        const ch = stage.clientHeight || window.innerHeight;
+        state.scale = isMobileViewport() ? 24 : 18;
+        state.tx = cw / 2 - (target.e - originE) * state.scale;
+        state.ty = ch * (isMobileViewport() ? 0.26 : 0.5) + (target.n - originN) * state.scale;
+        clampViewport();
+        state.pulsePileId = target.id;
+        state.pulseUntil = performance.now() + 3000;
+      }
+      openDrawer(target);
+      draw();
+    }
+  }
+} catch (e) {}
 </script>
 </body>
 </html>
