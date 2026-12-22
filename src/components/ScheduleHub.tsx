@@ -378,6 +378,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     const pbPilot = pbAll.filter((p) => p.pbCat?.includes('Pilot'));
     const pbDone = mergedPiles.filter(
       (p) =>
+        Boolean(p.pbDone) ||
         p.mergedStatus === 'Prebore Completed' ||
         (statusOrd(p.mergedStatus) >= statusOrd('Driven H Setting Out Inspection Completed') &&
           (Boolean(p.pbCat) || p.pbAct !== null || Boolean(p.dailyInfo?.hasPreboreCompleted)))
