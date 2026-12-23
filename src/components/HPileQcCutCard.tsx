@@ -14,6 +14,7 @@ import {
   findStockItem,
   getBitumenConflicts,
   getShoeConflicts,
+  isSampleStockItem,
   normalizeSerial,
   parseBatchSerialList,
   suggestNextOffcutSerial,
@@ -467,8 +468,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-extrabold text-slate-900">{row.serialNo}</span>
                       {st ? (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                        <span className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${isSampleStockItem(st) ? 'bg-purple-100 text-purple-950' : 'bg-emerald-50 text-emerald-800'}`}>
                           <Check className="h-3 w-3" />
+                          {isSampleStockItem(st) ? 'Sample -2m · ' : ''}
                           {st.lenM !== null ? `${st.lenM}m` : '-'} · {st.heat || '無爐號'}
                         </span>
                       ) : (
@@ -512,7 +514,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
       ) : subTab === 'shoe' ? (
         <div className="mt-3 space-y-3">
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-indigo-950">
-            收樁咀通常為底節 S1 工字，與黑油斜口互斥，系統會自動比對今日、歷史日報及 653 支總表
+            收樁咀通常為底節 S1 工字，與黑油斜口互斥，系統會自動比對今日、歷史日報及 {stockItems.length} 支總表
           </div>
 
           {/* Batch paste */}
@@ -603,8 +605,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-extrabold text-slate-900">{row.serialNo}</span>
                       {st ? (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                        <span className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${isSampleStockItem(st) ? 'bg-purple-100 text-purple-950' : 'bg-emerald-50 text-emerald-800'}`}>
                           <Check className="h-3 w-3" />
+                          {isSampleStockItem(st) ? 'Sample -2m · ' : ''}
                           {st.lenM !== null ? `${st.lenM}m` : '-'} · {st.heat || '無爐號'}
                         </span>
                       ) : (
@@ -835,7 +838,12 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                               className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
                             >
                               <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
-                              <span className="tabular-nums text-[10px] text-slate-600">
+                              <span className="flex items-center gap-1 tabular-nums text-[10px] text-slate-600">
+                                {isSampleStockItem(it) && (
+                                  <span className="rounded bg-purple-100 px-1 py-0.5 font-extrabold text-purple-900">
+                                    Sample -2m
+                                  </span>
+                                )}
                                 {it.lenM !== null ? `${it.lenM}m` : '-'}
                               </span>
                             </button>

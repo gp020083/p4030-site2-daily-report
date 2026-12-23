@@ -10,6 +10,7 @@ import {
   filterSerialCandidatesForPile,
   findSerialConflicts,
   findStockItem,
+  isSampleStockItem,
   normalizeSerial,
   type QcStatusRecord,
   type SerialUsageRecord,
@@ -278,6 +279,11 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                                     黑油
                                   </span>
                                 )}
+                                {isSampleStockItem(it) && (
+                                  <span className="rounded bg-purple-100 px-1 py-0.5 font-extrabold text-purple-900">
+                                    Sample -2m
+                                  </span>
+                                )}
                                 <span>
                                   {it.lenM !== null ? `${it.lenM}m` : '-'}
                                   {it.pileNo ? ` · ${it.pileNo}` : ' · 庫存'}
@@ -347,7 +353,8 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                       </span>
                     )}
                     {matchedStock && conflicts.length === 0 && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-700">
+                      <span className={`rounded px-1.5 py-0.5 font-mono font-semibold ${isSampleStockItem(matchedStock) ? 'bg-purple-100 text-purple-950' : 'bg-slate-100 text-slate-700'}`}>
+                        {isSampleStockItem(matchedStock) ? 'Sample -2m · ' : ''}
                         {matchedStock.lenM !== null ? `${matchedStock.lenM}m` : '-'} · {matchedStock.heat || '無爐號'}
                       </span>
                     )}

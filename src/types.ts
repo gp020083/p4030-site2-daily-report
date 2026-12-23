@@ -89,6 +89,9 @@ export interface HPileStockItem {
   shoe: string;
   bitumenDate: string;
   shoeWeldDate: string;
+  isSample?: boolean;
+  sampleCutM?: number;
+  origLenM?: number | null;
 }
 
 export interface MachineIdleNote {

@@ -406,6 +406,13 @@ export function normalizeSerial(raw: unknown): string {
     .replace(/\s+/g, '');
 }
 
+export function isSampleStockItem(it?: HPileStockItem | null): boolean {
+  if (!it) return false;
+  if (it.isSample) return true;
+  const rem = String(it.remark || '').toLowerCase();
+  return rem.includes('selected for testing') || rem.includes('sample');
+}
+
 export async function loadHPileStock(force = false): Promise<HPileStockItem[]> {
   if (cachedStockItems && !force) return cachedStockItems;
   const ts = Date.now();
@@ -416,16 +423,32 @@ export async function loadHPileStock(force = false): Promise<HPileStockItem[]> {
       if (!res.ok) continue;
       const json = (await res.json()) as { items?: HPileStockItem[] };
       if (json && Array.isArray(json.items) && json.items.length > 0) {
-        cachedStockItems = json.items.map((it) => ({
-          serial: normalizeSerial(it.serial),
-          heat: String(it.heat || '').trim(),
-          lenM: typeof it.lenM === 'number' && Number.isFinite(it.lenM) ? it.lenM : null,
-          remark: String(it.remark || '').trim(),
-          pileNo: it.pileNo ? normalizePileId(it.pileNo).replace(/^S2-/, '') : '',
-          shoe: String(it.shoe || '').trim(),
-          bitumenDate: String(it.bitumenDate || '').trim(),
-          shoeWeldDate: String(it.shoeWeldDate || '').trim(),
-        }));
+        cachedStockItems = json.items.map((it) => {
+          const remStr = String(it.remark || '').trim();
+          const lenVal = typeof it.lenM === 'number' && Number.isFinite(it.lenM) ? it.lenM : null;
+          const isSamp =
+            Boolean(it.isSample) ||
+            remStr.toLowerCase().includes('selected for testing') ||
+            remStr.toLowerCase().includes('sample');
+          return {
+            serial: normalizeSerial(it.serial),
+            heat: String(it.heat || '').trim(),
+            lenM: lenVal,
+            remark: remStr,
+            pileNo: it.pileNo ? normalizePileId(it.pileNo).replace(/^S2-/, '') : '',
+            shoe: String(it.shoe || '').trim(),
+            bitumenDate: String(it.bitumenDate || '').trim(),
+            shoeWeldDate: String(it.shoeWeldDate || '').trim(),
+            isSample: isSamp,
+            sampleCutM: isSamp ? (typeof it.sampleCutM === 'number' ? it.sampleCutM : 2) : 0,
+            origLenM:
+              typeof it.origLenM === 'number' && Number.isFinite(it.origLenM)
+                ? it.origLenM
+                : isSamp && lenVal !== null
+                  ? Number((lenVal + 2).toFixed(2))
+                  : lenVal,
+          };
+        });
         return cachedStockItems;
       }
     } catch {

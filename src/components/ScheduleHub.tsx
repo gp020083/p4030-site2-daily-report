@@ -10,7 +10,7 @@ import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type { CutHPileEntry, DailyReportState, HPileStockItem, HistoryRecord } from '../types';
 import { formatCutEntryParts } from '../utils/formatter';
 import { parseGlNumeric } from '../utils/settingOutParser';
-import { getRowDrivenSections, normalizeSerial } from '../utils/hpileStock';
+import { getRowDrivenSections, isSampleStockItem, normalizeSerial } from '../utils/hpileStock';
 
 export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt' | 'stock';
 
@@ -32,6 +32,7 @@ interface PileWeldRec {
 interface PileSetRec {
   date?: string;
   time?: string;
+  top?: number | null;
   fl?: number | null;
   cpcq?: number | null;
   set?: number | null;
@@ -51,6 +52,11 @@ export interface SchedulePileItem {
   shoe?: string;
   actLen?: number | null;
   gl?: number | null;
+  pileTop?: number | null;
+  pileToe?: number | null;
+  pdaTop?: number | null;
+  pdaToe?: number | null;
+  drivenDepth?: number | null;
   pbCat?: string;
   pbDone?: boolean;
   pbTent?: number | null;
@@ -87,6 +93,8 @@ interface DailySyncInfo {
   measuredGl?: number | null;
   measuredGlDate?: string;
   measuredGlKey?: string;
+  maxDrivenToDepth?: number;
+  dailyCuts?: Array<{ newSerial: string; cutLenM: number; date: string }>;
   settingOutDate?: string;
   settingOutType?: 'prebore' | 'driven';
   dailySections?: Record<string, { sec: string; serial: string; date: string }>;
@@ -100,6 +108,14 @@ interface MergedPileItem extends SchedulePileItem {
   upgradedByDaily: boolean;
   isDailyPendingSync: boolean;
   hasSummaryAsBuilt: boolean;
+  topLevel: number | null;
+  toeLevel: number | null;
+  levelSource: 'Final Set' | 'Pre-Set' | '推算' | '';
+  origSetTop: number | null;
+  origSetLabel: string;
+  headCutM: number;
+  dailyExtraHeadCutM: number;
+  effectiveActLen: number | null;
 }
 
 const GH_PAGES_SCHEDULES_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-schedules.json';
@@ -216,7 +232,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [zoneFilter, setZoneFilter] = useState<string>('ALL');
   const [pbFilter, setPbFilter] = useState<'all' | 'refusal' | 'pilot' | 'pending' | 'done'>('all');
   const [abFilter, setAbFilter] = useState<'records' | 'pending_sync' | 'pb_done' | 'driving' | 'preset' | 'final' | 'all'>('records');
-  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'shoe' | 'offcut' | 'conflict'>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'shoe' | 'offcut' | 'sample' | 'conflict'>('all');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards'
   );
@@ -273,11 +289,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     scanRep(currentDraft);
 
     let conflictCount = 0;
+    let sampleCount = 0;
     for (const it of stockItems) {
       const ser = normalizeSerial(it.serial);
       const hasBb = Boolean(it.bitumenDate || dailyBbMap.get(ser));
       const hasShoe = Boolean(it.shoeWeldDate || it.shoe.toUpperCase() === 'Y' || dailyShoeMap.get(ser));
       if (hasBb && hasShoe) conflictCount += 1;
+      if (isSampleStockItem(it)) sampleCount += 1;
     }
 
     const mergedStock = stockItems.filter((it) => {
@@ -287,11 +305,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       const shoeVal = it.shoeWeldDate || (it.shoe.toUpperCase() === 'Y' ? 'Y' : '') || dailyShoeMap.get(ser) || '';
       const hasQcConflict = Boolean(bbVal && shoeVal);
       const isOffcut = it.serial.includes('-') || it.remark.toLowerCase().includes('cut');
+      const isSample = isSampleStockItem(it);
       if (stockFilter === 'available' && usedPile) return false;
       if (stockFilter === 'used' && !usedPile) return false;
       if (stockFilter === 'bitumen' && !bbVal) return false;
       if (stockFilter === 'shoe' && !shoeVal) return false;
       if (stockFilter === 'offcut' && !isOffcut) return false;
+      if (stockFilter === 'sample' && !isSample) return false;
       if (stockFilter === 'conflict' && !hasQcConflict) return false;
       if (q) {
         const hay = `${it.serial} ${it.heat} ${usedPile} ${it.remark}`.toUpperCase();
@@ -299,7 +319,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       }
       return true;
     });
-    return { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock, conflictCount };
+    return { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock, conflictCount, sampleCount };
   }, [stockItems, history, currentDraft, search, stockFilter]);
 
   const loadSchedules = async (force = false) => {
@@ -405,6 +425,14 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             }
           }
           if (grp.section === 'Driven H-Pile') {
+            const target = map[pid];
+            const tDepNum = parseFloat(tDep);
+            if (Number.isFinite(tDepNum) && tDepNum > 0) {
+              target.maxDrivenToDepth =
+                target.maxDrivenToDepth !== undefined
+                  ? Math.max(target.maxDrivenToDepth, tDepNum)
+                  : tDepNum;
+            }
             const dsList = getRowDrivenSections(row);
             if (dsList.length > 0) {
               const target = map[pid];
@@ -543,6 +571,38 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           }
         }
       }
+
+      const cutRows = Array.isArray(rep.cutHPileRows) ? rep.cutHPileRows : [];
+      for (const crow of cutRows) {
+        if (crow.sourceType !== 'pile') continue;
+        const srcPid = normPileId(crow.sourcePileNo);
+        const clNum = parseFloat(String(crow.cutLenM ?? ''));
+        if (!srcPid || !Number.isFinite(clNum) || clNum <= 0) continue;
+        if (!map[srcPid]) {
+          map[srcPid] = {
+            pileId: srcPid,
+            bestStatus: '',
+            bestOrder: 0,
+            hasPreboreCompleted: false,
+            date: reportDate,
+            machine: '',
+            fromDepth: '',
+            toDepth: '',
+            section: '斬工字',
+            source: sourceLabel,
+            rawStatus: 'cut_head',
+            entriesCount: 1,
+            dailyCuts: [],
+            _latestKey: '',
+          };
+        }
+        if (!map[srcPid].dailyCuts) map[srcPid].dailyCuts = [];
+        map[srcPid].dailyCuts!.push({
+          newSerial: normalizeSerial(crow.newSerial),
+          cutLenM: clNum,
+          date: reportDate,
+        });
+      }
     };
     for (const h of history) {
       ingest(h.state, '歷史日報');
@@ -552,6 +612,15 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   }, [history, currentDraft]);
 
   const summaryGenDate = useMemo(() => parseGeneratedIsoDate(payload?.generatedAt || ''), [payload]);
+
+  const summaryCutSerialSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of stockItems) {
+      const s = normalizeSerial(it.serial);
+      if (s.includes('-')) set.add(s);
+    }
+    return set;
+  }, [stockItems]);
 
   const mergedPiles = useMemo<MergedPileItem[]>(() => {
     if (!payload) return [];
@@ -574,6 +643,84 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       const isDailyPendingSync = Boolean(
         di && (upgradedByDaily || (summaryGenDate && di.date > summaryGenDate))
       );
+
+      // Unified As-Built Pile Top & Toe calculation (Toe + Latest Effective Length)
+      const effectiveGl =
+        di?.measuredGl !== null && di?.measuredGl !== undefined && Number.isFinite(di.measuredGl)
+          ? di.measuredGl
+          : p.gl !== null && p.gl !== undefined && Number.isFinite(Number(p.gl))
+            ? Number(p.gl)
+            : null;
+      let dailyExtraHeadCutM = 0;
+      if (di?.dailyCuts && di.dailyCuts.length > 0) {
+        for (const c of di.dailyCuts) {
+          if (c.newSerial && summaryCutSerialSet.has(c.newSerial)) continue;
+          if (c.cutLenM > 0) dailyExtraHeadCutM += c.cutLenM;
+        }
+      }
+      dailyExtraHeadCutM = Number(dailyExtraHeadCutM.toFixed(2));
+      const rawActLen = p.actLen !== null && p.actLen !== undefined && Number.isFinite(Number(p.actLen))
+        ? Number(p.actLen)
+        : null;
+      const effectiveActLen =
+        rawActLen !== null ? Math.max(0, Number((rawActLen - dailyExtraHeadCutM).toFixed(2))) : null;
+      const dhDepth =
+        p.drivenDepth !== null && p.drivenDepth !== undefined && Number.isFinite(Number(p.drivenDepth))
+          ? Number(p.drivenDepth)
+          : null;
+      const dailyDepth =
+        di?.maxDrivenToDepth !== undefined && Number.isFinite(di.maxDrivenToDepth) ? di.maxDrivenToDepth : null;
+      const latestDepth =
+        dhDepth !== null && dailyDepth !== null
+          ? Math.max(dhDepth, dailyDepth)
+          : dailyDepth !== null
+            ? dailyDepth
+            : dhDepth;
+
+      let toeLevel: number | null = null;
+      let levelSource: 'Final Set' | 'Pre-Set' | '推算' | '' = '';
+      if (p.pileToe !== null && p.pileToe !== undefined && Number.isFinite(Number(p.pileToe))) {
+        toeLevel = Number(p.pileToe);
+        levelSource = 'Final Set';
+      } else if (p.fs?.fl !== null && p.fs?.fl !== undefined && Number.isFinite(Number(p.fs.fl))) {
+        toeLevel = Number(p.fs.fl);
+        levelSource = 'Final Set';
+      } else if (p.pfs?.fl !== null && p.pfs?.fl !== undefined && Number.isFinite(Number(p.pfs.fl))) {
+        toeLevel = Number(p.pfs.fl);
+        levelSource = 'Pre-Set';
+      } else if (effectiveGl !== null && latestDepth !== null && latestDepth > 0) {
+        toeLevel = Number((effectiveGl - latestDepth).toFixed(3));
+        levelSource = '推算';
+      }
+
+      let topLevel: number | null = null;
+      if (toeLevel !== null && effectiveActLen !== null && effectiveActLen > 0) {
+        topLevel = Number((toeLevel + effectiveActLen).toFixed(3));
+      } else if (p.pileTop !== null && p.pileTop !== undefined && Number.isFinite(Number(p.pileTop))) {
+        topLevel = Number((Number(p.pileTop) - dailyExtraHeadCutM).toFixed(3));
+      } else if (p.fs?.top !== null && p.fs?.top !== undefined && Number.isFinite(Number(p.fs.top))) {
+        topLevel = Number((Number(p.fs.top) - dailyExtraHeadCutM).toFixed(3));
+      } else if (p.pfs?.top !== null && p.pfs?.top !== undefined && Number.isFinite(Number(p.pfs.top))) {
+        topLevel = Number((Number(p.pfs.top) - dailyExtraHeadCutM).toFixed(3));
+      }
+
+      const origSetTop =
+        p.fs?.top !== null && p.fs?.top !== undefined && Number.isFinite(Number(p.fs.top))
+          ? Number(p.fs.top)
+          : p.pfs?.top !== null && p.pfs?.top !== undefined && Number.isFinite(Number(p.pfs.top))
+            ? Number(p.pfs.top)
+            : null;
+      const origSetLabel =
+        p.fs?.top !== null && p.fs?.top !== undefined && Number.isFinite(Number(p.fs.top))
+          ? 'Final Set'
+          : p.pfs?.top !== null && p.pfs?.top !== undefined && Number.isFinite(Number(p.pfs.top))
+            ? 'Pre-Set'
+            : '';
+      const headCutM =
+        origSetTop !== null && topLevel !== null && origSetTop - topLevel >= 0.02
+          ? Number((origSetTop - topLevel).toFixed(2))
+          : 0;
+
       return {
         ...p,
         baseStatus,
@@ -582,9 +729,17 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         upgradedByDaily,
         isDailyPendingSync,
         hasSummaryAsBuilt,
+        topLevel,
+        toeLevel,
+        levelSource,
+        origSetTop,
+        origSetLabel,
+        headCutM,
+        dailyExtraHeadCutM,
+        effectiveActLen,
       };
     });
-  }, [payload, dailyMap, summaryGenDate]);
+  }, [payload, dailyMap, summaryGenDate, summaryCutSerialSet]);
 
   const zones = useMemo(() => {
     const s = new Set<string>();
@@ -852,7 +1007,35 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             <span className="text-slate-500">Zone</span><span>{p.zone || '-'}</span>
             <span className="text-slate-500">Size</span><span>{p.size || '-'}</span>
             <span className="text-slate-500">Cut-off / TFL</span><span>{fmtNum(p.cutOff)} / {fmtNum(p.tfl)} mPD</span>
-            <span className="text-slate-500">Est. / Actual</span><span>{fmtNum(p.estLen)} / {fmtNum(p.actLen)} m</span>
+            <span className="text-slate-500">Est. / Actual</span><span>{fmtNum(p.estLen)} / {fmtNum(p.effectiveActLen ?? p.actLen)} m</span>
+            {(p.topLevel !== null || p.toeLevel !== null) && (
+              <>
+                <span className="text-slate-500">Pile Top</span>
+                <span className="font-bold text-teal-900">
+                  {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)} mPD` : '-'}
+                  {p.levelSource ? ` · ${p.levelSource}` : ''}
+                </span>
+                <span className="text-slate-500">Pile Toe</span>
+                <span className="font-bold text-teal-900">
+                  {p.toeLevel !== null ? `${p.toeLevel >= 0 ? '+' : ''}${p.toeLevel.toFixed(3)} mPD` : '-'}
+                  {p.levelSource ? ` · ${p.levelSource}` : ''}
+                </span>
+              </>
+            )}
+            {p.headCutM > 0 && (
+              <>
+                <span className="text-slate-500">斬樁頭對照</span>
+                <span className="font-bold text-amber-800">
+                  原 {p.origSetLabel} {p.origSetTop !== null ? `${p.origSetTop >= 0 ? '+' : ''}${p.origSetTop.toFixed(3)}` : '-'} · 已斬頭 {p.headCutM.toFixed(2)}m
+                </span>
+              </>
+            )}
+            {p.dailyExtraHeadCutM > 0 && (
+              <>
+                <span className="text-slate-500">Daily 斬頭</span>
+                <span className="font-bold text-amber-800">-{p.dailyExtraHeadCutM.toFixed(2)}m</span>
+              </>
+            )}
             <span className="text-slate-500">Ground G.L.</span>
             <span>
               {p.dailyInfo?.measuredGl !== null && p.dailyInfo?.measuredGl !== undefined
@@ -1141,6 +1324,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 { k: 'bitumen', label: '已收黑油' },
                 { k: 'shoe', label: '已收樁咀' },
                 { k: 'offcut', label: '斬工字餘料' },
+                { k: 'sample', label: `取樣 -2m ${stockComputed.sampleCount}` },
               ] as const
             ).map((f) => (
               <button
@@ -1151,8 +1335,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   stockFilter === f.k
                     ? f.k === 'shoe'
                       ? 'border-indigo-700 bg-indigo-700 text-white'
-                      : 'border-teal-700 bg-teal-700 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      : f.k === 'sample'
+                        ? 'border-purple-700 bg-purple-700 text-white'
+                        : 'border-teal-700 bg-teal-700 text-white'
+                    : f.k === 'sample'
+                      ? 'border-purple-200 bg-purple-50 text-purple-900 hover:bg-purple-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 {f.label}
@@ -1256,14 +1444,20 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       const stockShoeText = it.shoeWeldDate || (it.shoe.toUpperCase() === 'Y' ? '已裝 Y' : '');
                       const shoeText = stockShoeText || (dShoe ? `Daily ${dShoe}` : '');
                       const hasQcConflict = Boolean(bbText && shoeText);
+                      const isSample = isSampleStockItem(it);
                       return (
                         <tr
                           key={it.serial}
-                          className={`border-b border-slate-100 hover:bg-slate-50 ${hasQcConflict ? 'bg-rose-50/80' : ''}`}
+                          className={`border-b border-slate-100 hover:bg-slate-50 ${hasQcConflict ? 'bg-rose-50/80' : isSample ? 'bg-purple-50/75' : ''}`}
                         >
                           <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span>{it.serial}</span>
+                              {isSample && (
+                                <span className="rounded bg-purple-700 px-1.5 py-0.5 font-sans text-[10px] font-extrabold text-white">
+                                  Sample -2m
+                                </span>
+                              )}
                               {hasQcConflict && (
                                 <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 font-sans text-[10px] font-extrabold text-white">
                                   <TriangleAlert className="h-3 w-3" />
@@ -1273,7 +1467,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             </div>
                           </td>
                           <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{it.heat || '-'}</td>
-                          <td className="px-2.5 py-2 text-right font-mono font-bold">{it.lenM !== null ? it.lenM.toFixed(2) : '-'}</td>
+                          <td className="px-2.5 py-2 text-right font-mono font-bold">
+                            <div className={isSample ? 'text-purple-900' : ''}>{it.lenM !== null ? it.lenM.toFixed(2) : '-'}</div>
+                            {isSample && <div className="font-sans text-[9.5px] font-extrabold text-purple-700">已減2m</div>}
+                          </td>
                           <td className="px-2.5 py-2 font-mono text-[11px]">
                             {it.pileNo ? (
                               <span className="rounded bg-slate-200 px-1.5 py-0.5 font-bold text-slate-800">{it.pileNo}</span>
@@ -1379,18 +1576,28 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       )}
 
                       {subTab === 'asbuilt' && (
-                        <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-xs">
+                        <div className="grid grid-cols-2 gap-2 pt-0.5 font-mono text-xs sm:grid-cols-4">
                           <div>
                             <div className="text-[10px] font-sans font-semibold text-slate-500">實打 m</div>
-                            <div className="font-bold text-slate-900">{fmtNum(p.actLen)}</div>
+                            <div className="font-bold text-slate-900">{fmtNum(p.effectiveActLen ?? p.actLen)}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">樁頂 Top mPD</div>
+                            <div className="font-bold text-teal-800">
+                              {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}` : '-'}
+                              {p.levelSource && <span className="ml-1 font-sans text-[9.5px] font-semibold text-slate-500">{p.levelSource}</span>}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">樁底 Toe mPD</div>
+                            <div className="font-bold text-teal-800">
+                              {p.toeLevel !== null ? `${p.toeLevel >= 0 ? '+' : ''}${p.toeLevel.toFixed(3)}` : '-'}
+                              {p.headCutM > 0 && <span className="ml-1 rounded bg-amber-100 px-1 font-sans text-[9px] font-extrabold text-amber-800">已斬頭</span>}
+                            </div>
                           </div>
                           <div>
                             <div className="text-[10px] font-sans font-semibold text-slate-500">實鑽底 mPD</div>
                             <div className="font-bold text-violet-800">{fmtNum(p.pbAct)}</div>
-                          </div>
-                          <div>
-                            <div className="text-[10px] font-sans font-semibold text-slate-500">最新 Daily</div>
-                            <div className="font-bold text-sky-800">{p.dailyInfo ? p.dailyInfo.date.slice(5) : '-'}</div>
                           </div>
                         </div>
                       )}
@@ -1443,6 +1650,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                     <>
                       <th className="px-2.5 py-2.5">來源</th>
                       <th className="px-2.5 py-2.5 text-right">實打 m</th>
+                      <th className="px-2.5 py-2.5 text-right">樁頂 Top mPD</th>
+                      <th className="px-2.5 py-2.5 text-right">樁底 Toe mPD</th>
                       <th className="px-2.5 py-2.5 text-right">實鑽底 mPD</th>
                       <th className="px-2.5 py-2.5">節數 Serial</th>
                       <th className="px-2.5 py-2.5">Pre-Set / Final Set</th>
@@ -1455,7 +1664,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <tbody>
                 {displayedPiles.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-10 text-center text-sm font-semibold text-slate-500">
+                    <td colSpan={12} className="px-4 py-10 text-center text-sm font-semibold text-slate-500">
                       找不到符合條件的樁號紀錄
                     </td>
                   </tr>
@@ -1508,7 +1717,33 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                           {subTab === 'asbuilt' && (
                             <>
                               <td className="px-2.5 py-2">{renderSourceBadges(p)}</td>
-                              <td className="px-2.5 py-2 text-right font-mono font-bold">{fmtNum(p.actLen)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold">{fmtNum(p.effectiveActLen ?? p.actLen)}</td>
+                              <td className="px-2.5 py-2 text-right font-mono">
+                                {p.topLevel !== null ? (
+                                  <div className="flex flex-col items-end">
+                                    <span className="font-bold text-teal-900">{`${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}`}</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <span className={`rounded px-1 font-sans text-[9.5px] font-bold ${
+                                        p.levelSource === 'Final Set'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : p.levelSource === 'Pre-Set'
+                                            ? 'bg-cyan-100 text-cyan-800'
+                                            : 'bg-slate-200 text-slate-700'
+                                      }`}>
+                                        {p.levelSource === 'Final Set' ? 'Final' : p.levelSource}
+                                      </span>
+                                      {p.headCutM > 0 && (
+                                        <span className="rounded bg-amber-100 px-1 font-sans text-[9px] font-extrabold text-amber-800">
+                                          已斬頭
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                ) : '-'}
+                              </td>
+                              <td className="px-2.5 py-2 text-right font-mono font-bold text-teal-900">
+                                {p.toeLevel !== null ? `${p.toeLevel >= 0 ? '+' : ''}${p.toeLevel.toFixed(3)}` : '-'}
+                              </td>
                               <td className="px-2.5 py-2 text-right font-mono font-bold text-violet-800">{fmtNum(p.pbAct)}</td>
                               <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{secTxt}</td>
                               <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{setTxt}</td>
@@ -1530,7 +1765,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         </tr>
                         {isOpen && (
                           <tr>
-                            <td colSpan={10} className="p-0">
+                            <td colSpan={12} className="p-0">
                               {renderExpandedDetails(p)}
                             </td>
                           </tr>

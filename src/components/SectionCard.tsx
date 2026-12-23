@@ -13,6 +13,7 @@ import {
   findStockItem,
   getRowDrivenSections,
   inferDrivenSectionsForDepth,
+  isSampleStockItem,
   normalizeSerial,
   resolveExpectedShoeMode,
   resolveKnownSectionLengthM,
@@ -842,6 +843,11 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                                                 {expectedShoe === 'required' ? '黑油 · 勿用' : '黑油'}
                                               </span>
                                             )}
+                                            {isSampleStockItem(it) && (
+                                              <span className="rounded bg-purple-100 px-1 py-0.5 font-extrabold text-purple-900">
+                                                Sample -2m
+                                              </span>
+                                            )}
                                             {it.lenM !== null && (
                                               <span className="tabular-nums text-slate-600">{it.lenM}m</span>
                                             )}
@@ -863,7 +869,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                               </div>
 
                               {matchedStock && conflicts.length === 0 && (
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                                <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${isSampleStockItem(matchedStock) ? 'bg-purple-100 text-purple-950' : 'bg-slate-100 text-slate-700'}`}>
+                                  {isSampleStockItem(matchedStock) ? 'Sample -2m · ' : ''}
                                   {matchedStock.lenM !== null ? `${matchedStock.lenM}m` : '-'} · {matchedStock.heat || '無爐號'}
                                   {matchedStock.bitumenDate ? ` · 黑油 ${matchedStock.bitumenDate}` : ''}
                                 </span>
