@@ -1,5 +1,4 @@
 import type {
-  BitumenBevelEntry,
   CutHPileEntry,
   DailyReportState,
   MachineIdleNote,
@@ -359,12 +358,6 @@ function formatSplicingBlock(
   return lines;
 }
 
-function formatBitumenScopeLabel(scope: BitumenBevelEntry['scope']): string {
-  if (scope === 'bitumen') return '僅收黑油';
-  if (scope === 'bevel') return '僅收斜口';
-  return '黑油及斜口';
-}
-
 export interface FormattedCutParts {
   parentSerial: string;
   newSerial: string;
@@ -689,12 +682,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     if (validBitumen.length > 0) {
       lines.push(`*${nextSec}. 收黑油及斜口*`);
       lines.push(`今日驗收：${validBitumen.length}支`);
-      for (const sc of ['both', 'bitumen', 'bevel'] as const) {
-        const grp = validBitumen.filter((r) => r.scope === sc);
-        if (grp.length > 0) {
-          lines.push(`• ${formatBitumenScopeLabel(sc)} ${grp.length}支：${grp.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
-        }
-      }
+      lines.push(`• 黑油及斜口 ${validBitumen.length}支：${validBitumen.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
       lines.push('');
       nextSec += 1;
     }

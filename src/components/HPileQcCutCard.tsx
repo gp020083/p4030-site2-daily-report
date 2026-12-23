@@ -5,7 +5,6 @@ import { Trash } from 'pulsoicon-react/icons/trash';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type {
   BitumenBevelEntry,
-  BitumenCheckScope,
   CutHPileEntry,
   HPileStockItem,
   PileShoeEntry,
@@ -40,12 +39,6 @@ interface HPileQcCutCardProps {
   onShowToast?: (msg: string) => void;
 }
 
-const SCOPE_OPTIONS: Array<{ key: BitumenCheckScope; label: string }> = [
-  { key: 'both', label: '黑油及斜口' },
-  { key: 'bitumen', label: '僅收黑油' },
-  { key: 'bevel', label: '僅收斜口' },
-];
-
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -73,7 +66,6 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   onShowToast,
 }) => {
   const [subTab, setSubTab] = useState<'bitumen' | 'shoe' | 'cut'>('bitumen');
-  const [batchScope, setBatchScope] = useState<BitumenCheckScope>('both');
   const [batchText, setBatchText] = useState('');
   const [quickSerial, setQuickSerial] = useState('');
   const [shoeBatchText, setShoeBatchText] = useState('');
@@ -93,42 +85,44 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
     [parsedShoeBatchSerials, qcMap]
   );
 
-  const mergeBitumenSerials = (serials: string[], scope: BitumenCheckScope) => {
+  const mergeBitumenSerials = (serials: string[]) => {
     const clean = serials.map(normalizeSerial).filter(Boolean);
     if (clean.length === 0) return;
     const next = [...bitumenRows];
     let added = 0;
-    let updated = 0;
+    let existed = 0;
     let conflicts = 0;
     for (const s of clean) {
       if (getBitumenConflicts(s, qcMap).length > 0) conflicts += 1;
       const idx = next.findIndex((r) => normalizeSerial(r.serialNo) === s);
       if (idx >= 0) {
-        next[idx] = { ...next[idx], scope };
-        updated += 1;
+        if (next[idx].scope !== 'both') {
+          next[idx] = { ...next[idx], scope: 'both' };
+        }
+        existed += 1;
       } else {
-        next.push({ id: makeId('bb'), serialNo: s, scope });
+        next.push({ id: makeId('bb'), serialNo: s, scope: 'both' });
         added += 1;
       }
     }
     onChangeBitumenRows(next);
     const parts: string[] = [];
     if (added > 0) parts.push(`新增 ${added} 支`);
-    if (updated > 0) parts.push(`更新 ${updated} 支`);
+    if (existed > 0) parts.push(`略過重複 ${existed} 支`);
     const warnSuffix = conflicts > 0 ? `，注意其中 ${conflicts} 支與收樁咀衝突，請核對紅字警示` : '';
     onShowToast?.(`收黑油及斜口已${parts.join('、')}${warnSuffix}`);
   };
 
   const handleBatchAddBitumen = () => {
     if (parsedBatchSerials.length === 0) return;
-    mergeBitumenSerials(parsedBatchSerials, batchScope);
+    mergeBitumenSerials(parsedBatchSerials);
     setBatchText('');
   };
 
   const handleQuickAddBitumen = () => {
     const s = normalizeSerial(quickSerial);
     if (!s) return;
-    mergeBitumenSerials([s], batchScope);
+    mergeBitumenSerials([s]);
     setQuickSerial('');
   };
 
@@ -381,23 +375,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
 
       {subTab === 'bitumen' ? (
         <div className="mt-3 space-y-3">
-          {/* Scope pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-bold text-slate-600">檢查項目：</span>
-            {SCOPE_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setBatchScope(opt.key)}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                  batchScope === opt.key
-                    ? 'border-teal-700 bg-teal-700 text-white'
-                    : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          {/* Unified bitumen & bevel banner */}
+          <div className="rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2 text-[11px] font-semibold text-teal-950">
+            黑油及斜口一併驗收，與收樁咀互斥，系統會自動比對今日、歷史日報及 {stockItems.length} 支總表
           </div>
 
           {/* Batch paste */}
@@ -511,23 +491,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <select
-                        value={row.scope}
-                        onChange={(e) =>
-                          onChangeBitumenRows(
-                            bitumenRows.map((r) =>
-                              r.id === row.id ? { ...r, scope: e.target.value as BitumenCheckScope } : r
-                            )
-                          )
-                        }
-                        className="rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2 py-1 text-[11px] font-bold text-slate-800 outline-none"
-                      >
-                        {SCOPE_OPTIONS.map((o) => (
-                          <option key={o.key} value={o.key}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
+                      <span className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-[11px] font-bold text-teal-900">
+                        黑油及斜口
+                      </span>
                       <button
                         type="button"
                         onClick={() => onChangeBitumenRows(bitumenRows.filter((r) => r.id !== row.id))}

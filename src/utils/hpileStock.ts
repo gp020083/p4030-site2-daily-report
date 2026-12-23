@@ -24,6 +24,13 @@ export interface KnownSectionRecord {
   serial: string;
   source: string;
   date?: string;
+  lenM?: number | null;
+}
+
+export interface InferredDrivenSection {
+  sectionNo: 'S1' | 'S2' | 'S3' | 'S4';
+  serialNo: string;
+  lenM: number;
 }
 
 export function getRowDrivenSections(row: PileEntryRow): DrivenSectionEntry[] {
@@ -51,7 +58,7 @@ export async function loadScheduleSectionsMap(force = false): Promise<Record<str
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) continue;
       const json = (await res.json()) as {
-        piles?: Array<{ id?: string; sections?: Array<{ sec?: string; serial?: string; date?: string }> }>;
+        piles?: Array<{ id?: string; sections?: Array<{ sec?: string; serial?: string; date?: string; len?: number }> }>;
       };
       if (json && Array.isArray(json.piles)) {
         const out: Record<string, KnownSectionRecord[]> = {};
@@ -63,7 +70,8 @@ export async function loadScheduleSectionsMap(force = false): Promise<Record<str
             const secNorm = String(s.sec || '').trim().toUpperCase().replace(/^H/, 'S');
             const serNorm = normalizeSerial(s.serial);
             if (!secNorm && !serNorm) continue;
-            recs.push({ sec: secNorm, serial: serNorm, source: 'Summary', date: String(s.date || '').trim() });
+            const lenM = typeof s.len === 'number' && Number.isFinite(s.len) && s.len > 0 ? s.len : null;
+            recs.push({ sec: secNorm, serial: serNorm, source: 'Summary', date: String(s.date || '').trim(), lenM });
           }
           if (recs.length > 0) out[pid] = recs;
         }
@@ -93,8 +101,17 @@ export function buildPileKnownSectionsMap(
     if (!map.has(pid)) map.set(pid, new Map());
     const inner = map.get(pid)!;
     const prev = inner.get(key);
+    const incomingLen = typeof rec.lenM === 'number' && Number.isFinite(rec.lenM) && rec.lenM > 0 ? rec.lenM : null;
     if (!prev || (!prev.serial && ser)) {
-      inner.set(key, { sec, serial: ser, source: rec.source, date: rec.date });
+      inner.set(key, {
+        sec,
+        serial: ser,
+        source: rec.source,
+        date: rec.date,
+        lenM: incomingLen ?? prev?.lenM ?? null,
+      });
+    } else if (prev.lenM == null && incomingLen != null) {
+      inner.set(key, { ...prev, lenM: incomingLen });
     }
   };
 
@@ -135,6 +152,98 @@ export function buildPileKnownSectionsMap(
   const out: Record<string, KnownSectionRecord[]> = {};
   for (const [pid, inner] of map.entries()) {
     out[pid] = Array.from(inner.values()).sort((a, b) => a.sec.localeCompare(b.sec));
+  }
+  return out;
+}
+
+export function resolveKnownSectionLengthM(
+  rec: KnownSectionRecord | undefined,
+  stockItems: HPileStockItem[]
+): number | null {
+  if (typeof rec?.lenM === 'number' && Number.isFinite(rec.lenM) && rec.lenM > 0) {
+    return rec.lenM;
+  }
+  if (rec?.serial) {
+    const st = findStockItem(rec.serial, stockItems);
+    if (st && typeof st.lenM === 'number' && Number.isFinite(st.lenM) && st.lenM > 0) {
+      return st.lenM;
+    }
+  }
+  return null;
+}
+
+export function inferDrivenSectionsForDepth(
+  pileNo: string,
+  fromDepthRaw: string,
+  toDepthRaw: string,
+  pileKnownSections: Record<string, KnownSectionRecord[]>,
+  stockItems: HPileStockItem[]
+): InferredDrivenSection[] {
+  const SECTIONS = ['S1', 'S2', 'S3', 'S4'] as const;
+  const DEFAULT_SECTION_LEN = 12.0;
+  const STICKUP_TOL = 0.8;
+  const UNRECORDED_NEXT_EXTRA_TOL = 0.5;
+  const RECORDED_NEXT_EXTRA_TOL = 0.05;
+
+  const fromStr = String(fromDepthRaw || '').trim();
+  const toStr = String(toDepthRaw || '').trim();
+  const fromNum = fromStr === '' ? NaN : Number.parseFloat(fromStr);
+  const toNum = toStr === '' ? NaN : Number.parseFloat(toStr);
+
+  if (!String(pileNo || '').trim() && !Number.isFinite(toNum) && (!Number.isFinite(fromNum) || fromNum <= 0)) {
+    return [];
+  }
+
+  const fromVal = Number.isFinite(fromNum) ? Math.max(0, fromNum) : 0;
+  const normPileKey = normalizePileId(pileNo).replace(/^S2-/, '');
+  const knownList = normPileKey ? pileKnownSections[normPileKey] || [] : [];
+  const knownBySec = new Map<string, KnownSectionRecord>();
+  for (const k of knownList) {
+    const secKey = String(k.sec || '').trim().toUpperCase().replace(/^H/, 'S');
+    if (secKey === 'S1' || secKey === 'S2' || secKey === 'S3' || secKey === 'S4') {
+      knownBySec.set(secKey, k);
+    }
+  }
+
+  const lens: number[] = [];
+  const cum: number[] = [];
+  let running = 0;
+  for (const sec of SECTIONS) {
+    const len = resolveKnownSectionLengthM(knownBySec.get(sec), stockItems) ?? DEFAULT_SECTION_LEN;
+    lens.push(len);
+    running += len;
+    cum.push(running);
+  }
+
+  let startIdx = 3;
+  for (let i = 0; i < 4; i += 1) {
+    if (fromVal < cum[i] - STICKUP_TOL) {
+      startIdx = i;
+      break;
+    }
+  }
+
+  let endIdx = startIdx;
+  if (Number.isFinite(toNum) && toNum > fromVal) {
+    for (let i = startIdx; i <= 2; i += 1) {
+      const nextKnown = knownBySec.has(SECTIONS[i + 1]);
+      const threshold = cum[i] + (nextKnown ? RECORDED_NEXT_EXTRA_TOL : UNRECORDED_NEXT_EXTRA_TOL);
+      if (toNum > threshold) {
+        endIdx = i + 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  const out: InferredDrivenSection[] = [];
+  for (let i = startIdx; i <= endIdx; i += 1) {
+    const sec = SECTIONS[i];
+    out.push({
+      sectionNo: sec,
+      serialNo: normalizeSerial(knownBySec.get(sec)?.serial),
+      lenM: lens[i],
+    });
   }
   return out;
 }

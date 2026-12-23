@@ -31,6 +31,7 @@ export interface PileEntryRow {
   toDepth: string;
   status: PileStatus;
   fromAutoFilled?: boolean;
+  sectionsAutoFilled?: boolean;
   sectionNo?: 'S1' | 'S2' | 'S3' | 'S4' | '';
   serialNo?: string;
   drivenSections?: DrivenSectionEntry[];
@@ -49,6 +50,7 @@ export interface SplicingNdtEntry {
   remark?: string;
 }
 
+// Keep legacy union values for backward compatibility with stored history; UI always writes 'both'.
 export type BitumenCheckScope = 'both' | 'bitumen' | 'bevel';
 
 export interface BitumenBevelEntry {

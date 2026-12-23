@@ -11,8 +11,10 @@ import {
   findSerialConflicts,
   findStockItem,
   getRowDrivenSections,
+  inferDrivenSectionsForDepth,
   normalizeSerial,
   resolveExpectedShoeMode,
+  resolveKnownSectionLengthM,
   type KnownSectionRecord,
   type QcStatusRecord,
   type SerialUsageRecord,
@@ -108,6 +110,48 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   const accent = ACCENT_MAP[accentColor];
   const sectionTotal = useMemo(() => sumSectionMeters(rows), [rows]);
 
+  const reconcileDrivenAutoSections = (nextRows: PileEntryRow[], targetRowId?: string): PileEntryRow[] => {
+    if (section !== 'driven') return nextRows;
+    return nextRows.map((r) => {
+      if (targetRowId && r.id !== targetRowId && !r.fromAutoFilled) {
+        return r;
+      }
+      const existing = getRowDrivenSections(r);
+      const isEmpty = existing.every((s) => !s.sectionNo && !s.serialNo);
+      const canAutoFill = r.sectionsAutoFilled === true || isEmpty;
+      if (!canAutoFill) return r;
+
+      const inferred = inferDrivenSectionsForDepth(
+        r.pileNo,
+        r.fromDepth,
+        r.toDepth,
+        pileKnownSections,
+        stockItems
+      );
+      if (inferred.length === 0) {
+        if (r.sectionsAutoFilled) {
+          return { ...r, drivenSections: [], sectionNo: '', serialNo: '', sectionsAutoFilled: true };
+        }
+        return r;
+      }
+      const mappedSlots: DrivenSectionEntry[] = inferred.map((inf) => {
+        const reuse = existing.find((ex) => ex.sectionNo === inf.sectionNo);
+        return {
+          id: reuse?.id || `ds-auto-${r.id}-${inf.sectionNo}`,
+          sectionNo: inf.sectionNo,
+          serialNo: inf.serialNo,
+        };
+      });
+      return {
+        ...r,
+        drivenSections: mappedSlots,
+        sectionNo: mappedSlots[0]?.sectionNo || '',
+        serialNo: mappedSlots[0]?.serialNo || '',
+        sectionsAutoFilled: true,
+      };
+    });
+  };
+
   const addRow = (machine: string) => {
     const defaultFrom = '0';
     onChangeRows([
@@ -120,6 +164,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
         toDepth: '',
         status: 'progress',
         fromAutoFilled: true,
+        ...(section === 'driven' ? { sectionsAutoFilled: true } : {}),
       },
     ]);
   };
@@ -130,12 +175,22 @@ export const SectionCard: React.FC<SectionCardProps> = ({
         ? { ...patch, fromAutoFilled: false }
         : patch;
     const mapped = rows.map((r) => (r.id === id ? { ...r, ...normalizedPatch } : r));
+    let reconciled: PileEntryRow[];
     if ('pileNo' in patch) {
-      onChangeRows(reconcileSectionCarryover(mapped, section, historicalDepths, currentDate, id));
+      reconciled = reconcileSectionCarryover(mapped, section, historicalDepths, currentDate, id);
     } else if ('toDepth' in patch || 'machine' in patch || 'status' in patch) {
-      onChangeRows(reconcileSectionCarryover(mapped, section, historicalDepths, currentDate));
+      reconciled = reconcileSectionCarryover(mapped, section, historicalDepths, currentDate);
     } else {
-      onChangeRows(mapped);
+      reconciled = mapped;
+    }
+    if (
+      section === 'driven' &&
+      ('pileNo' in patch || 'fromDepth' in patch || 'toDepth' in patch) &&
+      !('drivenSections' in patch)
+    ) {
+      onChangeRows(reconcileDrivenAutoSections(reconciled, id));
+    } else {
+      onChangeRows(reconciled);
     }
   };
 
@@ -156,7 +211,12 @@ export const SectionCard: React.FC<SectionCardProps> = ({
     const mapped = rows.map((r) =>
       r.id === rowId ? { ...r, fromDepth: depth, fromAutoFilled: true } : r
     );
-    onChangeRows(reconcileSectionCarryover(mapped, section, historicalDepths, currentDate));
+    const reconciled = reconcileSectionCarryover(mapped, section, historicalDepths, currentDate);
+    if (section === 'driven') {
+      onChangeRows(reconcileDrivenAutoSections(reconciled, rowId));
+    } else {
+      onChangeRows(reconciled);
+    }
   };
 
   const toggleStatus = (row: PileEntryRow, target: PileStatus) => {
@@ -481,63 +541,134 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   const normPileKey = row.pileNo.trim().toUpperCase().replace(/^S2-/, '');
                   const knownList = normPileKey ? pileKnownSections[normPileKey] || [] : [];
 
-                  const commitSlots = (nextSlots: DrivenSectionEntry[]) => {
+                  const commitSlots = (nextSlots: DrivenSectionEntry[], autoFlag = false) => {
                     const cleaned = nextSlots.length > 0 ? nextSlots : [];
                     const firstNonEmpty = cleaned.find((s) => s.sectionNo || s.serialNo);
                     updateRow(row.id, {
                       drivenSections: cleaned,
                       sectionNo: firstNonEmpty?.sectionNo || '',
                       serialNo: firstNonEmpty?.serialNo || '',
+                      sectionsAutoFilled: autoFlag,
                     });
                   };
 
+                  const suggestedNow = inferDrivenSectionsForDepth(
+                    row.pileNo,
+                    row.fromDepth,
+                    row.toDepth,
+                    pileKnownSections,
+                    stockItems
+                  );
+                  const activeFilled = rawSlots.filter((s) => s.sectionNo || s.serialNo);
+                  const differsFromSuggestion =
+                    suggestedNow.length > 0 &&
+                    (activeFilled.length !== suggestedNow.length ||
+                      suggestedNow.some(
+                        (inf, idx) =>
+                          activeFilled[idx]?.sectionNo !== inf.sectionNo ||
+                          normalizeSerial(activeFilled[idx]?.serialNo) !== inf.serialNo
+                      ));
+
+                  const applySuggestedSlots = () => {
+                    if (suggestedNow.length === 0) return;
+                    const nextSlots: DrivenSectionEntry[] = suggestedNow.map((inf) => {
+                      const reuse = rawSlots.find((s) => s.sectionNo === inf.sectionNo);
+                      return {
+                        id: reuse?.id || `ds-auto-${row.id}-${inf.sectionNo}`,
+                        sectionNo: inf.sectionNo,
+                        serialNo: inf.serialNo,
+                      };
+                    });
+                    commitSlots(nextSlots, true);
+                  };
+
                   const addSlot = (presetSec?: 'S1' | 'S2' | 'S3' | 'S4', presetSerial?: string) => {
+                    const cleanPresetSer = normalizeSerial(presetSerial);
+                    if (presetSec && cleanPresetSer) {
+                      const sameSecEmptyIdx = slots.findIndex(
+                        (s) => s.sectionNo === presetSec && !normalizeSerial(s.serialNo)
+                      );
+                      if (sameSecEmptyIdx >= 0) {
+                        const updated = slots.map((s, idx) =>
+                          idx === sameSecEmptyIdx ? { ...s, serialNo: cleanPresetSer } : s
+                        );
+                        commitSlots(updated, false);
+                        return;
+                      }
+                    }
                     const used = new Set(slots.map((s) => s.sectionNo).filter(Boolean));
                     const nextSec: 'S1' | 'S2' | 'S3' | 'S4' =
                       presetSec ||
                       ((['S1', 'S2', 'S3', 'S4'] as const).find((k) => !used.has(k)) || 'S4');
                     // If single empty placeholder slot, fill it instead of duplicating
                     if (slots.length === 1 && !slots[0].sectionNo && !slots[0].serialNo) {
-                      commitSlots([{ id: slots[0].id, sectionNo: nextSec, serialNo: normalizeSerial(presetSerial) }]);
+                      commitSlots([{ id: slots[0].id, sectionNo: nextSec, serialNo: cleanPresetSer }], false);
                       return;
                     }
-                    commitSlots([
-                      ...slots,
-                      { id: makeUid('ds'), sectionNo: nextSec, serialNo: normalizeSerial(presetSerial) },
-                    ]);
+                    commitSlots(
+                      [...slots, { id: makeUid('ds'), sectionNo: nextSec, serialNo: cleanPresetSer }],
+                      false
+                    );
                   };
 
                   const updateSlot = (slotIdx: number, patch: Partial<DrivenSectionEntry>) => {
                     const next = slots.map((s, idx) => (idx === slotIdx ? { ...s, ...patch } : s));
-                    commitSlots(next);
+                    commitSlots(next, false);
                   };
 
                   const removeSlot = (slotIdx: number) => {
                     if (slots.length <= 1) {
-                      commitSlots([]);
+                      commitSlots([], false);
                       return;
                     }
-                    commitSlots(slots.filter((_, idx) => idx !== slotIdx));
+                    commitSlots(
+                      slots.filter((_, idx) => idx !== slotIdx),
+                      false
+                    );
                   };
 
                   return (
                     <div className="mt-2 space-y-1.5 border-t border-dashed border-[#E6E3DC] pt-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-slate-500">
+                        <span>
+                          只填今日正打嘅節數，填樁號與深度後會自動帶入，例 23.5-35.5m 對應 S3；同日跨兩節會自動加行或可手動按加節
+                        </span>
+                        {row.sectionsAutoFilled && rawSlots.length > 0 ? (
+                          <span className="shrink-0 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                            依深度自動帶入
+                          </span>
+                        ) : !row.sectionsAutoFilled && differsFromSuggestion ? (
+                          <button
+                            type="button"
+                            onClick={applySuggestedSlots}
+                            className="shrink-0 rounded border border-sky-300 bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900 transition hover:bg-sky-200 cursor-pointer"
+                          >
+                            依深度帶入 {suggestedNow.map((s) => s.sectionNo).join('+')}
+                          </button>
+                        ) : null}
+                      </div>
+
                       {knownList.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-sky-50/80 px-2 py-1 text-[10.5px]">
                           <span className="font-bold text-sky-900">已錄節數參考：</span>
                           {knownList.map((k) => {
+                            const kSer = normalizeSerial(k.serial);
                             const alreadyInRow = slots.some(
-                              (s) => s.serialNo && s.serialNo === k.serial
+                              (s) =>
+                                (normalizeSerial(s.serialNo) && kSer && normalizeSerial(s.serialNo) === kSer) ||
+                                (s.sectionNo === k.sec && (!kSer || normalizeSerial(s.serialNo) === kSer))
                             );
                             const validSec =
                               k.sec === 'S1' || k.sec === 'S2' || k.sec === 'S3' || k.sec === 'S4'
                                 ? k.sec
                                 : undefined;
+                            const secLen = resolveKnownSectionLengthM(k, stockItems);
+                            const lenTag = secLen !== null ? ` · ${secLen.toFixed(1)}m` : '';
                             return (
                               <button
                                 key={`${k.sec}-${k.serial}`}
                                 type="button"
-                                title={`${k.source}${k.date ? ' ' + k.date : ''} — 點擊帶入今日`}
+                                title={`${k.source}${k.date ? ' ' + k.date : ''}${lenTag} — 點擊帶入今日`}
                                 onClick={() => {
                                   if (!alreadyInRow) addSlot(validSec, k.serial);
                                 }}
@@ -547,7 +678,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                                     : 'border-sky-200 bg-white text-sky-900 hover:bg-sky-100'
                                 }`}
                               >
-                                {k.sec} {k.serial || '-'}
+                                {k.sec} {k.serial || '-'}{lenTag}
                               </button>
                             );
                           })}

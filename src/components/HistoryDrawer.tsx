@@ -198,7 +198,7 @@ function buildEntriesForReport(
   bbRows.forEach((row, idx) => {
     const serialNo = String(row.serialNo || '').trim().toUpperCase();
     if (!serialNo) return;
-    const scopeLbl = row.scope === 'bitumen' ? '僅收黑油' : row.scope === 'bevel' ? '僅收斜口' : '黑油及斜口';
+    const scopeLbl = '黑油及斜口';
     entries.push({
       id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-bb-${row.id || idx}`,
       date: dateStr,
