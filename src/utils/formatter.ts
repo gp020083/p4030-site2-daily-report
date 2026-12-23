@@ -1,4 +1,12 @@
-import type { DailyReportState, MachineIdleNote, PileEntryRow, SettingOutEntry } from '../types';
+import type {
+  BitumenBevelEntry,
+  CutHPileEntry,
+  DailyReportState,
+  MachineIdleNote,
+  PileEntryRow,
+  SettingOutEntry,
+  SplicingNdtEntry,
+} from '../types';
 import { getPileZone } from '../data/site2Zones';
 import { normalizePileId } from './pileValidator';
 import { formatGlDisplay } from './settingOutParser';
@@ -246,6 +254,14 @@ function groupRowsOptimized(
     7,
     ...valid.map((r) => getZoneToken(r, liveZones).length)
   );
+  const getSecSerialToken = (r: PileEntryRow): string => {
+    if (section !== 'driven') return '';
+    const sec = (r.sectionNo || '').trim();
+    const ser = (r.serialNo || '').trim().toUpperCase();
+    return [sec, ser].filter(Boolean).join(' ');
+  };
+  const secSerialColWidth =
+    section === 'driven' ? Math.max(0, ...valid.map((r) => getSecSerialToken(r).length)) : 0;
 
   const out: string[] = [];
   machinesOrder.forEach((m, idx) => {
@@ -266,17 +282,18 @@ function groupRowsOptimized(
 
     if (orderedRows.length > 0) {
       const showZoneInLine = showZone && orderedRows.some((r) => Boolean(getZoneToken(r, liveZones)));
+      const showSecSerInLine = section === 'driven' && secSerialColWidth > 0 && orderedRows.some((r) => Boolean(getSecSerialToken(r)));
       out.push('```');
       for (const r of orderedRows) {
         const pid = (normalizePileId(r.pileNo) || '未填樁號').padEnd(pileColWidth);
         const rangeStr = formatDepthRange(r).padEnd(rangeColWidth);
         const statusStr = getStatusLabel(r.status);
-        if (showZoneInLine) {
-          const zStr = getZoneToken(r, liveZones).padEnd(zoneColWidth);
-          out.push(`${pid} | ${zStr} | ${rangeStr} | ${statusStr}`);
-        } else {
-          out.push(`${pid} | ${rangeStr} | ${statusStr}`);
-        }
+        const cols: string[] = [pid];
+        if (showZoneInLine) cols.push(getZoneToken(r, liveZones).padEnd(zoneColWidth));
+        cols.push(rangeStr);
+        if (showSecSerInLine) cols.push(getSecSerialToken(r).padEnd(secSerialColWidth));
+        cols.push(statusStr);
+        out.push(cols.join(' | '));
       }
       out.push('```');
     }
@@ -286,6 +303,66 @@ function groupRowsOptimized(
   });
 
   return out;
+}
+
+function getSplicingActionLabel(action: SplicingNdtEntry['action']): string {
+  if (action === 'spliced_and_ndt_pass') return '駁樁及驗焊';
+  if (action === 'ndt_pass') return '驗焊合格';
+  return '駁樁完成';
+}
+
+function formatSplicingBlock(
+  rows: SplicingNdtEntry[],
+  showZone: boolean,
+  liveZones?: Record<string, string>
+): string[] {
+  const valid = rows.filter((r) => r.pileNo.trim() || r.serialNo.trim());
+  if (valid.length === 0) return [];
+  const pWidth = Math.max(5, ...valid.map((r) => (normalizePileId(r.pileNo) || '-').length));
+  const sWidth = Math.max(5, ...valid.map((r) => (r.serialNo.trim().toUpperCase() || '-').length));
+  const hasWelder = valid.some((r) => Boolean(r.welderNo && r.welderNo.trim()));
+  const wWidth = hasWelder ? Math.max(4, ...valid.map((r) => (r.welderNo.trim().toUpperCase() || '-').length)) : 0;
+  const showZ = showZone && valid.some((r) => Boolean(getPileZone(r.pileNo, liveZones)));
+  const zWidth = showZ ? Math.max(7, ...valid.map((r) => { const z = getPileZone(r.pileNo, liveZones); return z ? `Zone ${z}`.length : 0; })) : 0;
+  const lines = ['```'];
+  for (const r of valid) {
+    const pid = (normalizePileId(r.pileNo) || '-').padEnd(pWidth);
+    const cols: string[] = [pid];
+    if (showZ) {
+      const z = getPileZone(r.pileNo, liveZones);
+      cols.push((z ? `Zone ${z}` : '').padEnd(zWidth));
+    }
+    cols.push(r.joint);
+    cols.push((r.serialNo.trim().toUpperCase() || '-').padEnd(sWidth));
+    if (hasWelder) cols.push((r.welderNo.trim().toUpperCase() || '-').padEnd(wWidth));
+    cols.push(getSplicingActionLabel(r.action));
+    lines.push(cols.join(' | '));
+  }
+  lines.push('```');
+  return lines;
+}
+
+function formatBitumenScopeLabel(scope: BitumenBevelEntry['scope']): string {
+  if (scope === 'bitumen') return '僅收黑油';
+  if (scope === 'bevel') return '僅收斜口';
+  return '黑油及斜口';
+}
+
+function formatCutBlock(rows: CutHPileEntry[]): string[] {
+  const valid = rows.filter((r) => r.parentSerial.trim() || r.newSerial.trim());
+  if (valid.length === 0) return [];
+  const lines = ['```'];
+  for (const r of valid) {
+    const p = r.parentSerial.trim().toUpperCase() || '-';
+    const n = r.newSerial.trim().toUpperCase() || '-';
+    const lenParts: string[] = [];
+    if (r.cutLenM.trim()) lenParts.push(`斬 ${r.cutLenM.trim()}m`);
+    if (r.remainLenM.trim()) lenParts.push(`餘 ${r.remainLenM.trim()}m`);
+    const dest = r.targetPileNo.trim() || '留用庫存';
+    lines.push(`${p} -> ${n}${lenParts.length ? ' | ' + lenParts.join(' ') : ''} | ${dest}`);
+  }
+  lines.push('```');
+  return lines;
 }
 
 function formatSettingOutBlock(
@@ -346,7 +423,18 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     }
     for (const [m, list] of drivenByM) {
       out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
-      for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
+      for (const r of list) {
+        const secSer = [r.sectionNo || '', r.serialNo || ''].filter(Boolean).join(' ');
+        out.push(`${formatEntryToken(r, false, showZone, liveZones)}${secSer ? ' ' + secSer : ''}`);
+      }
+    }
+    const validSpClassic = (state.splicingNdtRows || []).filter((r) => r.pileNo.trim() || r.serialNo.trim());
+    if (validSpClassic.length > 0) {
+      out.push('');
+      out.push(`駁樁及驗焊 — ${validSpClassic.length}筆：`);
+      for (const r of validSpClassic) {
+        out.push(`${normalizePileId(r.pileNo)} ${r.joint} ${r.serialNo} ${r.welderNo} ${getSplicingActionLabel(r.action)}`.trim());
+      }
     }
     out.push('');
 
@@ -440,8 +528,23 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   }
   lines.push('');
 
-  // 2. Pre-boring
-  lines.push('*2. Pre-boring 預鑽孔*');
+  const showQc = state.showQcInWhatsApp !== false;
+  let nextSec = 2;
+
+  // Optional Splicing & NDT right after Driven H-Pile
+  const validSplicing = (state.splicingNdtRows || []).filter((r) => r.pileNo.trim() || r.serialNo.trim());
+  if (validSplicing.length > 0) {
+    const spCnt = validSplicing.filter((r) => r.action === 'spliced' || r.action === 'spliced_and_ndt_pass').length;
+    const ndtCnt = validSplicing.filter((r) => r.action === 'ndt_pass' || r.action === 'spliced_and_ndt_pass').length;
+    lines.push(`*${nextSec}. 駁樁及驗焊*`);
+    lines.push(`今日駁樁：${spCnt}口｜驗焊合格：${ndtCnt}口`);
+    lines.push(...formatSplicingBlock(validSplicing, showZone, liveZones));
+    lines.push('');
+    nextSec += 1;
+  }
+
+  // Pre-boring
+  lines.push(`*${nextSec}. Pre-boring 預鑽孔*`);
   lines.push(
     `今日生產：${stats.preboreMeters.toFixed(1)}m｜完成：${stats.preboreCompletedToday}支｜累計完成：${stats.preboreCompletedCum} / ${state.baselines.preboreTotal}`
   );
@@ -450,9 +553,10 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     lines.push(...pbLines);
   }
   lines.push('');
+  nextSec += 1;
 
-  // 3. Pipe Pile
-  lines.push('*3. Pipe Pile 管樁牆*');
+  // Pipe Pile
+  lines.push(`*${nextSec}. Pipe Pile 管樁牆*`);
   lines.push(
     `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支`
   );
@@ -461,8 +565,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     lines.push(...ppLines);
   }
   lines.push('');
-
-  let nextSec = 4;
+  nextSec += 1;
 
   // Optional Pre-drill
   if (state.includePredrill) {
@@ -497,6 +600,32 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     }
     lines.push('');
     nextSec += 1;
+  }
+
+  // QC Bitumen/Bevel & Cut H-Pile (controlled by showQcInWhatsApp toggle)
+  if (showQc) {
+    const validBitumen = (state.bitumenBevelRows || []).filter((r) => r.serialNo.trim());
+    if (validBitumen.length > 0) {
+      lines.push(`*${nextSec}. 收黑油及斜口*`);
+      lines.push(`今日驗收：${validBitumen.length}支`);
+      for (const sc of ['both', 'bitumen', 'bevel'] as const) {
+        const grp = validBitumen.filter((r) => r.scope === sc);
+        if (grp.length > 0) {
+          lines.push(`• ${formatBitumenScopeLabel(sc)} ${grp.length}支：${grp.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
+        }
+      }
+      lines.push('');
+      nextSec += 1;
+    }
+
+    const validCuts = (state.cutHPileRows || []).filter((r) => r.parentSerial.trim() || r.newSerial.trim());
+    if (validCuts.length > 0) {
+      lines.push(`*${nextSec}. 斬工字紀錄*`);
+      lines.push(`今日斬工字：${validCuts.length}筆`);
+      lines.push(...formatCutBlock(validCuts));
+      lines.push('');
+      nextSec += 1;
+    }
   }
 
   // Plant counts (only emitted when at least one category has >0 count or codes)

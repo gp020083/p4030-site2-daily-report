@@ -3,8 +3,15 @@ import { Check } from 'pulsoicon-react/icons/check';
 import { Plus } from 'pulsoicon-react/icons/plus';
 import { Trash } from 'pulsoicon-react/icons/trash';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
-import type { MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
+import type { HPileStockItem, MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
 import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
+import {
+  filterSerialCandidates,
+  findSerialConflicts,
+  findStockItem,
+  normalizeSerial,
+  type SerialUsageRecord,
+} from '../utils/hpileStock';
 import {
   formatShortDisplayDate,
   reconcileSectionCarryover,
@@ -27,6 +34,8 @@ interface SectionCardProps {
   currentDate: string;
   historicalDepths?: Record<string, PileDepthRecord>;
   liveZones?: Record<string, string>;
+  stockItems?: HPileStockItem[];
+  serialUsageMap?: Map<string, SerialUsageRecord[]>;
   onChangeRows: (rows: PileEntryRow[]) => void;
   idleNotes?: MachineIdleNote[];
   onAddIdleNote?: (machine: string) => void;
@@ -75,6 +84,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   currentDate,
   historicalDepths,
   liveZones,
+  stockItems = [],
+  serialUsageMap,
   onChangeRows,
   idleNotes = [],
   onAddIdleNote,
@@ -83,6 +94,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   extraFooter,
 }) => {
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const [focusedSerialRowId, setFocusedSerialRowId] = useState<string | null>(null);
   const toInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const accent = ACCENT_MAP[accentColor];
   const sectionTotal = useMemo(() => sumSectionMeters(rows), [rows]);
@@ -451,6 +463,106 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Optional S1–S4 Section & Control Serial No. for Driven H-Pile */}
+                {section === 'driven' && (() => {
+                  const serialCands =
+                    focusedSerialRowId === row.id && stockItems.length > 0
+                      ? filterSerialCandidates(row.serialNo || '', stockItems, 10)
+                      : [];
+                  const matchedStock = row.serialNo ? findStockItem(row.serialNo, stockItems) : undefined;
+                  const conflicts = findSerialConflicts(row.serialNo, row.pileNo, serialUsageMap);
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-dashed border-[#E6E3DC] pt-2">
+                      <div className="inline-flex items-center gap-1">
+                        <span className="mr-0.5 text-[11px] font-bold text-slate-500">節數</span>
+                        {(['S1', 'S2', 'S3', 'S4'] as const).map((sec) => {
+                          const active = row.sectionNo === sec;
+                          return (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => updateRow(row.id, { sectionNo: active ? '' : sec })}
+                              className={`rounded-md border px-2 py-1 text-[11px] font-extrabold transition cursor-pointer ${
+                                active
+                                  ? 'border-slate-900 bg-slate-900 text-white'
+                                  : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              {sec}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="relative min-w-[140px] flex-1 sm:max-w-[210px]">
+                        <input
+                          type="text"
+                          value={row.serialNo || ''}
+                          onFocus={() => setFocusedSerialRowId(row.id)}
+                          onBlur={() =>
+                            window.setTimeout(() => setFocusedSerialRowId((cur) => (cur === row.id ? null : cur)), 160)
+                          }
+                          onChange={(e) => updateRow(row.id, { serialNo: normalizeSerial(e.target.value) })}
+                          placeholder="工字 Serial 如 B0074"
+                          className={`w-full rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase outline-none ${
+                            conflicts.length > 0
+                              ? 'border-red-400 text-red-900 focus:border-red-600'
+                              : matchedStock
+                                ? 'border-emerald-400 text-slate-900 focus:border-emerald-600'
+                                : 'border-[#D8D4CA] text-slate-900 focus:border-slate-900'
+                          }`}
+                        />
+                        {serialCands.length > 0 && row.serialNo !== serialCands[0]?.serial && (
+                          <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                            {serialCands.map((it) => (
+                              <button
+                                key={it.serial}
+                                type="button"
+                                onMouseDown={(ev) => {
+                                  ev.preventDefault();
+                                  updateRow(row.id, { serialNo: it.serial });
+                                  setFocusedSerialRowId(null);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
+                              >
+                                <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
+                                <span className="flex items-center gap-1 text-[10px]">
+                                  {it.lenM !== null && (
+                                    <span className="tabular-nums text-slate-600">{it.lenM}m</span>
+                                  )}
+                                  {it.pileNo ? (
+                                    <span className="rounded bg-slate-200 px-1 py-0.5 font-bold text-slate-700">
+                                      {it.pileNo}
+                                    </span>
+                                  ) : (
+                                    <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800">
+                                      庫存
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {matchedStock && conflicts.length === 0 && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                          {matchedStock.lenM !== null ? `${matchedStock.lenM}m` : '-'} · {matchedStock.heat || '無爐號'}
+                          {matchedStock.bitumenDate ? ` · 黑油 ${matchedStock.bitumenDate}` : ''}
+                        </span>
+                      )}
+
+                      {conflicts.length > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-[10.5px] font-extrabold text-red-800">
+                          <TriangleAlert className="h-3 w-3" />
+                          重號警示：已用於 {conflicts.map((c) => c.pileNo).join('、')}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Validation feedback, zone tag, carryover tag, or category tag */}
                 {(validation.severity === 'error' ||

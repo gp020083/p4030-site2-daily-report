@@ -6,10 +6,11 @@ import { Copy } from 'pulsoicon-react/icons/copy';
 import { Layers } from 'pulsoicon-react/icons/layers';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
-import type { DailyReportState, HistoryRecord } from '../types';
+import type { DailyReportState, HPileStockItem, HistoryRecord } from '../types';
 import { parseGlNumeric } from '../utils/settingOutParser';
+import { normalizeSerial } from '../utils/hpileStock';
 
-export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt';
+export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt' | 'stock';
 
 interface PileSectionRec {
   sec: string;
@@ -86,6 +87,8 @@ interface DailySyncInfo {
   measuredGlKey?: string;
   settingOutDate?: string;
   settingOutType?: 'prebore' | 'driven';
+  dailySections?: Record<string, { sec: string; serial: string; date: string }>;
+  dailyWelds?: Record<string, { joint: string; serial: string; welder: string; date: string; testDate: string; action: string }>;
 }
 
 interface MergedPileItem extends SchedulePileItem {
@@ -187,6 +190,7 @@ function getPileMapUrl(pileId: string): string {
 interface ScheduleHubProps {
   currentDraft: DailyReportState;
   history: HistoryRecord[];
+  stockItems?: HPileStockItem[];
   initialSubTab?: ScheduleSubTab;
   onSubTabChange?: (sub: ScheduleSubTab) => void;
   onShowToast: (msg: string) => void;
@@ -197,6 +201,7 @@ const PAGE_BATCH = 60;
 export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   currentDraft,
   history,
+  stockItems = [],
   initialSubTab = 'prebore',
   onSubTabChange,
   onShowToast,
@@ -209,6 +214,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [zoneFilter, setZoneFilter] = useState<string>('ALL');
   const [pbFilter, setPbFilter] = useState<'all' | 'refusal' | 'pilot' | 'pending' | 'done'>('all');
   const [abFilter, setAbFilter] = useState<'records' | 'pending_sync' | 'pb_done' | 'driving' | 'preset' | 'final' | 'all'>('records');
+  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'offcut'>('all');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards'
   );
@@ -323,6 +329,73 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               cur.source = sourceLabel;
               cur.rawStatus = rawSt || 'progress';
             }
+          }
+          if (grp.section === 'Driven H-Pile' && (row.sectionNo || row.serialNo)) {
+            const target = map[pid];
+            if (!target.dailySections) target.dailySections = {};
+            const secKey = row.sectionNo || 'S1';
+            target.dailySections[secKey] = {
+              sec: secKey,
+              serial: normalizeSerial(row.serialNo),
+              date: reportDate,
+            };
+          }
+        }
+      }
+
+      const spRows = Array.isArray(rep.splicingNdtRows) ? rep.splicingNdtRows : [];
+      for (const srow of spRows) {
+        const pid = normPileId(srow?.pileNo);
+        if (!pid) continue;
+        const mapped = 'Driven H Commenced';
+        const ord = statusOrd(mapped);
+        const candKey = `${reportDate}|${srcRank}|${String(ord).padStart(2, '0')}`;
+        const cur = map[pid] || (map[pid] = {
+          pileId: pid,
+          bestStatus: mapped,
+          bestOrder: ord,
+          hasPreboreCompleted: false,
+          date: reportDate,
+          machine: srow.welderNo || '',
+          fromDepth: '',
+          toDepth: '',
+          section: '駁樁及驗焊',
+          source: sourceLabel,
+          rawStatus: srow.action,
+          entriesCount: 0,
+          _latestKey: candKey,
+        });
+        cur.entriesCount += 1;
+        if (ord > cur.bestOrder) {
+          cur.bestStatus = mapped;
+          cur.bestOrder = ord;
+        }
+        if (!cur.dailyWelds) cur.dailyWelds = {};
+        const prevW = cur.dailyWelds[srow.joint] || {
+          joint: srow.joint,
+          serial: '',
+          welder: '',
+          date: '',
+          testDate: '',
+          action: '',
+        };
+        cur.dailyWelds[srow.joint] = {
+          joint: srow.joint,
+          serial: normalizeSerial(srow.serialNo) || prevW.serial,
+          welder: String(srow.welderNo || '').trim().toUpperCase() || prevW.welder,
+          date: srow.action === 'spliced' || srow.action === 'spliced_and_ndt_pass' ? (reportDate || prevW.date) : prevW.date,
+          testDate: srow.action === 'ndt_pass' || srow.action === 'spliced_and_ndt_pass' ? (reportDate || prevW.testDate) : prevW.testDate,
+          action: srow.action || prevW.action,
+        };
+        if (srow.serialNo) {
+          if (!cur.dailySections) cur.dailySections = {};
+          const secKey = srow.joint === 'J1' ? 'S2' : srow.joint === 'J2' ? 'S3' : 'S4';
+          if (!cur.dailySections[secKey]?.serial) {
+            cur.dailySections[secKey] = {
+              sec: secKey,
+              serial: normalizeSerial(srow.serialNo),
+              date: reportDate,
+            };
           }
         }
       }
@@ -822,12 +895,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       {/* Main controls card */}
       <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs lg:p-4">
         {/* Sub-tabs */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 sm:grid-cols-4">
           {(
             [
               { key: 'prebore', label: 'Pre-boring Schedule', short: 'Pre-boring' },
               { key: 'piling', label: 'Piling Schedule', short: 'Piling' },
               { key: 'asbuilt', label: 'As-built Record', short: 'As-built' },
+              { key: 'stock', label: `工字庫存 ${stockItems.length}`, short: '工字庫存' },
             ] as const
           ).map((t) => (
             <button
@@ -952,7 +1026,35 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           </div>
         )}
 
+        {subTab === 'stock' && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {(
+              [
+                { k: 'all', label: '全部工字' },
+                { k: 'available', label: '可用庫存' },
+                { k: 'used', label: '已用落樁' },
+                { k: 'bitumen', label: '已收黑油' },
+                { k: 'offcut', label: '斬工字餘料' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setStockFilter(f.k)}
+                className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                  stockFilter === f.k
+                    ? 'border-teal-700 bg-teal-700 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Zone filter */}
+        {subTab !== 'stock' && (
         <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
           <span className="shrink-0 text-[11px] font-bold text-slate-500">分區：</span>
           {zones.map((z) => (
@@ -970,15 +1072,131 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             </button>
           ))}
         </div>
+        )}
 
         <div className="mt-1.5 flex flex-col gap-0.5 text-[11px] font-semibold text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <span>符合條件：{filteredPiles.length} 支 · 現正顯示 {displayedPiles.length} 支</span>
-          <span>點開任何樁號可檢視詳情及即時計深</span>
+          <span>
+            {subTab === 'stock'
+              ? `總表工字 ${stockItems.length} 支 · 含 Daily 即時黑油及斬工字`
+              : `符合條件：${filteredPiles.length} 支 · 現正顯示 ${displayedPiles.length} 支`}
+          </span>
+          <span>{subTab === 'stock' ? '支援搜尋 Serial、爐號或樁號' : '點開任何樁號可檢視詳情及即時計深'}</span>
         </div>
       </div>
 
-      {/* Results: Cards Mode */}
-      {viewMode === 'cards' ? (
+      {/* Results: Stock View */}
+      {subTab === 'stock' ? (() => {
+        const q = search.trim().toUpperCase();
+        const dailyUsedMap = new Map<string, string>();
+        const dailyBbMap = new Map<string, string>();
+        const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string }> = [];
+        const scanRep = (rep: DailyReportState | undefined) => {
+          if (!rep) return;
+          const dt = String(rep.date || '');
+          for (const r of rep.drivenRows || []) {
+            if (r.serialNo && r.pileNo) dailyUsedMap.set(normalizeSerial(r.serialNo), `${r.pileNo} ${r.sectionNo || ''} ${dt}`.trim());
+          }
+          for (const s of rep.splicingNdtRows || []) {
+            if (s.serialNo && s.pileNo) dailyUsedMap.set(normalizeSerial(s.serialNo), `${s.pileNo} ${s.joint} ${dt}`.trim());
+          }
+          for (const b of rep.bitumenBevelRows || []) {
+            if (b.serialNo) dailyBbMap.set(normalizeSerial(b.serialNo), dt);
+          }
+          for (const c of rep.cutHPileRows || []) {
+            if (c.parentSerial || c.newSerial) {
+              dailyCutList.push({
+                parent: normalizeSerial(c.parentSerial),
+                child: normalizeSerial(c.newSerial),
+                cut: c.cutLenM,
+                rem: c.remainLenM,
+                dest: c.targetPileNo,
+                date: dt,
+              });
+            }
+          }
+        };
+        for (const h of history) scanRep(h.state);
+        scanRep(currentDraft);
+
+        const mergedStock = stockItems.filter((it) => {
+          const usedPile = it.pileNo || dailyUsedMap.get(normalizeSerial(it.serial)) || '';
+          const bbDate = it.bitumenDate || dailyBbMap.get(normalizeSerial(it.serial)) || '';
+          const isOffcut = it.serial.includes('-') || it.remark.toLowerCase().includes('cut');
+          if (stockFilter === 'available' && usedPile) return false;
+          if (stockFilter === 'used' && !usedPile) return false;
+          if (stockFilter === 'bitumen' && !bbDate) return false;
+          if (stockFilter === 'offcut' && !isOffcut) return false;
+          if (q) {
+            const hay = `${it.serial} ${it.heat} ${usedPile} ${it.remark}`.toUpperCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+        const shownStock = mergedStock.slice(0, 120);
+        return (
+          <div className="space-y-3">
+            {dailyCutList.length > 0 && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs">
+                <div className="mb-1.5 font-extrabold text-amber-950">Daily 新登記斬工字紀錄 {dailyCutList.length} 筆</div>
+                <div className="space-y-1 font-mono text-[11px] text-amber-900">
+                  {dailyCutList.map((c, i) => (
+                    <div key={`${c.parent}-${c.child}-${i}`}>
+                      {c.date} · {c.parent} -&gt; {c.child} · 斬 {c.cut || '-'}m 餘 {c.rem || '-'}m · {c.dest || '留用庫存'}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-100 text-[11px] font-extrabold text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2.5">Serial No.</th>
+                      <th className="px-2.5 py-2.5">Heat No.</th>
+                      <th className="px-2.5 py-2.5 text-right">長度 m</th>
+                      <th className="px-2.5 py-2.5">去向樁號</th>
+                      <th className="px-2.5 py-2.5">黑油斜口</th>
+                      <th className="px-2.5 py-2.5">備註</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownStock.map((it) => {
+                      const dUsed = dailyUsedMap.get(normalizeSerial(it.serial));
+                      const dBb = dailyBbMap.get(normalizeSerial(it.serial));
+                      return (
+                        <tr key={it.serial} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="px-3 py-2 font-mono font-extrabold text-slate-900">{it.serial}</td>
+                          <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{it.heat || '-'}</td>
+                          <td className="px-2.5 py-2 text-right font-mono font-bold">{it.lenM !== null ? it.lenM.toFixed(2) : '-'}</td>
+                          <td className="px-2.5 py-2 font-mono text-[11px]">
+                            {it.pileNo ? (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 font-bold text-slate-800">{it.pileNo}</span>
+                            ) : dUsed ? (
+                              <span className="rounded bg-sky-100 px-1.5 py-0.5 font-bold text-sky-900">Daily {dUsed}</span>
+                            ) : (
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-bold text-emerald-800">可用庫存</span>
+                            )}
+                          </td>
+                          <td className="px-2.5 py-2 font-mono text-[11px]">
+                            {it.bitumenDate || (dBb ? `Daily ${dBb}` : '-')}
+                          </td>
+                          <td className="px-2.5 py-2 text-[11px] text-slate-600">{it.remark || '-'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {mergedStock.length > shownStock.length && (
+                <div className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-center text-[11px] font-semibold text-slate-500">
+                  顯示前 {shownStock.length} 支，共 {mergedStock.length} 支，請用上方搜尋框縮小範圍
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })() : viewMode === 'cards' ? (
         <div className="space-y-2.5">
           {displayedPiles.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
@@ -1207,7 +1425,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         </div>
       )}
 
-      {visibleCount < filteredPiles.length && (
+      {subTab !== 'stock' && visibleCount < filteredPiles.length && (
         <div className="text-center">
           <button
             type="button"

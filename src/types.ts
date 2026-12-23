@@ -25,6 +25,52 @@ export interface PileEntryRow {
   toDepth: string;
   status: PileStatus;
   fromAutoFilled?: boolean;
+  sectionNo?: 'S1' | 'S2' | 'S3' | 'S4' | '';
+  serialNo?: string;
+}
+
+export type JointNo = 'J1' | 'J2' | 'J3';
+export type SplicingAction = 'spliced' | 'ndt_pass' | 'spliced_and_ndt_pass';
+
+export interface SplicingNdtEntry {
+  id: string;
+  pileNo: string;
+  joint: JointNo;
+  serialNo: string;
+  welderNo: string;
+  action: SplicingAction;
+  remark?: string;
+}
+
+export type BitumenCheckScope = 'both' | 'bitumen' | 'bevel';
+
+export interface BitumenBevelEntry {
+  id: string;
+  serialNo: string;
+  scope: BitumenCheckScope;
+  remark?: string;
+}
+
+export interface CutHPileEntry {
+  id: string;
+  parentSerial: string;
+  origLenM: string;
+  newSerial: string;
+  cutLenM: string;
+  remainLenM: string;
+  targetPileNo: string;
+  remark?: string;
+}
+
+export interface HPileStockItem {
+  serial: string;
+  heat: string;
+  lenM: number | null;
+  remark: string;
+  pileNo: string;
+  shoe: string;
+  bitumenDate: string;
+  shoeWeldDate: string;
 }
 
 export interface MachineIdleNote {
@@ -47,12 +93,16 @@ export interface DailyReportState {
   site: string;
   formatMode: FormatMode;
   showZone?: boolean;
+  showQcInWhatsApp?: boolean;
   baselines: BaselineCounts;
   drivenRows: PileEntryRow[];
   preboreRows: PileEntryRow[];
   pipeRows: PileEntryRow[];
   pipeBackfillPiles: string;
   settingOutRows?: SettingOutEntry[];
+  splicingNdtRows?: SplicingNdtEntry[];
+  bitumenBevelRows?: BitumenBevelEntry[];
+  cutHPileRows?: CutHPileEntry[];
   machineNotes: MachineIdleNote[];
   plantCounts?: PlantCountEntry[];
   remarks: string;

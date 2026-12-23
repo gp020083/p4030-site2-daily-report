@@ -22,8 +22,10 @@ import { ImportModal } from './components/ImportModal';
 import { PlantCountCard } from './components/PlantCountCard';
 import { ScheduleHub } from './components/ScheduleHub';
 import type { ScheduleSubTab } from './components/ScheduleHub';
+import { HPileQcCutCard } from './components/HPileQcCutCard';
 import { SectionCard } from './components/SectionCard';
 import { SettingOutCard } from './components/SettingOutCard';
+import { SplicingNdtCard } from './components/SplicingNdtCard';
 import {
   BlowcountSuggestionsModal,
   formatSuggestionDepth,
@@ -46,10 +48,12 @@ import type {
   CustomMachinesMap,
   CustomPlantCatalog,
   DailyReportState,
+  HPileStockItem,
   HistoryRecord,
   PlantCountEntry,
   SectionKey,
 } from './types';
+import { buildSerialUsageMap, loadHPileStock } from './utils/hpileStock';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -193,6 +197,9 @@ function hasDailyEntries(s: DailyReportState): boolean {
     s.pipeRows.length > 0 ||
     s.predrillRows.length > 0 ||
     (s.settingOutRows?.length || 0) > 0 ||
+    (s.splicingNdtRows?.length || 0) > 0 ||
+    (s.bitumenBevelRows?.length || 0) > 0 ||
+    (s.cutHPileRows?.length || 0) > 0 ||
     s.machineNotes.length > 0 ||
     hasActivePlantCounts(s.plantCounts) ||
     s.remarks.trim().length > 0
@@ -296,12 +303,16 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
     site: 'Site 2',
     formatMode: 'optimized',
     showZone: true,
+    showQcInWhatsApp: true,
     baselines: normalizeBaselines(baselines),
     drivenRows: [],
     preboreRows: [],
     pipeRows: [],
     pipeBackfillPiles: '',
     settingOutRows: [],
+    splicingNdtRows: [],
+    bitumenBevelRows: [],
+    cutHPileRows: [],
     machineNotes: [],
     plantCounts: [],
     remarks: '',
@@ -421,7 +432,7 @@ export function App() {
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>(() => {
     try {
       const s = new URLSearchParams(window.location.search).get('sub');
-      if (s === 'piling' || s === 'prebore' || s === 'asbuilt') return s;
+      if (s === 'piling' || s === 'prebore' || s === 'asbuilt' || s === 'stock') return s;
     } catch {
       // ignore
     }
@@ -430,6 +441,12 @@ export function App() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [baselineOpen, setBaselineOpen] = useState(false);
   const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
+  const [stockItems, setStockItems] = useState<HPileStockItem[]>([]);
+  useEffect(() => {
+    void loadHPileStock(false).then((items) => {
+      if (items.length > 0) setStockItems(items);
+    });
+  }, []);
   const [bcGeneratedAtHkt, setBcGeneratedAtHkt] = useState<string>('');
   const [loadingBcSuggestions, setLoadingBcSuggestions] = useState(false);
   const [handledBcIds, setHandledBcIds] = useState<string[]>(() => {
@@ -754,6 +771,9 @@ export function App() {
       const normalizedDraft: DailyReportState = {
         ...remote.draft,
         settingOutRows: Array.isArray(remote.draft.settingOutRows) ? remote.draft.settingOutRows : [],
+        splicingNdtRows: Array.isArray(remote.draft.splicingNdtRows) ? remote.draft.splicingNdtRows : [],
+        bitumenBevelRows: Array.isArray(remote.draft.bitumenBevelRows) ? remote.draft.bitumenBevelRows : [],
+        cutHPileRows: Array.isArray(remote.draft.cutHPileRows) ? remote.draft.cutHPileRows : [],
         baselines: normalizeBaselines(remote.draft.baselines),
       };
       const normalizedHistory = Array.isArray(remote.history)
@@ -876,6 +896,9 @@ export function App() {
         draft.pipeRows?.length ||
         draft.predrillRows?.length ||
         draft.settingOutRows?.length ||
+        draft.splicingNdtRows?.length ||
+        draft.bitumenBevelRows?.length ||
+        draft.cutHPileRows?.length ||
         draft.machineNotes?.length ||
         hasActivePlantCounts(draft.plantCounts) ||
         String(draft.remarks || '').trim() ||
@@ -1253,9 +1276,17 @@ export function App() {
     showToast(`已帶入 ${formatDisplayDate(previousPlantSource.date)} 的機械配置`);
   };
 
-  const editorSettingOutSecNo = state.includePredrill ? 5 : 4;
-  const editorPlantSecNo = editorSettingOutSecNo + 1;
+  const editorSplicingSecNo = 2;
+  const editorPreboreSecNo = 3;
+  const editorPipeSecNo = 4;
+  const editorSettingOutSecNo = state.includePredrill ? 6 : 5;
+  const editorQcCutSecNo = editorSettingOutSecNo + 1;
+  const editorPlantSecNo = editorQcCutSecNo + 1;
   const editorRemarkSecNo = editorPlantSecNo + 1;
+  const serialUsageMap = useMemo(
+    () => buildSerialUsageMap(stockItems, history, state),
+    [stockItems, history, state]
+  );
   const historicalDepths = useMemo(
     () => ({
       driven: buildHistoricalDepthMap(history, state.date, 'driven'),
@@ -1615,6 +1646,7 @@ export function App() {
           <ScheduleHub
             currentDraft={state}
             history={history}
+            stockItems={stockItems}
             initialSubTab={scheduleSubTab}
             onSubTabChange={setScheduleSubTab}
             onShowToast={showToast}
@@ -1711,6 +1743,8 @@ export function App() {
               currentDate={state.date}
               historicalDepths={historicalDepths.driven}
               liveZones={liveZones}
+              stockItems={stockItems}
+              serialUsageMap={serialUsageMap}
               onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
               onAddIdleNote={(m) => addIdleNote('driven', m)}
@@ -1728,9 +1762,19 @@ export function App() {
               }
             />
 
+            <SplicingNdtCard
+              sectionNumber={editorSplicingSecNo}
+              rows={state.splicingNdtRows || []}
+              stockItems={stockItems}
+              serialUsageMap={serialUsageMap}
+              liveZones={liveZones}
+              onChangeRows={(splicingNdtRows) => setState((prev) => ({ ...prev, splicingNdtRows }))}
+              onShowToast={showToast}
+            />
+
             <SectionCard
               section="prebore"
-              title="2. Pre-boring 預鑽孔"
+              title={`${editorPreboreSecNo}. Pre-boring 預鑽孔`}
               subtitle={`優先核對 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單 — ${PREBORE_REFUSAL_PILES.length} Refusal + ${PREBORE_PILOT_PILES.length} Pilot · 於終點隔離點選「完成」自動計數`}
               accentColor="orange"
               machines={effectiveMachines.prebore}
@@ -1760,7 +1804,7 @@ export function App() {
 
             <SectionCard
               section="pipe"
-              title="3. Pipe Pile 管樁牆"
+              title={`${editorPipeSecNo}. Pipe Pile 管樁牆`}
               subtitle="校驗 Site 2 管樁編號 · 打完於終點隔離點選「完成」即計入今日起貨支數"
               accentColor="emerald"
               machines={effectiveMachines.pipe}
@@ -1834,6 +1878,17 @@ export function App() {
               entries={state.settingOutRows || []}
               liveZones={liveZones}
               onChangeEntries={(settingOutRows) => setState((prev) => ({ ...prev, settingOutRows }))}
+              onShowToast={showToast}
+            />
+
+            {/* H-Pile Bitumen/Bevel & Cut HPile Card */}
+            <HPileQcCutCard
+              sectionNumber={editorQcCutSecNo}
+              bitumenRows={state.bitumenBevelRows || []}
+              cutRows={state.cutHPileRows || []}
+              stockItems={stockItems}
+              onChangeBitumenRows={(bitumenBevelRows) => setState((prev) => ({ ...prev, bitumenBevelRows }))}
+              onChangeCutRows={(cutHPileRows) => setState((prev) => ({ ...prev, cutHPileRows }))}
               onShowToast={showToast}
             />
 
@@ -2019,6 +2074,18 @@ export function App() {
                     }`}
                   >
                     {state.showZone !== false ? '顯示 Zone ✓' : '隱藏 Zone'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setState((prev) => ({ ...prev, showQcInWhatsApp: prev.showQcInWhatsApp === false }))}
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      state.showQcInWhatsApp !== false
+                        ? 'border-teal-400 bg-teal-500/20 text-teal-200'
+                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    {state.showQcInWhatsApp !== false ? '顯示 QC 及物料 ✓' : '隱藏 QC 及物料'}
                   </button>
 
                   <button

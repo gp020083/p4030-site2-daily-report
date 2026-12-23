@@ -108,7 +108,8 @@ function buildEntriesForReport(
       if (!pileNo && !machine && !fromDepth && !toDepth) return;
       const statusLabel = STATUS_LABELS[row.status] || String(row.status || '');
       const deltaM = calcDelta(fromDepth, toDepth);
-      const detailText = [formatDepthRange(fromDepth, toDepth), deltaM > 0 ? `${deltaM.toFixed(1)} m` : '']
+      const secSer = [row.sectionNo || '', row.serialNo || ''].filter(Boolean).join(' ').toUpperCase();
+      const detailText = [formatDepthRange(fromDepth, toDepth), deltaM > 0 ? `${deltaM.toFixed(1)} m` : '', secSer]
         .filter(Boolean)
         .join(' · ');
       entries.push({
@@ -127,7 +128,7 @@ function buildEntriesForReport(
         status: row.status,
         statusLabel,
         detailText,
-        searchable: `${dateTokens} ${grp.sectionLabel} ${pileNo} ${machine} ${fromDepth} ${toDepth} ${statusLabel} ${row.status}`.toLowerCase(),
+        searchable: `${dateTokens} ${grp.sectionLabel} ${pileNo} ${machine} ${fromDepth} ${toDepth} ${secSer} ${statusLabel} ${row.status}`.toLowerCase(),
       });
     });
   }
@@ -156,6 +157,81 @@ function buildEntriesForReport(
       statusLabel: 'Setting Out',
       detailText,
       searchable: `${dateTokens} ${sectionLabel} setting out 收點 ${pileNo} gl ${gl}`.toLowerCase(),
+    });
+  });
+
+  const spRows = Array.isArray(report.splicingNdtRows) ? report.splicingNdtRows : [];
+  spRows.forEach((row, idx) => {
+    const pileNo = String(row.pileNo || '').trim().toUpperCase();
+    const serialNo = String(row.serialNo || '').trim().toUpperCase();
+    if (!pileNo && !serialNo) return;
+    const actLbl = row.action === 'spliced_and_ndt_pass' ? '駁樁及驗焊' : row.action === 'ndt_pass' ? '驗焊合格' : '駁樁完成';
+    const detailText = [row.joint, serialNo, row.welderNo].filter(Boolean).join(' · ');
+    entries.push({
+      id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-sp-${row.id || idx}`,
+      date: dateStr,
+      displayDate,
+      isDraft,
+      historyRec,
+      sectionKey: 'driven',
+      sectionLabel: '駁樁/驗焊',
+      pileNo,
+      machine: row.welderNo || '',
+      fromDepth: '',
+      toDepth: '',
+      deltaM: 0,
+      statusLabel: actLbl,
+      detailText,
+      searchable: `${dateTokens} 駁樁 驗焊 ndt splice ${pileNo} ${row.joint} ${serialNo} ${row.welderNo} ${actLbl}`.toLowerCase(),
+    });
+  });
+
+  const bbRows = Array.isArray(report.bitumenBevelRows) ? report.bitumenBevelRows : [];
+  bbRows.forEach((row, idx) => {
+    const serialNo = String(row.serialNo || '').trim().toUpperCase();
+    if (!serialNo) return;
+    const scopeLbl = row.scope === 'bitumen' ? '僅收黑油' : row.scope === 'bevel' ? '僅收斜口' : '黑油及斜口';
+    entries.push({
+      id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-bb-${row.id || idx}`,
+      date: dateStr,
+      displayDate,
+      isDraft,
+      historyRec,
+      sectionKey: 'other',
+      sectionLabel: '黑油斜口',
+      pileNo: serialNo,
+      machine: '',
+      fromDepth: '',
+      toDepth: '',
+      deltaM: 0,
+      statusLabel: scopeLbl,
+      detailText: `${serialNo} · ${scopeLbl}`,
+      searchable: `${dateTokens} 黑油 斜口 bitumen bevel ${serialNo} ${scopeLbl}`.toLowerCase(),
+    });
+  });
+
+  const cutRows = Array.isArray(report.cutHPileRows) ? report.cutHPileRows : [];
+  cutRows.forEach((row, idx) => {
+    const pSer = String(row.parentSerial || '').trim().toUpperCase();
+    const nSer = String(row.newSerial || '').trim().toUpperCase();
+    if (!pSer && !nSer) return;
+    const detailText = `${pSer} -> ${nSer}${row.cutLenM ? ' · 斬 ' + row.cutLenM + 'm' : ''}${row.remainLenM ? ' 餘 ' + row.remainLenM + 'm' : ''}${row.targetPileNo ? ' · ' + row.targetPileNo : ''}`;
+    entries.push({
+      id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-cut-${row.id || idx}`,
+      date: dateStr,
+      displayDate,
+      isDraft,
+      historyRec,
+      sectionKey: 'other',
+      sectionLabel: '斬工字',
+      pileNo: nSer || pSer,
+      machine: '',
+      fromDepth: '',
+      toDepth: '',
+      deltaM: 0,
+      statusLabel: '斬工字',
+      detailText,
+      searchable: `${dateTokens} 斬工字 cut offcut ${pSer} ${nSer} ${row.targetPileNo || ''} ${row.remark || ''}`.toLowerCase(),
     });
   });
 
