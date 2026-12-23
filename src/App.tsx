@@ -1918,6 +1918,7 @@ export function App() {
               pileShoeRows={state.pileShoeRows || []}
               cutRows={state.cutHPileRows || []}
               stockItems={stockItems}
+              pileKnownSections={pileKnownSections}
               qcMap={qcMap}
               draftConflicts={draftQcConflicts}
               onChangeBitumenRows={(bitumenBevelRows) => setState((prev) => ({ ...prev, bitumenBevelRows }))}

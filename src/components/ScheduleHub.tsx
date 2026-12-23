@@ -241,7 +241,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     const dailyUsedMap = new Map<string, string>();
     const dailyBbMap = new Map<string, string>();
     const dailyShoeMap = new Map<string, string>();
-    const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string }> = [];
+    const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string; sourcePile: string; sourceSec: string }> = [];
     const scanRep = (rep: DailyReportState | undefined) => {
       if (!rep) return;
       const dt = String(rep.date || '');
@@ -271,6 +271,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             rem: c.remainLenM,
             dest: c.targetPileNo,
             date: dt,
+            sourcePile: String(c.sourcePileNo || '').trim().toUpperCase().replace(/^S2-/, ''),
+            sourceSec: String(c.sourceSection || '').trim().toUpperCase(),
           });
         }
       }
@@ -1224,7 +1226,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <div className="space-y-1 font-mono text-[11px] text-amber-900">
                   {dailyCutList.map((c, i) => (
                     <div key={`${c.parent}-${c.child}-${i}`}>
-                      {c.date} · {c.parent} -&gt; {c.child} · 斬 {c.cut || '-'}m 餘 {c.rem || '-'}m · {c.dest || '留用庫存'}
+                      {c.date} · {c.sourcePile ? `由 ${c.sourcePile}${c.sourceSec ? ' ' + c.sourceSec : ''} 斬 · ` : ''}{c.parent} -&gt; {c.child} · 斬 {c.cut || '-'}m 餘 {c.rem || '-'}m · {c.dest || '留用庫存'}
                     </div>
                   ))}
                 </div>

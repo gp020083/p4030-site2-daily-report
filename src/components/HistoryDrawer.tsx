@@ -246,7 +246,10 @@ function buildEntriesForReport(
     const pSer = String(row.parentSerial || '').trim().toUpperCase();
     const nSer = String(row.newSerial || '').trim().toUpperCase();
     if (!pSer && !nSer) return;
-    const detailText = `${pSer} -> ${nSer}${row.cutLenM ? ' · 斬 ' + row.cutLenM + 'm' : ''}${row.remainLenM ? ' 餘 ' + row.remainLenM + 'm' : ''}${row.targetPileNo ? ' · ' + row.targetPileNo : ''}`;
+    const srcPile = String(row.sourcePileNo || '').trim().toUpperCase().replace(/^S2-/, '');
+    const srcSec = String(row.sourceSection || '').trim().toUpperCase();
+    const srcTxt = srcPile ? `由 ${srcPile}${srcSec ? ' ' + srcSec : ''} 斬 · ` : '';
+    const detailText = `${srcTxt}${pSer} -> ${nSer}${row.cutLenM ? ' · 斬 ' + row.cutLenM + 'm' : ''}${row.remainLenM ? ' 餘 ' + row.remainLenM + 'm' : ''}${row.targetPileNo ? ' · ' + row.targetPileNo : ''}`;
     entries.push({
       id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-cut-${row.id || idx}`,
       date: dateStr,
@@ -262,7 +265,7 @@ function buildEntriesForReport(
       deltaM: 0,
       statusLabel: '斬工字',
       detailText,
-      searchable: `${dateTokens} 斬工字 cut offcut ${pSer} ${nSer} ${row.targetPileNo || ''} ${row.remark || ''}`.toLowerCase(),
+      searchable: `${dateTokens} 斬工字 cut offcut 樁頭 由樁身斬 ${srcPile} ${srcSec} ${pSer} ${nSer} ${row.targetPileNo || ''} ${row.remark || ''}`.toLowerCase(),
     });
   });
 

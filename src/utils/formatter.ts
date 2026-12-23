@@ -376,7 +376,13 @@ function formatCutBlock(rows: CutHPileEntry[]): string[] {
     if (r.cutLenM.trim()) lenParts.push(`斬 ${r.cutLenM.trim()}m`);
     if (r.remainLenM.trim()) lenParts.push(`餘 ${r.remainLenM.trim()}m`);
     const dest = r.targetPileNo.trim() || '留用庫存';
-    lines.push(`${p} -> ${n}${lenParts.length ? ' | ' + lenParts.join(' ') : ''} | ${dest}`);
+    const srcPile = String(r.sourcePileNo || '').trim()
+      ? normalizePileId(r.sourcePileNo || '').replace(/^S2-/, '')
+      : '';
+    const srcPrefix = srcPile
+      ? `由 ${srcPile}${r.sourceSection ? ' ' + r.sourceSection : ''} 斬 | `
+      : '';
+    lines.push(`${srcPrefix}${p} -> ${n}${lenParts.length ? ' | ' + lenParts.join(' ') : ''} | ${dest}`);
   }
   lines.push('```');
   return lines;

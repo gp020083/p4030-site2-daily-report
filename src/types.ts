@@ -66,6 +66,9 @@ export interface PileShoeEntry {
 
 export interface CutHPileEntry {
   id: string;
+  sourceType?: 'stock' | 'pile';
+  sourcePileNo?: string;
+  sourceSection?: string;
   parentSerial: string;
   origLenM: string;
   newSerial: string;

@@ -18,9 +18,11 @@ import {
   normalizeSerial,
   parseBatchSerialList,
   suggestNextOffcutSerial,
+  type KnownSectionRecord,
   type QcConflictSummary,
   type QcStatusRecord,
 } from '../utils/hpileStock';
+import { filterPileSuggestions, normalizePileId } from '../utils/pileValidator';
 
 interface HPileQcCutCardProps {
   sectionNumber: number;
@@ -28,6 +30,7 @@ interface HPileQcCutCardProps {
   pileShoeRows: PileShoeEntry[];
   cutRows: CutHPileEntry[];
   stockItems: HPileStockItem[];
+  pileKnownSections?: Record<string, KnownSectionRecord[]>;
   qcMap: Map<string, QcStatusRecord>;
   draftConflicts: QcConflictSummary[];
   onChangeBitumenRows: (next: BitumenBevelEntry[]) => void;
@@ -60,6 +63,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   pileShoeRows,
   cutRows,
   stockItems,
+  pileKnownSections = {},
   qcMap,
   draftConflicts,
   onChangeBitumenRows,
@@ -74,6 +78,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   const [shoeBatchText, setShoeBatchText] = useState('');
   const [quickShoeSerial, setQuickShoeSerial] = useState('');
   const [focusedCutId, setFocusedCutId] = useState<string | null>(null);
+  const [focusedSourcePileRowId, setFocusedSourcePileRowId] = useState<string | null>(null);
 
   const parsedBatchSerials = useMemo(() => parseBatchSerialList(batchText), [batchText]);
   const parsedShoeBatchSerials = useMemo(() => parseBatchSerialList(shoeBatchText), [shoeBatchText]);
@@ -164,11 +169,52 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
     setQuickShoeSerial('');
   };
 
+  const isFromPile = (row: CutHPileEntry): boolean =>
+    row.sourceType === 'pile' || Boolean(row.sourcePileNo?.trim());
+
+  const getSortedPileSections = (pileIdRaw: string): KnownSectionRecord[] => {
+    const pid = normalizePileId(pileIdRaw).replace(/^S2-/, '');
+    if (!pid) return [];
+    const list = pileKnownSections[pid] || [];
+    return [...list]
+      .filter((r) => Boolean(r.sec || r.serial))
+      .sort((a, b) => b.sec.localeCompare(a.sec));
+  };
+
+  const getSourcePileCandidates = (rawQuery: string): string[] => {
+    const q = normalizePileId(rawQuery).replace(/^S2-/, '');
+    const knownIds = Object.keys(pileKnownSections).sort();
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const add = (id: string) => {
+      const norm = normalizePileId(id).replace(/^S2-/, '');
+      if (!norm || seen.has(norm) || out.length >= 12) return;
+      seen.add(norm);
+      out.push(norm);
+    };
+    if (!q) {
+      for (const id of knownIds) add(id);
+      for (const id of filterPileSuggestions('', 'driven', 12)) add(id);
+      return out;
+    }
+    for (const id of knownIds) {
+      if (id.startsWith(q)) add(id);
+    }
+    for (const id of knownIds) {
+      if (id.includes(q)) add(id);
+    }
+    for (const id of filterPileSuggestions(q, 'driven', 12)) add(id);
+    return out;
+  };
+
   const addCutRow = () => {
     onChangeCutRows([
       ...cutRows,
       {
         id: makeId('cut'),
+        sourceType: 'stock',
+        sourcePileNo: '',
+        sourceSection: '',
         parentSerial: '',
         origLenM: '',
         newSerial: '',
@@ -182,6 +228,48 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
 
   const updateCutRow = (id: string, patch: Partial<CutHPileEntry>) => {
     onChangeCutRows(cutRows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const applySourcePileSection = (rowId: string, pileIdRaw: string, rec: KnownSectionRecord) => {
+    const pid = normalizePileId(pileIdRaw).replace(/^S2-/, '');
+    const cur = cutRows.find((r) => r.id === rowId);
+    const ser = normalizeSerial(rec.serial);
+    const st = ser ? findStockItem(ser, stockItems) : undefined;
+    const origLenM = st && st.lenM !== null ? String(st.lenM) : cur?.origLenM || '';
+    const newSerial = ser
+      ? suggestNextOffcutSerial(
+          ser,
+          stockItems,
+          cutRows.filter((r) => r.id !== rowId)
+        )
+      : cur?.newSerial || '';
+    const remainLenM = cur?.cutLenM ? calcRemain(origLenM, cur.cutLenM) : cur?.remainLenM || '';
+    updateCutRow(rowId, {
+      sourceType: 'pile',
+      sourcePileNo: pid,
+      sourceSection: rec.sec || '',
+      parentSerial: ser || cur?.parentSerial || '',
+      origLenM,
+      newSerial,
+      remainLenM,
+    });
+  };
+
+  const selectSourcePile = (rowId: string, pileIdRaw: string) => {
+    const pid = normalizePileId(pileIdRaw).replace(/^S2-/, '');
+    const cur = cutRows.find((r) => r.id === rowId);
+    const secs = getSortedPileSections(pid);
+    const topWithSerial = secs.find((s) => Boolean(s.serial));
+    if (topWithSerial && !cur?.parentSerial?.trim()) {
+      applySourcePileSection(rowId, pid, topWithSerial);
+    } else {
+      updateCutRow(rowId, {
+        sourceType: 'pile',
+        sourcePileNo: pid,
+        sourceSection: '',
+      });
+    }
+    setFocusedSourcePileRowId(null);
   };
 
   const selectParentSerial = (rowId: string, item: HPileStockItem) => {
@@ -607,6 +695,11 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
             </div>
           ) : (
             cutRows.map((row) => {
+              const fromPile = isFromPile(row);
+              const srcPileClean = normalizePileId(row.sourcePileNo || '').replace(/^S2-/, '');
+              const srcPileCands =
+                focusedSourcePileRowId === row.id ? getSourcePileCandidates(row.sourcePileNo || '') : [];
+              const srcPileSections = fromPile && srcPileClean ? getSortedPileSections(srcPileClean) : [];
               const cands =
                 focusedCutId === row.id && stockItems.length > 0
                   ? filterSerialCandidates(row.parentSerial, stockItems, 10)
@@ -616,6 +709,131 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                   key={row.id}
                   className="rounded-xl border border-[#E6E3DC] bg-[#FCFBF8] p-3 space-y-2"
                 >
+                  {/* Source toggle: stock vs cut from pile */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-500">斬料來源：</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCutRow(row.id, {
+                          sourceType: 'stock',
+                          sourcePileNo: '',
+                          sourceSection: '',
+                        })
+                      }
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                        !fromPile
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      無來源樁 · 庫存原支
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCutRow(row.id, { sourceType: 'pile' })}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                        fromPile
+                          ? 'border-amber-600 bg-amber-600 text-white'
+                          : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-amber-50'
+                      }`}
+                    >
+                      由樁身斬 · 選來源樁
+                    </button>
+                  </div>
+
+                  {fromPile && (
+                    <div className="flex flex-wrap items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2">
+                      <div className="relative w-44 max-w-full shrink-0">
+                        <label className="mb-1 block text-[10px] font-bold text-amber-900">來源樁號</label>
+                        <input
+                          type="text"
+                          value={row.sourcePileNo || ''}
+                          onFocus={() => setFocusedSourcePileRowId(row.id)}
+                          onBlur={() =>
+                            window.setTimeout(
+                              () => setFocusedSourcePileRowId((cur) => (cur === row.id ? null : cur)),
+                              160
+                            )
+                          }
+                          onChange={(e) => {
+                            const norm = normalizePileId(e.target.value).replace(/^S2-/, '');
+                            updateCutRow(row.id, {
+                              sourceType: 'pile',
+                              sourcePileNo: norm,
+                              sourceSection: '',
+                            });
+                          }}
+                          placeholder="如 BP17 / AP68"
+                          className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-mono text-xs font-extrabold uppercase text-slate-900 outline-none focus:border-amber-700"
+                        />
+                        {srcPileCands.length > 0 && srcPileClean !== srcPileCands[0] && (
+                          <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-44 overflow-y-auto rounded-xl border border-amber-200 bg-white p-1 shadow-xl">
+                            {srcPileCands.map((pid) => {
+                              const hasSecs = Boolean((pileKnownSections[pid] || []).length > 0);
+                              return (
+                                <button
+                                  key={pid}
+                                  type="button"
+                                  onMouseDown={(ev) => {
+                                    ev.preventDefault();
+                                    selectSourcePile(row.id, pid);
+                                  }}
+                                  className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
+                                >
+                                  <span className="font-mono font-extrabold text-slate-900">{pid}</span>
+                                  {hasSecs && (
+                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-900">
+                                      有節數
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-[180px] flex-1">
+                        <div className="mb-1 text-[10px] font-bold text-amber-900">
+                          {srcPileClean ? `${srcPileClean} 已錄工字節數，點選自動帶入` : '選定來源樁後列出已錄工字節數'}
+                        </div>
+                        {srcPileSections.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {srcPileSections.map((sec) => {
+                              const active =
+                                Boolean(row.sourceSection) &&
+                                row.sourceSection === sec.sec &&
+                                (!sec.serial || normalizeSerial(row.parentSerial) === normalizeSerial(sec.serial));
+                              return (
+                                <button
+                                  key={`${sec.sec}-${sec.serial}`}
+                                  type="button"
+                                  onClick={() => applySourcePileSection(row.id, srcPileClean, sec)}
+                                  className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+                                    active
+                                      ? 'border-slate-900 bg-slate-900 text-white'
+                                      : 'border-amber-300 bg-white text-slate-800 hover:bg-amber-100'
+                                  }`}
+                                >
+                                  {sec.sec} · {sec.serial || '無編號'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : srcPileClean ? (
+                          <div className="text-[11px] font-medium text-amber-800">
+                            此樁暫無已錄節數，請直接輸入原支 Serial No.
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-amber-800/80">
+                            支援全部 1,543 支工字樁，有已錄節數的樁會優先排前
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:items-end">
                     <div className="relative col-span-1 sm:col-span-3">
                       <label className="mb-1 block text-[10px] font-bold text-slate-500">原支 Serial No.</label>
