@@ -300,6 +300,125 @@ export function suggestNextOffcutSerial(
   return `${stem}-X`;
 }
 
+export interface QcStatusRecord {
+  bitumenSources: string[];
+  shoeSources: string[];
+}
+
+export interface QcConflictSummary {
+  serialNo: string;
+  bitumenSources: string[];
+  shoeSources: string[];
+}
+
+function pushUniqueSource(list: string[], label: string): void {
+  if (label && !list.includes(label)) {
+    list.push(label);
+  }
+}
+
+export function buildQcMutualExclusionMap(
+  stockItems: HPileStockItem[],
+  history: HistoryRecord[],
+  currentDraft: DailyReportState
+): Map<string, QcStatusRecord> {
+  const map = new Map<string, QcStatusRecord>();
+
+  const ensure = (serialRaw: string | undefined): QcStatusRecord | null => {
+    const ser = normalizeSerial(serialRaw);
+    if (!ser) return null;
+    let rec = map.get(ser);
+    if (!rec) {
+      rec = { bitumenSources: [], shoeSources: [] };
+      map.set(ser, rec);
+    }
+    return rec;
+  };
+
+  for (const it of stockItems || []) {
+    const rec = ensure(it.serial);
+    if (!rec) continue;
+    const bbDate = String(it.bitumenDate || '').trim();
+    if (bbDate) {
+      pushUniqueSource(rec.bitumenSources, `總表黑油 ${bbDate}`);
+    }
+    const shoeFlag = String(it.shoe || '').trim().toUpperCase();
+    const shoeDate = String(it.shoeWeldDate || '').trim();
+    if (shoeFlag === 'Y' || shoeDate) {
+      pushUniqueSource(rec.shoeSources, shoeDate ? `總表樁咀 ${shoeDate}` : '總表樁咀 Y');
+    }
+  }
+
+  for (const h of history || []) {
+    if (!h?.state || (currentDraft.date && h.date === currentDraft.date)) continue;
+    const dt = String(h.date || h.state.date || '').trim();
+    const label = dt ? `歷史日報 ${dt}` : '歷史日報';
+    for (const r of h.state.bitumenBevelRows || []) {
+      const rec = ensure(r.serialNo);
+      if (rec) pushUniqueSource(rec.bitumenSources, label);
+    }
+    for (const r of h.state.pileShoeRows || []) {
+      const rec = ensure(r.serialNo);
+      if (rec) pushUniqueSource(rec.shoeSources, label);
+    }
+  }
+
+  for (const r of currentDraft.bitumenBevelRows || []) {
+    const rec = ensure(r.serialNo);
+    if (rec) pushUniqueSource(rec.bitumenSources, '今日黑油斜口');
+  }
+  for (const r of currentDraft.pileShoeRows || []) {
+    const rec = ensure(r.serialNo);
+    if (rec) pushUniqueSource(rec.shoeSources, '今日收樁咀');
+  }
+
+  return map;
+}
+
+export function getBitumenConflicts(
+  serialRaw: string,
+  qcMap?: Map<string, QcStatusRecord>
+): string[] {
+  if (!qcMap) return [];
+  const rec = qcMap.get(normalizeSerial(serialRaw));
+  return rec && rec.shoeSources.length > 0 ? rec.shoeSources : [];
+}
+
+export function getShoeConflicts(
+  serialRaw: string,
+  qcMap?: Map<string, QcStatusRecord>
+): string[] {
+  if (!qcMap) return [];
+  const rec = qcMap.get(normalizeSerial(serialRaw));
+  return rec && rec.bitumenSources.length > 0 ? rec.bitumenSources : [];
+}
+
+export function listDraftQcConflicts(
+  currentDraft: DailyReportState,
+  qcMap: Map<string, QcStatusRecord>
+): QcConflictSummary[] {
+  const seen = new Set<string>();
+  const out: QcConflictSummary[] = [];
+
+  const check = (serialRaw: string | undefined) => {
+    const ser = normalizeSerial(serialRaw);
+    if (!ser || seen.has(ser)) return;
+    seen.add(ser);
+    const rec = qcMap.get(ser);
+    if (rec && rec.bitumenSources.length > 0 && rec.shoeSources.length > 0) {
+      out.push({
+        serialNo: ser,
+        bitumenSources: [...rec.bitumenSources],
+        shoeSources: [...rec.shoeSources],
+      });
+    }
+  };
+
+  for (const r of currentDraft.bitumenBevelRows || []) check(r.serialNo);
+  for (const r of currentDraft.pileShoeRows || []) check(r.serialNo);
+  return out;
+}
+
 export function parseBatchSerialList(raw: string): string[] {
   const tokens = String(raw || '')
     .replace(/[•·]/g, ' ')

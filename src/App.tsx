@@ -16,6 +16,7 @@ import { Search } from 'pulsoicon-react/icons/search';
 import { Send } from 'pulsoicon-react/icons/send';
 import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
 import { Sparkles } from 'pulsoicon-react/icons/sparkles';
+import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import { Upload } from 'pulsoicon-react/icons/upload';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
@@ -53,7 +54,7 @@ import type {
   PlantCountEntry,
   SectionKey,
 } from './types';
-import { buildPileKnownSectionsMap, buildSerialUsageMap, loadHPileStock, loadScheduleSectionsMap, type KnownSectionRecord } from './utils/hpileStock';
+import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftQcConflicts, loadHPileStock, loadScheduleSectionsMap, type KnownSectionRecord } from './utils/hpileStock';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -199,6 +200,7 @@ function hasDailyEntries(s: DailyReportState): boolean {
     (s.settingOutRows?.length || 0) > 0 ||
     (s.splicingNdtRows?.length || 0) > 0 ||
     (s.bitumenBevelRows?.length || 0) > 0 ||
+    (s.pileShoeRows?.length || 0) > 0 ||
     (s.cutHPileRows?.length || 0) > 0 ||
     s.machineNotes.length > 0 ||
     hasActivePlantCounts(s.plantCounts) ||
@@ -312,6 +314,7 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
     settingOutRows: [],
     splicingNdtRows: [],
     bitumenBevelRows: [],
+    pileShoeRows: [],
     cutHPileRows: [],
     machineNotes: [],
     plantCounts: [],
@@ -911,6 +914,7 @@ export function App() {
         draft.settingOutRows?.length ||
         draft.splicingNdtRows?.length ||
         draft.bitumenBevelRows?.length ||
+        draft.pileShoeRows?.length ||
         draft.cutHPileRows?.length ||
         draft.machineNotes?.length ||
         hasActivePlantCounts(draft.plantCounts) ||
@@ -1299,6 +1303,14 @@ export function App() {
   const serialUsageMap = useMemo(
     () => buildSerialUsageMap(stockItems, history, state),
     [stockItems, history, state]
+  );
+  const qcMap = useMemo(
+    () => buildQcMutualExclusionMap(stockItems, history, state),
+    [stockItems, history, state]
+  );
+  const draftQcConflicts = useMemo(
+    () => listDraftQcConflicts(state, qcMap),
+    [state, qcMap]
   );
   const pileKnownSections = useMemo(
     () => buildPileKnownSectionsMap(scheduleSectionsMap, history, state),
@@ -1899,13 +1911,17 @@ export function App() {
               onShowToast={showToast}
             />
 
-            {/* H-Pile Bitumen/Bevel & Cut HPile Card */}
+            {/* H-Pile Bitumen/Bevel, Pile Shoe & Cut HPile Card */}
             <HPileQcCutCard
               sectionNumber={editorQcCutSecNo}
               bitumenRows={state.bitumenBevelRows || []}
+              pileShoeRows={state.pileShoeRows || []}
               cutRows={state.cutHPileRows || []}
               stockItems={stockItems}
+              qcMap={qcMap}
+              draftConflicts={draftQcConflicts}
               onChangeBitumenRows={(bitumenBevelRows) => setState((prev) => ({ ...prev, bitumenBevelRows }))}
+              onChangePileShoeRows={(pileShoeRows) => setState((prev) => ({ ...prev, pileShoeRows }))}
               onChangeCutRows={(cutHPileRows) => setState((prev) => ({ ...prev, cutHPileRows }))}
               onShowToast={showToast}
             />
@@ -2118,6 +2134,17 @@ export function App() {
 
               {/* WhatsApp Chat Surface */}
               <div className="bg-[#EFEAE2] p-4">
+                {draftQcConflicts.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950">
+                    <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+                      <TriangleAlert className="h-4 w-4 shrink-0" />
+                      <span>傳送前警告：有 {draftQcConflicts.length} 支工字同時有樁咀及黑油斜口紀錄</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-rose-900">
+                      {draftQcConflicts.map((c) => c.serialNo).join('、')} — 請先返回 QC 卡片核對
+                    </div>
+                  </div>
+                )}
                 {rawView ? (
                   <textarea
                     readOnly

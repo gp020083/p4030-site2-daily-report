@@ -8,21 +8,30 @@ import type {
   BitumenCheckScope,
   CutHPileEntry,
   HPileStockItem,
+  PileShoeEntry,
 } from '../types';
 import {
   filterSerialCandidates,
   findStockItem,
+  getBitumenConflicts,
+  getShoeConflicts,
   normalizeSerial,
   parseBatchSerialList,
   suggestNextOffcutSerial,
+  type QcConflictSummary,
+  type QcStatusRecord,
 } from '../utils/hpileStock';
 
 interface HPileQcCutCardProps {
   sectionNumber: number;
   bitumenRows: BitumenBevelEntry[];
+  pileShoeRows: PileShoeEntry[];
   cutRows: CutHPileEntry[];
   stockItems: HPileStockItem[];
+  qcMap: Map<string, QcStatusRecord>;
+  draftConflicts: QcConflictSummary[];
   onChangeBitumenRows: (next: BitumenBevelEntry[]) => void;
+  onChangePileShoeRows: (next: PileShoeEntry[]) => void;
   onChangeCutRows: (next: CutHPileEntry[]) => void;
   onShowToast?: (msg: string) => void;
 }
@@ -48,19 +57,35 @@ function calcRemain(origStr: string, cutStr: string): string {
 export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   sectionNumber,
   bitumenRows,
+  pileShoeRows,
   cutRows,
   stockItems,
+  qcMap,
+  draftConflicts,
   onChangeBitumenRows,
+  onChangePileShoeRows,
   onChangeCutRows,
   onShowToast,
 }) => {
-  const [subTab, setSubTab] = useState<'bitumen' | 'cut'>('bitumen');
+  const [subTab, setSubTab] = useState<'bitumen' | 'shoe' | 'cut'>('bitumen');
   const [batchScope, setBatchScope] = useState<BitumenCheckScope>('both');
   const [batchText, setBatchText] = useState('');
   const [quickSerial, setQuickSerial] = useState('');
+  const [shoeBatchText, setShoeBatchText] = useState('');
+  const [quickShoeSerial, setQuickShoeSerial] = useState('');
   const [focusedCutId, setFocusedCutId] = useState<string | null>(null);
 
   const parsedBatchSerials = useMemo(() => parseBatchSerialList(batchText), [batchText]);
+  const parsedShoeBatchSerials = useMemo(() => parseBatchSerialList(shoeBatchText), [shoeBatchText]);
+
+  const batchBitumenConflictSerials = useMemo(
+    () => parsedBatchSerials.filter((s) => getBitumenConflicts(s, qcMap).length > 0),
+    [parsedBatchSerials, qcMap]
+  );
+  const batchShoeConflictSerials = useMemo(
+    () => parsedShoeBatchSerials.filter((s) => getShoeConflicts(s, qcMap).length > 0),
+    [parsedShoeBatchSerials, qcMap]
+  );
 
   const mergeBitumenSerials = (serials: string[], scope: BitumenCheckScope) => {
     const clean = serials.map(normalizeSerial).filter(Boolean);
@@ -68,7 +93,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
     const next = [...bitumenRows];
     let added = 0;
     let updated = 0;
+    let conflicts = 0;
     for (const s of clean) {
+      if (getBitumenConflicts(s, qcMap).length > 0) conflicts += 1;
       const idx = next.findIndex((r) => normalizeSerial(r.serialNo) === s);
       if (idx >= 0) {
         next[idx] = { ...next[idx], scope };
@@ -82,7 +109,8 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
     const parts: string[] = [];
     if (added > 0) parts.push(`新增 ${added} 支`);
     if (updated > 0) parts.push(`更新 ${updated} 支`);
-    onShowToast?.(`收黑油及斜口已${parts.join('、')}`);
+    const warnSuffix = conflicts > 0 ? `，注意其中 ${conflicts} 支與收樁咀衝突，請核對紅字警示` : '';
+    onShowToast?.(`收黑油及斜口已${parts.join('、')}${warnSuffix}`);
   };
 
   const handleBatchAddBitumen = () => {
@@ -96,6 +124,44 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
     if (!s) return;
     mergeBitumenSerials([s], batchScope);
     setQuickSerial('');
+  };
+
+  const mergeShoeSerials = (serials: string[]) => {
+    const clean = serials.map(normalizeSerial).filter(Boolean);
+    if (clean.length === 0) return;
+    const next = [...pileShoeRows];
+    let added = 0;
+    let existed = 0;
+    let conflicts = 0;
+    for (const s of clean) {
+      if (getShoeConflicts(s, qcMap).length > 0) conflicts += 1;
+      const idx = next.findIndex((r) => normalizeSerial(r.serialNo) === s);
+      if (idx >= 0) {
+        existed += 1;
+      } else {
+        next.push({ id: makeId('ps'), serialNo: s });
+        added += 1;
+      }
+    }
+    onChangePileShoeRows(next);
+    const parts: string[] = [];
+    if (added > 0) parts.push(`新增 ${added} 支`);
+    if (existed > 0) parts.push(`略過重複 ${existed} 支`);
+    const warnSuffix = conflicts > 0 ? `，注意其中 ${conflicts} 支與黑油斜口衝突，請核對紅字警示` : '';
+    onShowToast?.(`收樁咀已${parts.join('、')}${warnSuffix}`);
+  };
+
+  const handleBatchAddShoe = () => {
+    if (parsedShoeBatchSerials.length === 0) return;
+    mergeShoeSerials(parsedShoeBatchSerials);
+    setShoeBatchText('');
+  };
+
+  const handleQuickAddShoe = () => {
+    const s = normalizeSerial(quickShoeSerial);
+    if (!s) return;
+    mergeShoeSerials([s]);
+    setQuickShoeSerial('');
   };
 
   const addCutRow = () => {
@@ -146,7 +212,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
               {sectionNumber}. 工字物料 QC 及斬工字
             </h2>
             <p className="text-xs text-slate-500">
-              對接最新工字總表 {stockItems.length} 支 Serial No. · 記錄收黑油、斜口與斬工字餘料
+              對接最新工字總表 {stockItems.length} 支 Serial No. · 記錄收黑油斜口、收樁咀與斬工字餘料
             </p>
           </div>
         </div>
@@ -155,14 +221,40 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           <span className="tabular-nums rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-extrabold text-teal-900">
             黑油斜口 {bitumenRows.length} 支
           </span>
+          <span className="tabular-nums rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
+            收樁咀 {pileShoeRows.length} 支
+          </span>
           <span className="tabular-nums rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
             斬工字 {cutRows.length} 筆
           </span>
+          {draftConflicts.length > 0 && (
+            <span className="inline-flex items-center gap-1 tabular-nums rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-900">
+              <TriangleAlert className="h-3 w-3" />
+              互斥衝突 {draftConflicts.length} 支
+            </span>
+          )}
         </div>
       </div>
 
+      {/* Mutual-exclusion conflict banner */}
+      {draftConflicts.length > 0 && (
+        <div className="mt-3 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-950">
+          <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+            <TriangleAlert className="h-4 w-4 shrink-0" />
+            <span>互斥警示：樁咀與黑油斜口不可同時出現，共 {draftConflicts.length} 支重疊</span>
+          </div>
+          <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-rose-900">
+            {draftConflicts.map((c) => (
+              <li key={c.serialNo}>
+                <span className="font-extrabold">{c.serialNo}</span> — 黑油斜口來源：{c.bitumenSources.join('、')} ｜ 樁咀來源：{c.shoeSources.join('、')}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Sub-tabs */}
-      <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+      <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
         <button
           type="button"
           onClick={() => setSubTab('bitumen')}
@@ -173,6 +265,17 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           }`}
         >
           收黑油及斜口
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('shoe')}
+          className={`min-h-10 rounded-lg px-2 py-2 text-xs font-extrabold transition cursor-pointer sm:text-[13px] ${
+            subTab === 'shoe'
+              ? 'bg-indigo-700 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+          }`}
+        >
+          收樁咀
         </button>
         <button
           type="button"
@@ -218,11 +321,19 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
               className="w-full rounded-xl border border-[#D8D4CA] bg-white p-2.5 font-mono text-xs uppercase leading-relaxed text-slate-900 outline-none focus:border-teal-700"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-600">
-                {batchText.trim()
-                  ? `偵測到 ${parsedBatchSerials.length} 支 Serial No.`
-                  : '支援換行、逗號、分號或空格分隔'}
-              </span>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-semibold text-slate-600">
+                  {batchText.trim()
+                    ? `偵測到 ${parsedBatchSerials.length} 支 Serial No.`
+                    : '支援換行、逗號、分號或空格分隔'}
+                </span>
+                {batchBitumenConflictSerials.length > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-700">
+                    <TriangleAlert className="h-3 w-3 shrink-0" />
+                    其中 {batchBitumenConflictSerials.length} 支已有收樁咀紀錄，請留意互斥衝突：{batchBitumenConflictSerials.slice(0, 5).join('、')}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={parsedBatchSerials.length === 0}
@@ -275,10 +386,14 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
               </div>
               {bitumenRows.map((row) => {
                 const st = findStockItem(row.serialNo, stockItems);
+                const shoeConflicts = getBitumenConflicts(row.serialNo, qcMap);
+                const hasConflict = shoeConflicts.length > 0;
                 return (
                   <div
                     key={row.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DFD7] bg-white px-2.5 py-2"
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-2 ${
+                      hasConflict ? 'border-rose-300 bg-rose-50/80' : 'border-[#E2DFD7] bg-white'
+                    }`}
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-extrabold text-slate-900">{row.serialNo}</span>
@@ -296,6 +411,12 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       {st?.bitumenDate && (
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                           總表已有黑油日期 {st.bitumenDate}
+                        </span>
+                      )}
+                      {hasConflict && (
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                          <TriangleAlert className="h-3 w-3 shrink-0" />
+                          互斥衝突：已有樁咀紀錄 · {shoeConflicts.join('、')}
                         </span>
                       )}
                     </div>
@@ -327,6 +448,137 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                         <Trash className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : subTab === 'shoe' ? (
+        <div className="mt-3 space-y-3">
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-indigo-950">
+            收樁咀通常為底節 S1 工字，與黑油斜口互斥，系統會自動比對今日、歷史日報及 653 支總表
+          </div>
+
+          {/* Batch paste */}
+          <div className="rounded-xl border border-dashed border-indigo-300 bg-[#FAF9F5] p-3">
+            <textarea
+              rows={3}
+              value={shoeBatchText}
+              onChange={(e) => setShoeBatchText(e.target.value)}
+              placeholder={'批量貼上收樁咀工字 Serial No.，如：\nA0047, A0424, A0428\nA0595'}
+              className="w-full rounded-xl border border-[#D8D4CA] bg-white p-2.5 font-mono text-xs uppercase leading-relaxed text-slate-900 outline-none focus:border-indigo-700"
+            />
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-semibold text-slate-600">
+                  {shoeBatchText.trim()
+                    ? `偵測到 ${parsedShoeBatchSerials.length} 支 Serial No.`
+                    : '支援換行、逗號、分號或空格分隔'}
+                </span>
+                {batchShoeConflictSerials.length > 0 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-700">
+                    <TriangleAlert className="h-3 w-3 shrink-0" />
+                    其中 {batchShoeConflictSerials.length} 支已有黑油斜口紀錄，請留意互斥衝突：{batchShoeConflictSerials.slice(0, 5).join('、')}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={parsedShoeBatchSerials.length === 0}
+                onClick={handleBatchAddShoe}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition hover:bg-indigo-800 disabled:opacity-45 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                批量加入
+              </button>
+            </div>
+          </div>
+
+          {/* Quick single add */}
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={quickShoeSerial}
+              onChange={(e) => setQuickShoeSerial(normalizeSerial(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleQuickAddShoe();
+                }
+              }}
+              placeholder="單支 Serial No. 如 A0047"
+              className="h-9 flex-1 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-indigo-700 focus:bg-white"
+            />
+            <button
+              type="button"
+              onClick={handleQuickAddShoe}
+              disabled={!quickShoeSerial.trim()}
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-3 text-xs font-extrabold text-slate-800 hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新增
+            </button>
+          </div>
+
+          {pileShoeRows.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-700">已加入 {pileShoeRows.length} 支</span>
+                <button
+                  type="button"
+                  onClick={() => onChangePileShoeRows([])}
+                  className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+                >
+                  清空本類
+                </button>
+              </div>
+              {pileShoeRows.map((row) => {
+                const st = findStockItem(row.serialNo, stockItems);
+                const bbConflicts = getShoeConflicts(row.serialNo, qcMap);
+                const hasConflict = bbConflicts.length > 0;
+                const hasStockShoe = Boolean(st && (st.shoe.toUpperCase() === 'Y' || st.shoeWeldDate));
+                return (
+                  <div
+                    key={row.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-2 ${
+                      hasConflict ? 'border-rose-300 bg-rose-50/80' : 'border-[#E2DFD7] bg-white'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-xs font-extrabold text-slate-900">{row.serialNo}</span>
+                      {st ? (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                          <Check className="h-3 w-3" />
+                          {st.lenM !== null ? `${st.lenM}m` : '-'} · {st.heat || '無爐號'}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                          <TriangleAlert className="h-3 w-3" />
+                          總表未載
+                        </span>
+                      )}
+                      {hasStockShoe && (
+                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
+                          總表已有樁咀紀錄 {st?.shoeWeldDate || 'Y'}
+                        </span>
+                      )}
+                      {hasConflict && (
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                          <TriangleAlert className="h-3 w-3 shrink-0" />
+                          互斥衝突：已有黑油斜口紀錄 · {bbConflicts.join('、')}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onChangePileShoeRows(pileShoeRows.filter((r) => r.id !== row.id))}
+                      aria-label="刪除此筆收樁咀紀錄"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                    >
+                      <Trash className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 );
               })}

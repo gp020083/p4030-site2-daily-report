@@ -491,6 +491,14 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       }
       out.push('');
     }
+    const validShoesClassic =
+      state.showQcInWhatsApp !== false
+        ? (state.pileShoeRows || []).filter((r) => r.serialNo.trim())
+        : [];
+    if (validShoesClassic.length > 0) {
+      out.push(`收樁咀 — ${validShoesClassic.length}支：${validShoesClassic.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
+      out.push('');
+    }
     const activePlantsClassic = (state.plantCounts || [])
       .map((p) => {
         const cleanCodes = (p.codes || []).map((c) => c.trim()).filter(Boolean);
@@ -619,6 +627,15 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
           lines.push(`• ${formatBitumenScopeLabel(sc)} ${grp.length}支：${grp.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
         }
       }
+      lines.push('');
+      nextSec += 1;
+    }
+
+    const validShoes = (state.pileShoeRows || []).filter((r) => r.serialNo.trim());
+    if (validShoes.length > 0) {
+      lines.push(`*${nextSec}. 收樁咀 Pile Shoe*`);
+      lines.push(`今日驗收：${validShoes.length}支`);
+      lines.push(`• 樁咀驗收 ${validShoes.length}支：${validShoes.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
       lines.push('');
       nextSec += 1;
     }

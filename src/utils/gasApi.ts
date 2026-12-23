@@ -81,6 +81,7 @@ function hasDraftRows(draft: Record<string, unknown> | undefined): boolean {
       (Array.isArray(draft.settingOutRows) && draft.settingOutRows.length > 0) ||
       (Array.isArray(draft.splicingNdtRows) && draft.splicingNdtRows.length > 0) ||
       (Array.isArray(draft.bitumenBevelRows) && draft.bitumenBevelRows.length > 0) ||
+      (Array.isArray(draft.pileShoeRows) && draft.pileShoeRows.length > 0) ||
       (Array.isArray(draft.cutHPileRows) && draft.cutHPileRows.length > 0) ||
       (Array.isArray(draft.machineNotes) && draft.machineNotes.length > 0) ||
       hasPlantCounts ||

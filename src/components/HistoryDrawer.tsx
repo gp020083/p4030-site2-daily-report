@@ -218,6 +218,29 @@ function buildEntriesForReport(
     });
   });
 
+  const shoeRows = Array.isArray(report.pileShoeRows) ? report.pileShoeRows : [];
+  shoeRows.forEach((row, idx) => {
+    const serialNo = String(row.serialNo || '').trim().toUpperCase();
+    if (!serialNo) return;
+    entries.push({
+      id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-ps-${row.id || idx}`,
+      date: dateStr,
+      displayDate,
+      isDraft,
+      historyRec,
+      sectionKey: 'other',
+      sectionLabel: '收樁咀',
+      pileNo: serialNo,
+      machine: '',
+      fromDepth: '',
+      toDepth: '',
+      deltaM: 0,
+      statusLabel: '樁咀驗收',
+      detailText: `${serialNo} · 樁咀驗收`,
+      searchable: `${dateTokens} 樁咀 收樁咀 pile shoe ${serialNo}`.toLowerCase(),
+    });
+  });
+
   const cutRows = Array.isArray(report.cutHPileRows) ? report.cutHPileRows : [];
   cutRows.forEach((row, idx) => {
     const pSer = String(row.parentSerial || '').trim().toUpperCase();

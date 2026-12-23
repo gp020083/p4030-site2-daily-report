@@ -58,6 +58,12 @@ export interface BitumenBevelEntry {
   remark?: string;
 }
 
+export interface PileShoeEntry {
+  id: string;
+  serialNo: string;
+  remark?: string;
+}
+
 export interface CutHPileEntry {
   id: string;
   parentSerial: string;
@@ -109,6 +115,7 @@ export interface DailyReportState {
   settingOutRows?: SettingOutEntry[];
   splicingNdtRows?: SplicingNdtEntry[];
   bitumenBevelRows?: BitumenBevelEntry[];
+  pileShoeRows?: PileShoeEntry[];
   cutHPileRows?: CutHPileEntry[];
   machineNotes: MachineIdleNote[];
   plantCounts?: PlantCountEntry[];

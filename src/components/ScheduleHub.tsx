@@ -6,6 +6,7 @@ import { Copy } from 'pulsoicon-react/icons/copy';
 import { Layers } from 'pulsoicon-react/icons/layers';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
+import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type { DailyReportState, HPileStockItem, HistoryRecord } from '../types';
 import { parseGlNumeric } from '../utils/settingOutParser';
 import { getRowDrivenSections, normalizeSerial } from '../utils/hpileStock';
@@ -214,7 +215,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [zoneFilter, setZoneFilter] = useState<string>('ALL');
   const [pbFilter, setPbFilter] = useState<'all' | 'refusal' | 'pilot' | 'pending' | 'done'>('all');
   const [abFilter, setAbFilter] = useState<'records' | 'pending_sync' | 'pb_done' | 'driving' | 'preset' | 'final' | 'all'>('records');
-  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'offcut'>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'shoe' | 'offcut' | 'conflict'>('all');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards'
   );
@@ -239,6 +240,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     const q = search.trim().toUpperCase();
     const dailyUsedMap = new Map<string, string>();
     const dailyBbMap = new Map<string, string>();
+    const dailyShoeMap = new Map<string, string>();
     const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string }> = [];
     const scanRep = (rep: DailyReportState | undefined) => {
       if (!rep) return;
@@ -257,6 +259,9 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       for (const b of rep.bitumenBevelRows || []) {
         if (b.serialNo) dailyBbMap.set(normalizeSerial(b.serialNo), dt);
       }
+      for (const p of rep.pileShoeRows || []) {
+        if (p.serialNo) dailyShoeMap.set(normalizeSerial(p.serialNo), dt);
+      }
       for (const c of rep.cutHPileRows || []) {
         if (c.parentSerial || c.newSerial) {
           dailyCutList.push({
@@ -273,21 +278,34 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     for (const h of history) scanRep(h.state);
     scanRep(currentDraft);
 
+    let conflictCount = 0;
+    for (const it of stockItems) {
+      const ser = normalizeSerial(it.serial);
+      const hasBb = Boolean(it.bitumenDate || dailyBbMap.get(ser));
+      const hasShoe = Boolean(it.shoeWeldDate || it.shoe.toUpperCase() === 'Y' || dailyShoeMap.get(ser));
+      if (hasBb && hasShoe) conflictCount += 1;
+    }
+
     const mergedStock = stockItems.filter((it) => {
-      const usedPile = it.pileNo || dailyUsedMap.get(normalizeSerial(it.serial)) || '';
-      const bbDate = it.bitumenDate || dailyBbMap.get(normalizeSerial(it.serial)) || '';
+      const ser = normalizeSerial(it.serial);
+      const usedPile = it.pileNo || dailyUsedMap.get(ser) || '';
+      const bbVal = it.bitumenDate || dailyBbMap.get(ser) || '';
+      const shoeVal = it.shoeWeldDate || (it.shoe.toUpperCase() === 'Y' ? 'Y' : '') || dailyShoeMap.get(ser) || '';
+      const hasQcConflict = Boolean(bbVal && shoeVal);
       const isOffcut = it.serial.includes('-') || it.remark.toLowerCase().includes('cut');
       if (stockFilter === 'available' && usedPile) return false;
       if (stockFilter === 'used' && !usedPile) return false;
-      if (stockFilter === 'bitumen' && !bbDate) return false;
+      if (stockFilter === 'bitumen' && !bbVal) return false;
+      if (stockFilter === 'shoe' && !shoeVal) return false;
       if (stockFilter === 'offcut' && !isOffcut) return false;
+      if (stockFilter === 'conflict' && !hasQcConflict) return false;
       if (q) {
         const hay = `${it.serial} ${it.heat} ${usedPile} ${it.remark}`.toUpperCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-    return { dailyUsedMap, dailyBbMap, dailyCutList, mergedStock };
+    return { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock, conflictCount };
   }, [stockItems, history, currentDraft, search, stockFilter]);
 
   const loadSchedules = async (force = false) => {
@@ -1127,6 +1145,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 { k: 'available', label: '可用庫存' },
                 { k: 'used', label: '已用落樁' },
                 { k: 'bitumen', label: '已收黑油' },
+                { k: 'shoe', label: '已收樁咀' },
                 { k: 'offcut', label: '斬工字餘料' },
               ] as const
             ).map((f) => (
@@ -1136,13 +1155,29 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 onClick={() => setStockFilter(f.k)}
                 className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
                   stockFilter === f.k
-                    ? 'border-teal-700 bg-teal-700 text-white'
+                    ? f.k === 'shoe'
+                      ? 'border-indigo-700 bg-indigo-700 text-white'
+                      : 'border-teal-700 bg-teal-700 text-white'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 {f.label}
               </button>
             ))}
+            {stockComputed.conflictCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setStockFilter('conflict')}
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
+                  stockFilter === 'conflict'
+                    ? 'border-rose-700 bg-rose-700 text-white'
+                    : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                }`}
+              >
+                <TriangleAlert className="h-3 w-3" />
+                QC 衝突 {stockComputed.conflictCount}
+              </button>
+            )}
           </div>
         )}
 
@@ -1170,7 +1205,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         <div className="mt-1.5 flex flex-col gap-0.5 text-[11px] font-semibold text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <span>
             {subTab === 'stock'
-              ? `總表工字 ${stockItems.length} 支 · 含 Daily 即時黑油及斬工字`
+              ? `總表工字 ${stockItems.length} 支 · 含 Daily 即時黑油、樁咀及斬工字`
               : `符合條件：${filteredPiles.length} 支 · 現正顯示 ${displayedPiles.length} 支`}
           </span>
           <span>{subTab === 'stock' ? '支援搜尋 Serial、爐號或樁號' : '點開任何樁號可檢視詳情及即時計深'}</span>
@@ -1179,7 +1214,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
 
       {/* Results: Stock View */}
       {subTab === 'stock' ? (() => {
-        const { dailyUsedMap, dailyBbMap, dailyCutList, mergedStock } = stockComputed;
+        const { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock } = stockComputed;
         const shownStock = mergedStock.slice(0, stockVisibleCount);
         return (
           <div className="space-y-3">
@@ -1205,16 +1240,36 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       <th className="px-2.5 py-2.5 text-right">長度 m</th>
                       <th className="px-2.5 py-2.5">去向樁號</th>
                       <th className="px-2.5 py-2.5">黑油斜口</th>
+                      <th className="px-2.5 py-2.5">收樁咀</th>
                       <th className="px-2.5 py-2.5">備註</th>
                     </tr>
                   </thead>
                   <tbody>
                     {shownStock.map((it) => {
-                      const dUsed = dailyUsedMap.get(normalizeSerial(it.serial));
-                      const dBb = dailyBbMap.get(normalizeSerial(it.serial));
+                      const ser = normalizeSerial(it.serial);
+                      const dUsed = dailyUsedMap.get(ser);
+                      const dBb = dailyBbMap.get(ser);
+                      const dShoe = dailyShoeMap.get(ser);
+                      const bbText = it.bitumenDate || (dBb ? `Daily ${dBb}` : '');
+                      const stockShoeText = it.shoeWeldDate || (it.shoe.toUpperCase() === 'Y' ? '已裝 Y' : '');
+                      const shoeText = stockShoeText || (dShoe ? `Daily ${dShoe}` : '');
+                      const hasQcConflict = Boolean(bbText && shoeText);
                       return (
-                        <tr key={it.serial} className="border-b border-slate-100 hover:bg-slate-50">
-                          <td className="px-3 py-2 font-mono font-extrabold text-slate-900">{it.serial}</td>
+                        <tr
+                          key={it.serial}
+                          className={`border-b border-slate-100 hover:bg-slate-50 ${hasQcConflict ? 'bg-rose-50/80' : ''}`}
+                        >
+                          <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{it.serial}</span>
+                              {hasQcConflict && (
+                                <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1.5 py-0.5 font-sans text-[10px] font-extrabold text-white">
+                                  <TriangleAlert className="h-3 w-3" />
+                                  樁咀／黑油衝突
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{it.heat || '-'}</td>
                           <td className="px-2.5 py-2 text-right font-mono font-bold">{it.lenM !== null ? it.lenM.toFixed(2) : '-'}</td>
                           <td className="px-2.5 py-2 font-mono text-[11px]">
@@ -1227,7 +1282,18 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             )}
                           </td>
                           <td className="px-2.5 py-2 font-mono text-[11px]">
-                            {it.bitumenDate || (dBb ? `Daily ${dBb}` : '-')}
+                            {bbText ? (
+                              <span className={it.bitumenDate ? 'font-semibold text-teal-800' : 'rounded bg-teal-100 px-1.5 py-0.5 font-bold text-teal-900'}>
+                                {bbText}
+                              </span>
+                            ) : '-'}
+                          </td>
+                          <td className="px-2.5 py-2 font-mono text-[11px]">
+                            {shoeText ? (
+                              <span className={stockShoeText ? 'rounded bg-indigo-50 px-1.5 py-0.5 font-bold text-indigo-800' : 'rounded bg-indigo-100 px-1.5 py-0.5 font-bold text-indigo-900'}>
+                                {shoeText}
+                              </span>
+                            ) : '-'}
                           </td>
                           <td className="px-2.5 py-2 text-[11px] text-slate-600">{it.remark || '-'}</td>
                         </tr>
