@@ -8,7 +8,7 @@ import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
 import type { DailyReportState, HPileStockItem, HistoryRecord } from '../types';
 import { parseGlNumeric } from '../utils/settingOutParser';
-import { normalizeSerial } from '../utils/hpileStock';
+import { getRowDrivenSections, normalizeSerial } from '../utils/hpileStock';
 
 export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt' | 'stock';
 
@@ -330,15 +330,21 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               cur.rawStatus = rawSt || 'progress';
             }
           }
-          if (grp.section === 'Driven H-Pile' && (row.sectionNo || row.serialNo)) {
-            const target = map[pid];
-            if (!target.dailySections) target.dailySections = {};
-            const secKey = row.sectionNo || 'S1';
-            target.dailySections[secKey] = {
-              sec: secKey,
-              serial: normalizeSerial(row.serialNo),
-              date: reportDate,
-            };
+          if (grp.section === 'Driven H-Pile') {
+            const dsList = getRowDrivenSections(row);
+            if (dsList.length > 0) {
+              const target = map[pid];
+              if (!target.dailySections) target.dailySections = {};
+              dsList.forEach((ds, idx) => {
+                if (!ds.sectionNo && !ds.serialNo) return;
+                const secKey = ds.sectionNo || `S${idx + 1}`;
+                target.dailySections![secKey] = {
+                  sec: secKey,
+                  serial: normalizeSerial(ds.serialNo),
+                  date: reportDate,
+                };
+              });
+            }
           }
         }
       }
@@ -1094,7 +1100,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           if (!rep) return;
           const dt = String(rep.date || '');
           for (const r of rep.drivenRows || []) {
-            if (r.serialNo && r.pileNo) dailyUsedMap.set(normalizeSerial(r.serialNo), `${r.pileNo} ${r.sectionNo || ''} ${dt}`.trim());
+            if (!r.pileNo) continue;
+            for (const ds of getRowDrivenSections(r)) {
+              if (ds.serialNo) {
+                dailyUsedMap.set(normalizeSerial(ds.serialNo), `${r.pileNo} ${ds.sectionNo || ''} ${dt}`.trim());
+              }
+            }
           }
           for (const s of rep.splicingNdtRows || []) {
             if (s.serialNo && s.pileNo) dailyUsedMap.set(normalizeSerial(s.serialNo), `${s.pileNo} ${s.joint} ${dt}`.trim());

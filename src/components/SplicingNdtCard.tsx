@@ -35,7 +35,6 @@ const JOINT_META: Record<JointNo, string> = {
 const ACTION_OPTIONS: Array<{ key: SplicingAction; label: string; activeCls: string }> = [
   { key: 'spliced', label: '駁樁完成', activeCls: 'border-amber-600 bg-amber-600 text-white' },
   { key: 'ndt_pass', label: '驗焊合格', activeCls: 'border-sky-700 bg-sky-700 text-white' },
-  { key: 'spliced_and_ndt_pass', label: '駁樁及驗焊', activeCls: 'border-emerald-700 bg-emerald-700 text-white' },
 ];
 
 function makeId(): string {
@@ -305,6 +304,11 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                         {opt.label}
                       </button>
                     ))}
+                    {row.action === 'spliced_and_ndt_pass' && (
+                      <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        舊紀錄：駁樁及驗焊
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">

@@ -5,6 +5,7 @@ import { Trash } from 'pulsoicon-react/icons/trash';
 import { X } from 'pulsoicon-react/icons/x';
 import type { DailyReportState, HistoryRecord, PileStatus } from '../types';
 import { formatDisplayDate } from '../utils/formatter';
+import { getRowDrivenSections } from '../utils/hpileStock';
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -108,7 +109,14 @@ function buildEntriesForReport(
       if (!pileNo && !machine && !fromDepth && !toDepth) return;
       const statusLabel = STATUS_LABELS[row.status] || String(row.status || '');
       const deltaM = calcDelta(fromDepth, toDepth);
-      const secSer = [row.sectionNo || '', row.serialNo || ''].filter(Boolean).join(' ').toUpperCase();
+      const secSer =
+        grp.sectionKey === 'driven'
+          ? getRowDrivenSections(row)
+              .map((s) => [s.sectionNo || '', s.serialNo || ''].filter(Boolean).join(' '))
+              .filter(Boolean)
+              .join(' ')
+              .toUpperCase()
+          : '';
       const detailText = [formatDepthRange(fromDepth, toDepth), deltaM > 0 ? `${deltaM.toFixed(1)} m` : '', secSer]
         .filter(Boolean)
         .join(' · ');

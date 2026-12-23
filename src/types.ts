@@ -17,6 +17,12 @@ export interface SettingOutEntry {
   gl: string;
 }
 
+export interface DrivenSectionEntry {
+  id: string;
+  sectionNo: 'S1' | 'S2' | 'S3' | 'S4' | '';
+  serialNo: string;
+}
+
 export interface PileEntryRow {
   id: string;
   machine: string;
@@ -27,6 +33,7 @@ export interface PileEntryRow {
   fromAutoFilled?: boolean;
   sectionNo?: 'S1' | 'S2' | 'S3' | 'S4' | '';
   serialNo?: string;
+  drivenSections?: DrivenSectionEntry[];
 }
 
 export type JointNo = 'J1' | 'J2' | 'J3';

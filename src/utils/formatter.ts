@@ -8,8 +8,8 @@ import type {
   SplicingNdtEntry,
 } from '../types';
 import { getPileZone } from '../data/site2Zones';
+import { getRowDrivenSections } from './hpileStock';
 import { normalizePileId } from './pileValidator';
-import { formatGlDisplay } from './settingOutParser';
 
 export function round1(val: number): number {
   return Math.round(val * 10) / 10;
@@ -254,14 +254,22 @@ function groupRowsOptimized(
     7,
     ...valid.map((r) => getZoneToken(r, liveZones).length)
   );
-  const getSecSerialToken = (r: PileEntryRow): string => {
-    if (section !== 'driven') return '';
-    const sec = (r.sectionNo || '').trim();
-    const ser = (r.serialNo || '').trim().toUpperCase();
-    return [sec, ser].filter(Boolean).join(' ');
+  const getFilledDrivenSections = (r: PileEntryRow): string[] => {
+    if (section !== 'driven') return [];
+    return getRowDrivenSections(r)
+      .map((s) => [s.sectionNo || '', (s.serialNo || '').trim().toUpperCase()].filter(Boolean).join(' '))
+      .filter(Boolean);
   };
-  const secSerialColWidth =
-    section === 'driven' ? Math.max(0, ...valid.map((r) => getSecSerialToken(r).length)) : 0;
+  const singleSecSerialColWidth =
+    section === 'driven'
+      ? Math.max(
+          0,
+          ...valid.map((r) => {
+            const list = getFilledDrivenSections(r);
+            return list.length === 1 ? list[0].length : 0;
+          })
+        )
+      : 0;
 
   const out: string[] = [];
   machinesOrder.forEach((m, idx) => {
@@ -282,18 +290,27 @@ function groupRowsOptimized(
 
     if (orderedRows.length > 0) {
       const showZoneInLine = showZone && orderedRows.some((r) => Boolean(getZoneToken(r, liveZones)));
-      const showSecSerInLine = section === 'driven' && secSerialColWidth > 0 && orderedRows.some((r) => Boolean(getSecSerialToken(r)));
+      const showInlineSecCol =
+        section === 'driven' &&
+        singleSecSerialColWidth > 0 &&
+        orderedRows.some((r) => getFilledDrivenSections(r).length === 1);
       out.push('```');
       for (const r of orderedRows) {
         const pid = (normalizePileId(r.pileNo) || '未填樁號').padEnd(pileColWidth);
         const rangeStr = formatDepthRange(r).padEnd(rangeColWidth);
         const statusStr = getStatusLabel(r.status);
+        const secList = getFilledDrivenSections(r);
         const cols: string[] = [pid];
         if (showZoneInLine) cols.push(getZoneToken(r, liveZones).padEnd(zoneColWidth));
         cols.push(rangeStr);
-        if (showSecSerInLine) cols.push(getSecSerialToken(r).padEnd(secSerialColWidth));
+        if (showInlineSecCol) {
+          cols.push((secList.length === 1 ? secList[0] : '').padEnd(singleSecSerialColWidth));
+        }
         cols.push(statusStr);
         out.push(cols.join(' | '));
+        if (secList.length >= 2) {
+          out.push(`  ↳ ${secList.join(' · ')}`);
+        }
       }
       out.push('```');
     }
@@ -372,30 +389,18 @@ function formatSettingOutBlock(
 ): string[] {
   const valid = rows.filter((r) => r.pileNo.trim());
   if (valid.length === 0) return [];
-  const hasAnyGl = valid.some((r) => Boolean(r.gl && r.gl.trim()));
   const pileWidth = Math.max(5, ...valid.map((r) => normalizePileId(r.pileNo).replace(/^S2-/, '').length));
-  const zoneWidth = Math.max(
-    7,
-    ...valid.map((r) => {
-      const z = showZone ? getPileZone(r.pileNo, liveZones) : undefined;
-      return z ? `Zone ${z}`.length : 0;
-    })
-  );
   const showZoneInBlock = showZone && valid.some((r) => Boolean(getPileZone(r.pileNo, liveZones)));
 
   const lines: string[] = ['```'];
   for (const r of valid) {
-    const pid = normalizePileId(r.pileNo).replace(/^S2-/, '').padEnd(pileWidth);
-    const glFmt = r.gl && r.gl.trim() ? formatGlDisplay(r.gl) || r.gl.trim() : '-';
-    const cols = [pid];
+    const pid = normalizePileId(r.pileNo).replace(/^S2-/, '').padEnd(showZoneInBlock ? pileWidth : 0);
     if (showZoneInBlock) {
       const z = getPileZone(r.pileNo, liveZones);
-      cols.push((z ? `Zone ${z}` : '').padEnd(zoneWidth));
+      lines.push(z ? `${pid} | Zone ${z}` : pid.trimEnd());
+    } else {
+      lines.push(pid);
     }
-    if (hasAnyGl) {
-      cols.push(`GL ${glFmt}`);
-    }
-    lines.push(cols.join(' | '));
   }
   lines.push('```');
   return lines;
@@ -424,8 +429,10 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     for (const [m, list] of drivenByM) {
       out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
       for (const r of list) {
-        const secSer = [r.sectionNo || '', r.serialNo || ''].filter(Boolean).join(' ');
-        out.push(`${formatEntryToken(r, false, showZone, liveZones)}${secSer ? ' ' + secSer : ''}`);
+        const secList = getRowDrivenSections(r)
+          .map((s) => [s.sectionNo || '', (s.serialNo || '').trim().toUpperCase()].filter(Boolean).join(' '))
+          .filter(Boolean);
+        out.push(`${formatEntryToken(r, false, showZone, liveZones)}${secList.length ? ' ' + secList.join('、') : ''}`);
       }
     }
     const validSpClassic = (state.splicingNdtRows || []).filter((r) => r.pileNo.trim() || r.serialNo.trim());
@@ -472,8 +479,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       out.push(`Pre-boring Setting Out — ${pbSoClassic.length}支：`);
       for (const r of pbSoClassic) {
         const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
-        const glFmt = r.gl && r.gl.trim() ? formatGlDisplay(r.gl) || r.gl.trim() : '';
-        out.push(glFmt ? `${pid} GL：${glFmt}` : pid);
+        out.push(pid);
       }
       out.push('');
     }
@@ -481,8 +487,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       out.push(`Driven H Setting Out — ${dhSoClassic.length}支：`);
       for (const r of dhSoClassic) {
         const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
-        const glFmt = r.gl && r.gl.trim() ? formatGlDisplay(r.gl) || r.gl.trim() : '';
-        out.push(glFmt ? `${pid} GL：${glFmt}` : pid);
+        out.push(pid);
       }
       out.push('');
     }

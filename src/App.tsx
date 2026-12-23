@@ -53,7 +53,7 @@ import type {
   PlantCountEntry,
   SectionKey,
 } from './types';
-import { buildSerialUsageMap, loadHPileStock } from './utils/hpileStock';
+import { buildPileKnownSectionsMap, buildSerialUsageMap, loadHPileStock, loadScheduleSectionsMap, type KnownSectionRecord } from './utils/hpileStock';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -442,9 +442,13 @@ export function App() {
   const [baselineOpen, setBaselineOpen] = useState(false);
   const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
   const [stockItems, setStockItems] = useState<HPileStockItem[]>([]);
+  const [scheduleSectionsMap, setScheduleSectionsMap] = useState<Record<string, KnownSectionRecord[]>>({});
   useEffect(() => {
     void loadHPileStock(false).then((items) => {
       if (items.length > 0) setStockItems(items);
+    });
+    void loadScheduleSectionsMap(false).then((secMap) => {
+      if (Object.keys(secMap).length > 0) setScheduleSectionsMap(secMap);
     });
   }, []);
   const [bcGeneratedAtHkt, setBcGeneratedAtHkt] = useState<string>('');
@@ -1287,6 +1291,10 @@ export function App() {
     () => buildSerialUsageMap(stockItems, history, state),
     [stockItems, history, state]
   );
+  const pileKnownSections = useMemo(
+    () => buildPileKnownSectionsMap(scheduleSectionsMap, history, state),
+    [scheduleSectionsMap, history, state]
+  );
   const historicalDepths = useMemo(
     () => ({
       driven: buildHistoricalDepthMap(history, state.date, 'driven'),
@@ -1745,6 +1753,7 @@ export function App() {
               liveZones={liveZones}
               stockItems={stockItems}
               serialUsageMap={serialUsageMap}
+              pileKnownSections={pileKnownSections}
               onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
               onAddIdleNote={(m) => addIdleNote('driven', m)}

@@ -1,9 +1,138 @@
-import type { CutHPileEntry, DailyReportState, HPileStockItem, HistoryRecord } from '../types';
+import type {
+  CutHPileEntry,
+  DailyReportState,
+  DrivenSectionEntry,
+  HPileStockItem,
+  HistoryRecord,
+  PileEntryRow,
+} from '../types';
 import { normalizePileId } from './pileValidator';
 
 const GH_PAGES_STOCK_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-hpile-stock.json';
+const GH_PAGES_SCHEDULES_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-schedules.json';
 
 let cachedStockItems: HPileStockItem[] | null = null;
+let cachedScheduleSections: Record<string, KnownSectionRecord[]> | null = null;
+
+export interface KnownSectionRecord {
+  sec: string;
+  serial: string;
+  source: string;
+  date?: string;
+}
+
+export function getRowDrivenSections(row: PileEntryRow): DrivenSectionEntry[] {
+  if (Array.isArray(row.drivenSections) && row.drivenSections.length > 0) {
+    return row.drivenSections.map((ds, idx) => ({
+      id: ds.id || `ds-${row.id}-${idx}`,
+      sectionNo: ds.sectionNo || '',
+      serialNo: normalizeSerial(ds.serialNo),
+    }));
+  }
+  const legSec = row.sectionNo || '';
+  const legSer = normalizeSerial(row.serialNo);
+  if (legSec || legSer) {
+    return [{ id: `ds-leg-${row.id}`, sectionNo: legSec, serialNo: legSer }];
+  }
+  return [];
+}
+
+export async function loadScheduleSectionsMap(force = false): Promise<Record<string, KnownSectionRecord[]>> {
+  if (cachedScheduleSections && !force) return cachedScheduleSections;
+  const ts = Date.now();
+  const candidates = [`./site2-schedules.json?_t=${ts}`, `${GH_PAGES_SCHEDULES_URL}?_t=${ts}`];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        piles?: Array<{ id?: string; sections?: Array<{ sec?: string; serial?: string; date?: string }> }>;
+      };
+      if (json && Array.isArray(json.piles)) {
+        const out: Record<string, KnownSectionRecord[]> = {};
+        for (const p of json.piles) {
+          const pid = normalizePileId(p.id || '').replace(/^S2-/, '');
+          if (!pid || !Array.isArray(p.sections) || p.sections.length === 0) continue;
+          const recs: KnownSectionRecord[] = [];
+          for (const s of p.sections) {
+            const secNorm = String(s.sec || '').trim().toUpperCase().replace(/^H/, 'S');
+            const serNorm = normalizeSerial(s.serial);
+            if (!secNorm && !serNorm) continue;
+            recs.push({ sec: secNorm, serial: serNorm, source: 'Summary', date: String(s.date || '').trim() });
+          }
+          if (recs.length > 0) out[pid] = recs;
+        }
+        cachedScheduleSections = out;
+        return out;
+      }
+    } catch {
+      // try fallback
+    }
+  }
+  return cachedScheduleSections || {};
+}
+
+export function buildPileKnownSectionsMap(
+  scheduleSections: Record<string, KnownSectionRecord[]>,
+  history: HistoryRecord[],
+  currentDraft: DailyReportState
+): Record<string, KnownSectionRecord[]> {
+  const map = new Map<string, Map<string, KnownSectionRecord>>();
+
+  const upsert = (pileRaw: string, rec: KnownSectionRecord) => {
+    const pid = normalizePileId(pileRaw).replace(/^S2-/, '');
+    const sec = String(rec.sec || '').trim().toUpperCase().replace(/^H/, 'S');
+    const ser = normalizeSerial(rec.serial);
+    if (!pid || (!sec && !ser)) return;
+    const key = sec || ser;
+    if (!map.has(pid)) map.set(pid, new Map());
+    const inner = map.get(pid)!;
+    const prev = inner.get(key);
+    if (!prev || (!prev.serial && ser)) {
+      inner.set(key, { sec, serial: ser, source: rec.source, date: rec.date });
+    }
+  };
+
+  for (const [pid, list] of Object.entries(scheduleSections || {})) {
+    for (const r of list) upsert(pid, r);
+  }
+
+  const ingestDaily = (rep: DailyReportState | undefined, srcLabel: string) => {
+    if (!rep) return;
+    const dt = String(rep.date || '').trim();
+    for (const r of rep.drivenRows || []) {
+      if (!r.pileNo) continue;
+      for (const ds of getRowDrivenSections(r)) {
+        if (ds.sectionNo || ds.serialNo) {
+          upsert(r.pileNo, { sec: ds.sectionNo, serial: ds.serialNo, source: srcLabel, date: dt });
+        }
+      }
+    }
+    for (const s of rep.splicingNdtRows || []) {
+      if (!s.pileNo || !s.serialNo) continue;
+      const mappedSec = s.joint === 'J1' ? 'S2' : s.joint === 'J2' ? 'S3' : 'S4';
+      upsert(s.pileNo, { sec: mappedSec, serial: s.serialNo, source: srcLabel, date: dt });
+    }
+  };
+
+  for (const h of [...(history || [])].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (h.date && currentDraft.date && h.date >= currentDraft.date) continue;
+    ingestDaily(h.state, '歷史日報');
+  }
+
+  // Also include today's splicing rows so a section spliced today can be referenced in driving
+  for (const s of currentDraft.splicingNdtRows || []) {
+    if (!s.pileNo || !s.serialNo) continue;
+    const mappedSec = s.joint === 'J1' ? 'S2' : s.joint === 'J2' ? 'S3' : 'S4';
+    upsert(s.pileNo, { sec: mappedSec, serial: s.serialNo, source: '今日駁樁', date: currentDraft.date });
+  }
+
+  const out: Record<string, KnownSectionRecord[]> = {};
+  for (const [pid, inner] of map.entries()) {
+    out[pid] = Array.from(inner.values()).sort((a, b) => a.sec.localeCompare(b.sec));
+  }
+  return out;
+}
 
 export interface SerialUsageRecord {
   pileNo: string;
@@ -102,8 +231,11 @@ export function buildSerialUsageMap(
     if (!rep) return;
     const dt = String(rep.date || '').trim();
     for (const r of rep.drivenRows || []) {
-      if (r.serialNo && r.pileNo) {
-        add(r.serialNo, { pileNo: r.pileNo, source: srcLabel, date: dt, section: r.sectionNo || '' });
+      if (!r.pileNo) continue;
+      for (const ds of getRowDrivenSections(r)) {
+        if (ds.serialNo) {
+          add(ds.serialNo, { pileNo: r.pileNo, source: srcLabel, date: dt, section: ds.sectionNo || '' });
+        }
       }
     }
     for (const s of rep.splicingNdtRows || []) {

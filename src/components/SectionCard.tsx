@@ -3,13 +3,15 @@ import { Check } from 'pulsoicon-react/icons/check';
 import { Plus } from 'pulsoicon-react/icons/plus';
 import { Trash } from 'pulsoicon-react/icons/trash';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
-import type { HPileStockItem, MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
+import type { DrivenSectionEntry, HPileStockItem, MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
 import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
 import {
   filterSerialCandidates,
   findSerialConflicts,
   findStockItem,
+  getRowDrivenSections,
   normalizeSerial,
+  type KnownSectionRecord,
   type SerialUsageRecord,
 } from '../utils/hpileStock';
 import {
@@ -36,6 +38,7 @@ interface SectionCardProps {
   liveZones?: Record<string, string>;
   stockItems?: HPileStockItem[];
   serialUsageMap?: Map<string, SerialUsageRecord[]>;
+  pileKnownSections?: Record<string, KnownSectionRecord[]>;
   onChangeRows: (rows: PileEntryRow[]) => void;
   idleNotes?: MachineIdleNote[];
   onAddIdleNote?: (machine: string) => void;
@@ -86,6 +89,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   liveZones,
   stockItems = [],
   serialUsageMap,
+  pileKnownSections = {},
   onChangeRows,
   idleNotes = [],
   onAddIdleNote,
@@ -94,7 +98,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   extraFooter,
 }) => {
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
-  const [focusedSerialRowId, setFocusedSerialRowId] = useState<string | null>(null);
+  const [focusedSerialSlotKey, setFocusedSerialSlotKey] = useState<string | null>(null);
   const toInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const accent = ACCENT_MAP[accentColor];
   const sectionTotal = useMemo(() => sumSectionMeters(rows), [rows]);
@@ -464,102 +468,216 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   </div>
                 </div>
 
-                {/* Optional S1–S4 Section & Control Serial No. for Driven H-Pile */}
+                {/* Optional Multi-Section S1–S4 & Control Serial No. for Driven H-Pile */}
                 {section === 'driven' && (() => {
-                  const serialCands =
-                    focusedSerialRowId === row.id && stockItems.length > 0
-                      ? filterSerialCandidates(row.serialNo || '', stockItems, 10)
-                      : [];
-                  const matchedStock = row.serialNo ? findStockItem(row.serialNo, stockItems) : undefined;
-                  const conflicts = findSerialConflicts(row.serialNo, row.pileNo, serialUsageMap);
+                  const rawSlots = getRowDrivenSections(row);
+                  const slots: DrivenSectionEntry[] =
+                    rawSlots.length > 0 ? rawSlots : [{ id: `ds-init-${row.id}`, sectionNo: '', serialNo: '' }];
+                  const normPileKey = row.pileNo.trim().toUpperCase().replace(/^S2-/, '');
+                  const knownList = normPileKey ? pileKnownSections[normPileKey] || [] : [];
+
+                  const commitSlots = (nextSlots: DrivenSectionEntry[]) => {
+                    const cleaned = nextSlots.length > 0 ? nextSlots : [];
+                    const firstNonEmpty = cleaned.find((s) => s.sectionNo || s.serialNo);
+                    updateRow(row.id, {
+                      drivenSections: cleaned,
+                      sectionNo: firstNonEmpty?.sectionNo || '',
+                      serialNo: firstNonEmpty?.serialNo || '',
+                    });
+                  };
+
+                  const addSlot = (presetSec?: 'S1' | 'S2' | 'S3' | 'S4', presetSerial?: string) => {
+                    const used = new Set(slots.map((s) => s.sectionNo).filter(Boolean));
+                    const nextSec: 'S1' | 'S2' | 'S3' | 'S4' =
+                      presetSec ||
+                      ((['S1', 'S2', 'S3', 'S4'] as const).find((k) => !used.has(k)) || 'S4');
+                    // If single empty placeholder slot, fill it instead of duplicating
+                    if (slots.length === 1 && !slots[0].sectionNo && !slots[0].serialNo) {
+                      commitSlots([{ id: slots[0].id, sectionNo: nextSec, serialNo: normalizeSerial(presetSerial) }]);
+                      return;
+                    }
+                    commitSlots([
+                      ...slots,
+                      { id: makeUid('ds'), sectionNo: nextSec, serialNo: normalizeSerial(presetSerial) },
+                    ]);
+                  };
+
+                  const updateSlot = (slotIdx: number, patch: Partial<DrivenSectionEntry>) => {
+                    const next = slots.map((s, idx) => (idx === slotIdx ? { ...s, ...patch } : s));
+                    commitSlots(next);
+                  };
+
+                  const removeSlot = (slotIdx: number) => {
+                    if (slots.length <= 1) {
+                      commitSlots([]);
+                      return;
+                    }
+                    commitSlots(slots.filter((_, idx) => idx !== slotIdx));
+                  };
+
                   return (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-dashed border-[#E6E3DC] pt-2">
-                      <div className="inline-flex items-center gap-1">
-                        <span className="mr-0.5 text-[11px] font-bold text-slate-500">節數</span>
-                        {(['S1', 'S2', 'S3', 'S4'] as const).map((sec) => {
-                          const active = row.sectionNo === sec;
+                    <div className="mt-2 space-y-1.5 border-t border-dashed border-[#E6E3DC] pt-2">
+                      {knownList.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-sky-50/80 px-2 py-1 text-[10.5px]">
+                          <span className="font-bold text-sky-900">已錄節數參考：</span>
+                          {knownList.map((k) => {
+                            const alreadyInRow = slots.some(
+                              (s) => s.serialNo && s.serialNo === k.serial
+                            );
+                            const validSec =
+                              k.sec === 'S1' || k.sec === 'S2' || k.sec === 'S3' || k.sec === 'S4'
+                                ? k.sec
+                                : undefined;
+                            return (
+                              <button
+                                key={`${k.sec}-${k.serial}`}
+                                type="button"
+                                title={`${k.source}${k.date ? ' ' + k.date : ''} — 點擊帶入今日`}
+                                onClick={() => {
+                                  if (!alreadyInRow) addSlot(validSec, k.serial);
+                                }}
+                                className={`rounded border px-1.5 py-0.5 font-mono font-bold transition cursor-pointer ${
+                                  alreadyInRow
+                                    ? 'border-sky-400 bg-sky-200/70 text-sky-950'
+                                    : 'border-sky-200 bg-white text-sky-900 hover:bg-sky-100'
+                                }`}
+                              >
+                                {k.sec} {k.serial || '-'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        {slots.map((slot, slotIdx) => {
+                          const slotKey = `${row.id}:${slot.id}`;
+                          const serialCands =
+                            focusedSerialSlotKey === slotKey && stockItems.length > 0
+                              ? filterSerialCandidates(slot.serialNo || '', stockItems, 10)
+                              : [];
+                          const matchedStock = slot.serialNo ? findStockItem(slot.serialNo, stockItems) : undefined;
+                          const conflicts = findSerialConflicts(slot.serialNo, row.pileNo, serialUsageMap);
+
                           return (
-                            <button
-                              key={sec}
-                              type="button"
-                              onClick={() => updateRow(row.id, { sectionNo: active ? '' : sec })}
-                              className={`rounded-md border px-2 py-1 text-[11px] font-extrabold transition cursor-pointer ${
-                                active
-                                  ? 'border-slate-900 bg-slate-900 text-white'
-                                  : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
-                              }`}
-                            >
-                              {sec}
-                            </button>
+                            <div key={slot.id} className="flex flex-wrap items-center gap-2">
+                              <div className="inline-flex items-center gap-1">
+                                <span className="mr-0.5 text-[11px] font-bold text-slate-500">
+                                  {slotIdx === 0 ? '今日節數' : `第 ${slotIdx + 1} 節`}
+                                </span>
+                                {(['S1', 'S2', 'S3', 'S4'] as const).map((sec) => {
+                                  const active = slot.sectionNo === sec;
+                                  return (
+                                    <button
+                                      key={sec}
+                                      type="button"
+                                      onClick={() => updateSlot(slotIdx, { sectionNo: active ? '' : sec })}
+                                      className={`rounded-md border px-2 py-1 text-[11px] font-extrabold transition cursor-pointer ${
+                                        active
+                                          ? 'border-slate-900 bg-slate-900 text-white'
+                                          : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      {sec}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="relative min-w-[135px] flex-1 sm:max-w-[200px]">
+                                <input
+                                  type="text"
+                                  value={slot.serialNo || ''}
+                                  onFocus={() => setFocusedSerialSlotKey(slotKey)}
+                                  onBlur={() =>
+                                    window.setTimeout(
+                                      () => setFocusedSerialSlotKey((cur) => (cur === slotKey ? null : cur)),
+                                      160
+                                    )
+                                  }
+                                  onChange={(e) => updateSlot(slotIdx, { serialNo: normalizeSerial(e.target.value) })}
+                                  placeholder="工字 Serial 如 B0074"
+                                  className={`w-full rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase outline-none ${
+                                    conflicts.length > 0
+                                      ? 'border-red-400 text-red-900 focus:border-red-600'
+                                      : matchedStock
+                                        ? 'border-emerald-400 text-slate-900 focus:border-emerald-600'
+                                        : 'border-[#D8D4CA] text-slate-900 focus:border-slate-900'
+                                  }`}
+                                />
+                                {serialCands.length > 0 && slot.serialNo !== serialCands[0]?.serial && (
+                                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                                    {serialCands.map((it) => (
+                                      <button
+                                        key={it.serial}
+                                        type="button"
+                                        onMouseDown={(ev) => {
+                                          ev.preventDefault();
+                                          updateSlot(slotIdx, { serialNo: it.serial });
+                                          setFocusedSerialSlotKey(null);
+                                        }}
+                                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
+                                      >
+                                        <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
+                                        <span className="flex items-center gap-1 text-[10px]">
+                                          {it.lenM !== null && (
+                                            <span className="tabular-nums text-slate-600">{it.lenM}m</span>
+                                          )}
+                                          {it.pileNo ? (
+                                            <span className="rounded bg-slate-200 px-1 py-0.5 font-bold text-slate-700">
+                                              {it.pileNo}
+                                            </span>
+                                          ) : (
+                                            <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800">
+                                              庫存
+                                            </span>
+                                          )}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {matchedStock && conflicts.length === 0 && (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                                  {matchedStock.lenM !== null ? `${matchedStock.lenM}m` : '-'} · {matchedStock.heat || '無爐號'}
+                                  {matchedStock.bitumenDate ? ` · 黑油 ${matchedStock.bitumenDate}` : ''}
+                                </span>
+                              )}
+
+                              {conflicts.length > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-[10.5px] font-extrabold text-red-800">
+                                  <TriangleAlert className="h-3 w-3" />
+                                  重號警示：已用於 {conflicts.map((c) => c.pileNo).join('、')}
+                                </span>
+                              )}
+
+                              {(slots.length > 1 || slot.sectionNo || slot.serialNo) && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeSlot(slotIdx)}
+                                  title="移除此節"
+                                  className="rounded-md px-1.5 py-0.5 text-xs font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                                >
+                                  ×
+                                </button>
+                              )}
+
+                              {slotIdx === slots.length - 1 && slots.length < 4 && (
+                                <button
+                                  type="button"
+                                  onClick={() => addSlot()}
+                                  className="ml-auto inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-slate-500 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  加節
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
-
-                      <div className="relative min-w-[140px] flex-1 sm:max-w-[210px]">
-                        <input
-                          type="text"
-                          value={row.serialNo || ''}
-                          onFocus={() => setFocusedSerialRowId(row.id)}
-                          onBlur={() =>
-                            window.setTimeout(() => setFocusedSerialRowId((cur) => (cur === row.id ? null : cur)), 160)
-                          }
-                          onChange={(e) => updateRow(row.id, { serialNo: normalizeSerial(e.target.value) })}
-                          placeholder="工字 Serial 如 B0074"
-                          className={`w-full rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase outline-none ${
-                            conflicts.length > 0
-                              ? 'border-red-400 text-red-900 focus:border-red-600'
-                              : matchedStock
-                                ? 'border-emerald-400 text-slate-900 focus:border-emerald-600'
-                                : 'border-[#D8D4CA] text-slate-900 focus:border-slate-900'
-                          }`}
-                        />
-                        {serialCands.length > 0 && row.serialNo !== serialCands[0]?.serial && (
-                          <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                            {serialCands.map((it) => (
-                              <button
-                                key={it.serial}
-                                type="button"
-                                onMouseDown={(ev) => {
-                                  ev.preventDefault();
-                                  updateRow(row.id, { serialNo: it.serial });
-                                  setFocusedSerialRowId(null);
-                                }}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
-                              >
-                                <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
-                                <span className="flex items-center gap-1 text-[10px]">
-                                  {it.lenM !== null && (
-                                    <span className="tabular-nums text-slate-600">{it.lenM}m</span>
-                                  )}
-                                  {it.pileNo ? (
-                                    <span className="rounded bg-slate-200 px-1 py-0.5 font-bold text-slate-700">
-                                      {it.pileNo}
-                                    </span>
-                                  ) : (
-                                    <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800">
-                                      庫存
-                                    </span>
-                                  )}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {matchedStock && conflicts.length === 0 && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
-                          {matchedStock.lenM !== null ? `${matchedStock.lenM}m` : '-'} · {matchedStock.heat || '無爐號'}
-                          {matchedStock.bitumenDate ? ` · 黑油 ${matchedStock.bitumenDate}` : ''}
-                        </span>
-                      )}
-
-                      {conflicts.length > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-[10.5px] font-extrabold text-red-800">
-                          <TriangleAlert className="h-3 w-3" />
-                          重號警示：已用於 {conflicts.map((c) => c.pileNo).join('、')}
-                        </span>
-                      )}
                     </div>
                   );
                 })()}
