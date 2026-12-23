@@ -495,6 +495,15 @@ export function App() {
   }, [mainTab]);
 
   const [rawView, setRawView] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 320);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fontScale, setFontScale] = useState<FontScaleMode>(() => {
@@ -2208,6 +2217,22 @@ export function App() {
           </a>
         </div>
       </div>
+      )}
+
+      {/* Floating Back to Top Button */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="一鍵回到頂部"
+          title="一鍵回到頂部"
+          className={`fixed right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/95 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg backdrop-blur transition hover:bg-slate-800 cursor-pointer ${
+            mainTab === 'daily' ? 'bottom-24 lg:bottom-6' : 'bottom-6'
+          }`}
+        >
+          <ChevronUp className="h-4 w-4" />
+          <span>頂部</span>
+        </button>
       )}
 
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} />

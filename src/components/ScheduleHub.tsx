@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'pulsoicon-react/icons/check';
 import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
 import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
@@ -220,6 +220,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   );
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_BATCH);
+  const [stockVisibleCount, setStockVisibleCount] = useState<number>(100);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [calcGlMap, setCalcGlMap] = useState<Record<string, string>>({});
   const [calcStickUpMap, setCalcStickUpMap] = useState<Record<string, string>>({});
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -227,6 +229,66 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
+
+  useEffect(() => {
+    setStockVisibleCount(100);
+    setVisibleCount(PAGE_BATCH);
+  }, [search, stockFilter, subTab, zoneFilter, pbFilter, abFilter]);
+
+  const stockComputed = useMemo(() => {
+    const q = search.trim().toUpperCase();
+    const dailyUsedMap = new Map<string, string>();
+    const dailyBbMap = new Map<string, string>();
+    const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string }> = [];
+    const scanRep = (rep: DailyReportState | undefined) => {
+      if (!rep) return;
+      const dt = String(rep.date || '');
+      for (const r of rep.drivenRows || []) {
+        if (!r.pileNo) continue;
+        for (const ds of getRowDrivenSections(r)) {
+          if (ds.serialNo) {
+            dailyUsedMap.set(normalizeSerial(ds.serialNo), `${r.pileNo} ${ds.sectionNo || ''} ${dt}`.trim());
+          }
+        }
+      }
+      for (const s of rep.splicingNdtRows || []) {
+        if (s.serialNo && s.pileNo) dailyUsedMap.set(normalizeSerial(s.serialNo), `${s.pileNo} ${s.joint} ${dt}`.trim());
+      }
+      for (const b of rep.bitumenBevelRows || []) {
+        if (b.serialNo) dailyBbMap.set(normalizeSerial(b.serialNo), dt);
+      }
+      for (const c of rep.cutHPileRows || []) {
+        if (c.parentSerial || c.newSerial) {
+          dailyCutList.push({
+            parent: normalizeSerial(c.parentSerial),
+            child: normalizeSerial(c.newSerial),
+            cut: c.cutLenM,
+            rem: c.remainLenM,
+            dest: c.targetPileNo,
+            date: dt,
+          });
+        }
+      }
+    };
+    for (const h of history) scanRep(h.state);
+    scanRep(currentDraft);
+
+    const mergedStock = stockItems.filter((it) => {
+      const usedPile = it.pileNo || dailyUsedMap.get(normalizeSerial(it.serial)) || '';
+      const bbDate = it.bitumenDate || dailyBbMap.get(normalizeSerial(it.serial)) || '';
+      const isOffcut = it.serial.includes('-') || it.remark.toLowerCase().includes('cut');
+      if (stockFilter === 'available' && usedPile) return false;
+      if (stockFilter === 'used' && !usedPile) return false;
+      if (stockFilter === 'bitumen' && !bbDate) return false;
+      if (stockFilter === 'offcut' && !isOffcut) return false;
+      if (q) {
+        const hay = `${it.serial} ${it.heat} ${usedPile} ${it.remark}`.toUpperCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return { dailyUsedMap, dailyBbMap, dailyCutList, mergedStock };
+  }, [stockItems, history, currentDraft, search, stockFilter]);
 
   const loadSchedules = async (force = false) => {
     if (cachedPayload && !force) {
@@ -589,6 +651,31 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   }, [search, zoneFilter, pbFilter, abFilter, subTab]);
 
   const displayedPiles = filteredPiles.slice(0, visibleCount);
+
+  const hasMoreItems =
+    subTab === 'stock'
+      ? stockVisibleCount < stockComputed.mergedStock.length
+      : visibleCount < filteredPiles.length;
+
+  useEffect(() => {
+    if (!hasMoreItems) return;
+    const node = loadMoreRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          if (subTab === 'stock') {
+            setStockVisibleCount((n) => n + 100);
+          } else {
+            setVisibleCount((n) => n + 80);
+          }
+        }
+      },
+      { rootMargin: '400px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMoreItems, subTab, stockVisibleCount, visibleCount]);
 
   const copySummary = (p: MergedPileItem) => {
     const parts = [
@@ -1092,58 +1179,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
 
       {/* Results: Stock View */}
       {subTab === 'stock' ? (() => {
-        const q = search.trim().toUpperCase();
-        const dailyUsedMap = new Map<string, string>();
-        const dailyBbMap = new Map<string, string>();
-        const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string }> = [];
-        const scanRep = (rep: DailyReportState | undefined) => {
-          if (!rep) return;
-          const dt = String(rep.date || '');
-          for (const r of rep.drivenRows || []) {
-            if (!r.pileNo) continue;
-            for (const ds of getRowDrivenSections(r)) {
-              if (ds.serialNo) {
-                dailyUsedMap.set(normalizeSerial(ds.serialNo), `${r.pileNo} ${ds.sectionNo || ''} ${dt}`.trim());
-              }
-            }
-          }
-          for (const s of rep.splicingNdtRows || []) {
-            if (s.serialNo && s.pileNo) dailyUsedMap.set(normalizeSerial(s.serialNo), `${s.pileNo} ${s.joint} ${dt}`.trim());
-          }
-          for (const b of rep.bitumenBevelRows || []) {
-            if (b.serialNo) dailyBbMap.set(normalizeSerial(b.serialNo), dt);
-          }
-          for (const c of rep.cutHPileRows || []) {
-            if (c.parentSerial || c.newSerial) {
-              dailyCutList.push({
-                parent: normalizeSerial(c.parentSerial),
-                child: normalizeSerial(c.newSerial),
-                cut: c.cutLenM,
-                rem: c.remainLenM,
-                dest: c.targetPileNo,
-                date: dt,
-              });
-            }
-          }
-        };
-        for (const h of history) scanRep(h.state);
-        scanRep(currentDraft);
-
-        const mergedStock = stockItems.filter((it) => {
-          const usedPile = it.pileNo || dailyUsedMap.get(normalizeSerial(it.serial)) || '';
-          const bbDate = it.bitumenDate || dailyBbMap.get(normalizeSerial(it.serial)) || '';
-          const isOffcut = it.serial.includes('-') || it.remark.toLowerCase().includes('cut');
-          if (stockFilter === 'available' && usedPile) return false;
-          if (stockFilter === 'used' && !usedPile) return false;
-          if (stockFilter === 'bitumen' && !bbDate) return false;
-          if (stockFilter === 'offcut' && !isOffcut) return false;
-          if (q) {
-            const hay = `${it.serial} ${it.heat} ${usedPile} ${it.remark}`.toUpperCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
-        const shownStock = mergedStock.slice(0, 120);
+        const { dailyUsedMap, dailyBbMap, dailyCutList, mergedStock } = stockComputed;
+        const shownStock = mergedStock.slice(0, stockVisibleCount);
         return (
           <div className="space-y-3">
             {dailyCutList.length > 0 && (
@@ -1199,9 +1236,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   </tbody>
                 </table>
               </div>
-              {mergedStock.length > shownStock.length && (
+              {mergedStock.length > shownStock.length ? (
                 <div className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-center text-[11px] font-semibold text-slate-500">
-                  顯示前 {shownStock.length} 支，共 {mergedStock.length} 支，請用上方搜尋框縮小範圍
+                  現已顯示 {shownStock.length} / {mergedStock.length} 支，繼續向下滑動自動載入更多
+                </div>
+              ) : (
+                <div className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-center text-[11px] font-semibold text-emerald-700">
+                  已顯示全部 {mergedStock.length} 支工字紀錄
                 </div>
               )}
             </div>
@@ -1436,14 +1477,29 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         </div>
       )}
 
-      {subTab !== 'stock' && visibleCount < filteredPiles.length && (
-        <div className="text-center">
+      {hasMoreItems && (
+        <div ref={loadMoreRef} className="flex flex-wrap items-center justify-center gap-2 py-2">
           <button
             type="button"
-            onClick={() => setVisibleCount((n) => n + PAGE_BATCH)}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-6 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
+            onClick={() => {
+              if (subTab === 'stock') setStockVisibleCount((n) => n + 100);
+              else setVisibleCount((n) => n + 80);
+            }}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
           >
-            載入更多 — 尚餘 {filteredPiles.length - visibleCount} 支
+            {subTab === 'stock'
+              ? `載入更多 — 尚餘 ${stockComputed.mergedStock.length - stockVisibleCount} 支`
+              : `載入更多 — 尚餘 ${filteredPiles.length - visibleCount} 支`}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (subTab === 'stock') setStockVisibleCount(stockComputed.mergedStock.length);
+              else setVisibleCount(filteredPiles.length);
+            }}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-extrabold text-slate-700 hover:bg-slate-200 cursor-pointer"
+          >
+            一次顯示全部
           </button>
         </div>
       )}
