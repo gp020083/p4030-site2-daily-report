@@ -54,7 +54,7 @@ import type {
   PlantCountEntry,
   SectionKey,
 } from './types';
-import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftQcConflicts, loadHPileStock, loadScheduleSectionsMap, type KnownSectionRecord } from './utils/hpileStock';
+import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftQcConflicts, listDraftShoeComplianceIssues, loadHPileStock, loadScheduleSectionsMap, type KnownSectionRecord } from './utils/hpileStock';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -1312,6 +1312,18 @@ export function App() {
     () => listDraftQcConflicts(state, qcMap),
     [state, qcMap]
   );
+  const draftShoeIssues = useMemo(
+    () => listDraftShoeComplianceIssues(state, qcMap),
+    [state, qcMap]
+  );
+  const shoeErrors = useMemo(
+    () => draftShoeIssues.filter((x) => x.severity === 'error'),
+    [draftShoeIssues]
+  );
+  const shoeWarnings = useMemo(
+    () => draftShoeIssues.filter((x) => x.severity === 'warning'),
+    [draftShoeIssues]
+  );
   const pileKnownSections = useMemo(
     () => buildPileKnownSectionsMap(scheduleSectionsMap, history, state),
     [scheduleSectionsMap, history, state]
@@ -1774,6 +1786,7 @@ export function App() {
               liveZones={liveZones}
               stockItems={stockItems}
               serialUsageMap={serialUsageMap}
+              qcMap={qcMap}
               pileKnownSections={pileKnownSections}
               onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
               idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
@@ -1797,6 +1810,7 @@ export function App() {
               rows={state.splicingNdtRows || []}
               stockItems={stockItems}
               serialUsageMap={serialUsageMap}
+              qcMap={qcMap}
               liveZones={liveZones}
               onChangeRows={(splicingNdtRows) => setState((prev) => ({ ...prev, splicingNdtRows }))}
               onShowToast={showToast}
@@ -2143,6 +2157,32 @@ export function App() {
                     </div>
                     <div className="mt-1 font-mono text-[11px] text-rose-900">
                       {draftQcConflicts.map((c) => c.serialNo).join('、')} — 請先返回 QC 卡片核對
+                    </div>
+                  </div>
+                )}
+                {shoeErrors.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-xs text-rose-950">
+                    <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+                      <TriangleAlert className="h-4 w-4 shrink-0" />
+                      <span>傳送前樁咀驗收違規：共 {shoeErrors.length} 筆配對錯誤</span>
+                    </div>
+                    <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-rose-900">
+                      {shoeErrors.map((it) => (
+                        <li key={it.id}>
+                          {it.pileNo} {it.positionLabel} {it.serialNo} — {it.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {shoeWarnings.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                    <div className="flex items-center gap-1.5 font-extrabold text-amber-900">
+                      <TriangleAlert className="h-4 w-4 shrink-0" />
+                      <span>傳送前樁咀提醒：共 {shoeWarnings.length} 筆 Refusal 底節尚未登記收樁咀</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-amber-900">
+                      {shoeWarnings.map((it) => `${it.pileNo} ${it.positionLabel} ${it.serialNo}`).join('、')}
                     </div>
                   </div>
                 )}

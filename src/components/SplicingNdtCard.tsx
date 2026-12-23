@@ -6,10 +6,12 @@ import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
 import type { HPileStockItem, JointNo, SplicingAction, SplicingNdtEntry } from '../types';
 import {
-  filterSerialCandidates,
+  checkPileShoeCompliance,
+  filterSerialCandidatesForPile,
   findSerialConflicts,
   findStockItem,
   normalizeSerial,
+  type QcStatusRecord,
   type SerialUsageRecord,
 } from '../utils/hpileStock';
 import { filterPileSuggestions, normalizePileId, validatePileNo } from '../utils/pileValidator';
@@ -19,6 +21,7 @@ interface SplicingNdtCardProps {
   rows: SplicingNdtEntry[];
   stockItems: HPileStockItem[];
   serialUsageMap?: Map<string, SerialUsageRecord[]>;
+  qcMap?: Map<string, QcStatusRecord>;
   liveZones?: Record<string, string>;
   onChangeRows: (next: SplicingNdtEntry[]) => void;
   onShowToast?: (msg: string) => void;
@@ -46,6 +49,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
   rows,
   stockItems,
   serialUsageMap,
+  qcMap,
   liveZones,
   onChangeRows,
   onShowToast,
@@ -136,16 +140,24 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
             const pileCands = focusedPileId === row.id ? filterPileSuggestions(row.pileNo, 'driven', 10) : [];
             const serialCands =
               focusedSerialId === row.id && stockItems.length > 0
-                ? filterSerialCandidates(row.serialNo, stockItems, 10)
+                ? filterSerialCandidatesForPile(row.serialNo, stockItems, qcMap, 'forbidden', 12)
                 : [];
             const matchedStock = row.serialNo ? findStockItem(row.serialNo, stockItems) : undefined;
             const conflicts = findSerialConflicts(row.serialNo, row.pileNo, serialUsageMap);
+            const mappedSec = row.joint === 'J1' ? 'S2' : row.joint === 'J2' ? 'S3' : 'S4';
+            const shoeCompliance = checkPileShoeCompliance(
+              row.pileNo,
+              mappedSec,
+              row.serialNo,
+              qcMap,
+              `駁樁 ${row.joint} 上節`
+            );
 
             return (
               <div
                 key={row.id}
                 className={`rounded-xl border p-3 transition ${
-                  conflicts.length > 0 || val.severity === 'error'
+                  conflicts.length > 0 || val.severity === 'error' || shoeCompliance.severity === 'error'
                     ? 'border-red-300 bg-red-50/40'
                     : 'border-[#E6E3DC] bg-[#FCFBF8]'
                 }`}
@@ -230,7 +242,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                       onChange={(e) => updateRow(row.id, { serialNo: normalizeSerial(e.target.value) })}
                       placeholder="如 B0044"
                       className={`w-full rounded-lg border bg-white px-2.5 py-2 font-mono text-xs font-bold uppercase outline-none ${
-                        conflicts.length > 0
+                        conflicts.length > 0 || shoeCompliance.severity === 'error'
                           ? 'border-red-400 text-red-900'
                           : matchedStock
                             ? 'border-emerald-400 text-slate-900'
@@ -239,24 +251,41 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                     />
                     {serialCands.length > 0 && row.serialNo !== serialCands[0]?.serial && (
                       <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                        {serialCands.map((it) => (
-                          <button
-                            key={it.serial}
-                            type="button"
-                            onMouseDown={(ev) => {
-                              ev.preventDefault();
-                              updateRow(row.id, { serialNo: it.serial });
-                              setFocusedSerialId(null);
-                            }}
-                            className="flex w-full items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-indigo-50 cursor-pointer"
-                          >
-                            <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
-                            <span className="text-[10px] text-slate-500">
-                              {it.lenM !== null ? `${it.lenM}m` : '-'}
-                              {it.pileNo ? ` · ${it.pileNo}` : ' · 庫存'}
-                            </span>
-                          </button>
-                        ))}
+                        {serialCands.map((it) => {
+                          const itemQc = qcMap?.get(normalizeSerial(it.serial));
+                          const itemHasShoe = Boolean(itemQc && itemQc.shoeSources.length > 0);
+                          const itemHasBb = Boolean(itemQc && itemQc.bitumenSources.length > 0);
+                          return (
+                            <button
+                              key={it.serial}
+                              type="button"
+                              onMouseDown={(ev) => {
+                                ev.preventDefault();
+                                updateRow(row.id, { serialNo: it.serial });
+                                setFocusedSerialId(null);
+                              }}
+                              className="flex w-full items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-indigo-50 cursor-pointer"
+                            >
+                              <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
+                              <span className="flex flex-wrap items-center justify-end gap-1 text-[10px] text-slate-500">
+                                {itemHasShoe && (
+                                  <span className="rounded bg-rose-600 px-1 py-0.5 font-extrabold text-white">
+                                    有樁咀 · 勿用
+                                  </span>
+                                )}
+                                {itemHasBb && (
+                                  <span className="rounded bg-teal-100 px-1 py-0.5 font-extrabold text-teal-900">
+                                    黑油
+                                  </span>
+                                )}
+                                <span>
+                                  {it.lenM !== null ? `${it.lenM}m` : '-'}
+                                  {it.pileNo ? ` · ${it.pileNo}` : ' · 庫存'}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -326,6 +355,12 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                       <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 font-extrabold text-red-800">
                         <TriangleAlert className="h-3 w-3" />
                         重號警示：已用於 {conflicts.map((c) => c.pileNo).join('、')}
+                      </span>
+                    )}
+                    {shoeCompliance.severity === 'error' && (
+                      <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-0.5 font-extrabold text-white">
+                        <TriangleAlert className="h-3 w-3 shrink-0" />
+                        {shoeCompliance.message}
                       </span>
                     )}
                   </div>

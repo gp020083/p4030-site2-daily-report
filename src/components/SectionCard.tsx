@@ -6,12 +6,15 @@ import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type { DrivenSectionEntry, HPileStockItem, MachineIdleNote, PileEntryRow, PileStatus, SectionKey } from '../types';
 import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
 import {
-  filterSerialCandidates,
+  checkPileShoeCompliance,
+  filterSerialCandidatesForPile,
   findSerialConflicts,
   findStockItem,
   getRowDrivenSections,
   normalizeSerial,
+  resolveExpectedShoeMode,
   type KnownSectionRecord,
+  type QcStatusRecord,
   type SerialUsageRecord,
 } from '../utils/hpileStock';
 import {
@@ -38,6 +41,7 @@ interface SectionCardProps {
   liveZones?: Record<string, string>;
   stockItems?: HPileStockItem[];
   serialUsageMap?: Map<string, SerialUsageRecord[]>;
+  qcMap?: Map<string, QcStatusRecord>;
   pileKnownSections?: Record<string, KnownSectionRecord[]>;
   onChangeRows: (rows: PileEntryRow[]) => void;
   idleNotes?: MachineIdleNote[];
@@ -89,6 +93,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   liveZones,
   stockItems = [],
   serialUsageMap,
+  qcMap,
   pileKnownSections = {},
   onChangeRows,
   idleNotes = [],
@@ -552,12 +557,14 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       <div className="space-y-1.5">
                         {slots.map((slot, slotIdx) => {
                           const slotKey = `${row.id}:${slot.id}`;
+                          const expectedShoe = resolveExpectedShoeMode(row.pileNo, slot.sectionNo);
                           const serialCands =
                             focusedSerialSlotKey === slotKey && stockItems.length > 0
-                              ? filterSerialCandidates(slot.serialNo || '', stockItems, 10)
+                              ? filterSerialCandidatesForPile(slot.serialNo || '', stockItems, qcMap, expectedShoe, 12)
                               : [];
                           const matchedStock = slot.serialNo ? findStockItem(slot.serialNo, stockItems) : undefined;
                           const conflicts = findSerialConflicts(slot.serialNo, row.pileNo, serialUsageMap);
+                          const compliance = checkPileShoeCompliance(row.pileNo, slot.sectionNo, slot.serialNo, qcMap);
 
                           return (
                             <div key={slot.id} className="flex flex-wrap items-center gap-2">
@@ -598,43 +605,72 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                                   onChange={(e) => updateSlot(slotIdx, { serialNo: normalizeSerial(e.target.value) })}
                                   placeholder="工字 Serial 如 B0074"
                                   className={`w-full rounded-lg border bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase outline-none ${
-                                    conflicts.length > 0
+                                    conflicts.length > 0 || compliance.severity === 'error'
                                       ? 'border-red-400 text-red-900 focus:border-red-600'
-                                      : matchedStock
-                                        ? 'border-emerald-400 text-slate-900 focus:border-emerald-600'
-                                        : 'border-[#D8D4CA] text-slate-900 focus:border-slate-900'
+                                      : compliance.severity === 'warning'
+                                        ? 'border-amber-400 text-amber-950 focus:border-amber-600'
+                                        : matchedStock
+                                          ? 'border-emerald-400 text-slate-900 focus:border-emerald-600'
+                                          : 'border-[#D8D4CA] text-slate-900 focus:border-slate-900'
                                   }`}
                                 />
                                 {serialCands.length > 0 && slot.serialNo !== serialCands[0]?.serial && (
                                   <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                                    {serialCands.map((it) => (
-                                      <button
-                                        key={it.serial}
-                                        type="button"
-                                        onMouseDown={(ev) => {
-                                          ev.preventDefault();
-                                          updateSlot(slotIdx, { serialNo: it.serial });
-                                          setFocusedSerialSlotKey(null);
-                                        }}
-                                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
-                                      >
-                                        <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
-                                        <span className="flex items-center gap-1 text-[10px]">
-                                          {it.lenM !== null && (
-                                            <span className="tabular-nums text-slate-600">{it.lenM}m</span>
-                                          )}
-                                          {it.pileNo ? (
-                                            <span className="rounded bg-slate-200 px-1 py-0.5 font-bold text-slate-700">
-                                              {it.pileNo}
-                                            </span>
-                                          ) : (
-                                            <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800">
-                                              庫存
-                                            </span>
-                                          )}
-                                        </span>
-                                      </button>
-                                    ))}
+                                    {serialCands.map((it) => {
+                                      const itemQc = qcMap?.get(normalizeSerial(it.serial));
+                                      const itemHasShoe = Boolean(itemQc && itemQc.shoeSources.length > 0);
+                                      const itemHasBb = Boolean(itemQc && itemQc.bitumenSources.length > 0);
+                                      return (
+                                        <button
+                                          key={it.serial}
+                                          type="button"
+                                          onMouseDown={(ev) => {
+                                            ev.preventDefault();
+                                            updateSlot(slotIdx, { serialNo: it.serial });
+                                            setFocusedSerialSlotKey(null);
+                                          }}
+                                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
+                                        >
+                                          <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
+                                          <span className="flex flex-wrap items-center justify-end gap-1 text-[10px]">
+                                            {itemHasShoe && (
+                                              <span
+                                                className={`rounded px-1 py-0.5 font-extrabold ${
+                                                  expectedShoe === 'forbidden'
+                                                    ? 'bg-rose-600 text-white'
+                                                    : 'bg-indigo-100 text-indigo-900'
+                                                }`}
+                                              >
+                                                {expectedShoe === 'forbidden' ? '有樁咀 · 勿用' : '有樁咀'}
+                                              </span>
+                                            )}
+                                            {itemHasBb && (
+                                              <span
+                                                className={`rounded px-1 py-0.5 font-extrabold ${
+                                                  expectedShoe === 'required'
+                                                    ? 'bg-rose-600 text-white'
+                                                    : 'bg-teal-100 text-teal-900'
+                                                }`}
+                                              >
+                                                {expectedShoe === 'required' ? '黑油 · 勿用' : '黑油'}
+                                              </span>
+                                            )}
+                                            {it.lenM !== null && (
+                                              <span className="tabular-nums text-slate-600">{it.lenM}m</span>
+                                            )}
+                                            {it.pileNo ? (
+                                              <span className="rounded bg-slate-200 px-1 py-0.5 font-bold text-slate-700">
+                                                {it.pileNo}
+                                              </span>
+                                            ) : (
+                                              <span className="rounded bg-emerald-100 px-1 py-0.5 font-bold text-emerald-800">
+                                                庫存
+                                              </span>
+                                            )}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
@@ -650,6 +686,33 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                                 <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-[10.5px] font-extrabold text-red-800">
                                   <TriangleAlert className="h-3 w-3" />
                                   重號警示：已用於 {conflicts.map((c) => c.pileNo).join('、')}
+                                </span>
+                              )}
+
+                              {compliance.severity === 'error' && (
+                                <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-0.5 text-[10.5px] font-extrabold text-white">
+                                  <TriangleAlert className="h-3 w-3 shrink-0" />
+                                  {compliance.message}
+                                </span>
+                              )}
+
+                              {compliance.severity === 'warning' && (
+                                <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-950">
+                                  <TriangleAlert className="h-3 w-3 shrink-0" />
+                                  {compliance.message}
+                                </span>
+                              )}
+
+                              {compliance.severity === 'info' && (
+                                <span className="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-900">
+                                  {compliance.message}
+                                </span>
+                              )}
+
+                              {compliance.severity === 'ok' && compliance.message && (
+                                <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10.5px] font-bold text-emerald-900">
+                                  <Check className="h-3 w-3 shrink-0" />
+                                  {compliance.message}
                                 </span>
                               )}
 
@@ -697,7 +760,11 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     )}
                     {validation.categoryBadge && (
                       <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
-                        {validation.categoryBadge}
+                        {section === 'driven' && validation.categoryBadge === 'Refusal 預鑽樁'
+                          ? 'Refusal · 底節 S1 必用有樁咀'
+                          : section === 'driven' && validation.categoryBadge === 'Pilot Pre-bore'
+                            ? 'Pilot N-200 · 必用無樁咀'
+                            : validation.categoryBadge}
                       </span>
                     )}
                     {prevRecord && !hasMismatchWithPrev && (

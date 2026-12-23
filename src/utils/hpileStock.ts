@@ -1,3 +1,4 @@
+import { DRIVEN_PILES, PREBORE_PILOT_PILES, PREBORE_REFUSAL_PILES } from '../data/site2Piles';
 import type {
   CutHPileEntry,
   DailyReportState,
@@ -7,6 +8,10 @@ import type {
   PileEntryRow,
 } from '../types';
 import { normalizePileId } from './pileValidator';
+
+const DRIVEN_SET = new Set(DRIVEN_PILES);
+const REFUSAL_SET = new Set(PREBORE_REFUSAL_PILES);
+const PILOT_SET = new Set(PREBORE_PILOT_PILES);
 
 const GH_PAGES_STOCK_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-hpile-stock.json';
 const GH_PAGES_SCHEDULES_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-schedules.json';
@@ -417,6 +422,221 @@ export function listDraftQcConflicts(
   for (const r of currentDraft.bitumenBevelRows || []) check(r.serialNo);
   for (const r of currentDraft.pileShoeRows || []) check(r.serialNo);
   return out;
+}
+
+export type PileShoeCategory = 'refusal' | 'n200' | 'driven_only' | 'unknown';
+export type ExpectedShoeMode = 'required' | 'forbidden' | 'unknown';
+
+export interface PileShoeComplianceResult {
+  severity: 'ok' | 'warning' | 'error' | 'info' | 'none';
+  message: string;
+  expectedShoe: ExpectedShoeMode;
+  pileCategory: PileShoeCategory;
+}
+
+export interface DraftShoeComplianceIssue {
+  id: string;
+  source: 'driven' | 'splicing';
+  pileNo: string;
+  positionLabel: string;
+  serialNo: string;
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export function getPileShoeCategory(pileNoRaw: string): PileShoeCategory {
+  const pid = normalizePileId(pileNoRaw).replace(/^S2-/, '');
+  if (!pid) return 'unknown';
+  if (REFUSAL_SET.has(pid)) return 'refusal';
+  if (PILOT_SET.has(pid)) return 'n200';
+  if (DRIVEN_SET.has(pid)) return 'driven_only';
+  return 'unknown';
+}
+
+export function resolveExpectedShoeMode(pileNoRaw: string, sectionNo?: string): ExpectedShoeMode {
+  const cat = getPileShoeCategory(pileNoRaw);
+  const sec = String(sectionNo || '').trim().toUpperCase();
+  if (cat === 'refusal') {
+    if (sec === 'S1') return 'required';
+    if (sec === 'S2' || sec === 'S3' || sec === 'S4') return 'forbidden';
+    return 'unknown';
+  }
+  if (cat === 'n200' || cat === 'driven_only') {
+    return 'forbidden';
+  }
+  return 'unknown';
+}
+
+export function checkPileShoeCompliance(
+  pileNoRaw: string,
+  sectionNo: string | undefined,
+  serialRaw: string | undefined,
+  qcMap?: Map<string, QcStatusRecord>,
+  customPositionLabel?: string
+): PileShoeComplianceResult {
+  const serial = normalizeSerial(serialRaw);
+  const cat = getPileShoeCategory(pileNoRaw);
+  const sec = String(sectionNo || '').trim().toUpperCase();
+  const expectedShoe = resolveExpectedShoeMode(pileNoRaw, sec);
+
+  if (!serial || cat === 'unknown') {
+    return { severity: 'none', message: '', expectedShoe, pileCategory: cat };
+  }
+
+  if (cat === 'refusal' && !sec) {
+    return {
+      severity: 'info',
+      message: 'Refusal 樁請點選節數 S1 至 S4 以便驗收樁咀',
+      expectedShoe,
+      pileCategory: cat,
+    };
+  }
+
+  const qcRec = qcMap?.get(serial);
+  const hasShoe = Boolean(qcRec && qcRec.shoeSources.length > 0);
+  const hasBitumen = Boolean(qcRec && qcRec.bitumenSources.length > 0);
+
+  if (expectedShoe === 'required') {
+    if (hasShoe && hasBitumen) {
+      return {
+        severity: 'error',
+        message: '違規：此編號同時錄有樁咀與黑油斜口，請先於 QC 卡片核對',
+        expectedShoe,
+        pileCategory: cat,
+      };
+    }
+    if (hasShoe) {
+      return {
+        severity: 'ok',
+        message: `已驗有樁咀 ✓ · ${qcRec!.shoeSources[0]}`,
+        expectedShoe,
+        pileCategory: cat,
+      };
+    }
+    if (hasBitumen) {
+      return {
+        severity: 'error',
+        message: `違規：Refusal 底節 S1 必用有樁咀工字，此支屬黑油斜口料 · ${qcRec!.bitumenSources[0]}`,
+        expectedShoe,
+        pileCategory: cat,
+      };
+    }
+    return {
+      severity: 'warning',
+      message: '未見收樁咀紀錄：Refusal 底節 S1 必用有樁咀工字，請確認已裝並於收樁咀補登',
+      expectedShoe,
+      pileCategory: cat,
+    };
+  }
+
+  if (expectedShoe === 'forbidden') {
+    const posLabel =
+      customPositionLabel ||
+      (cat === 'refusal' ? `Refusal 上節 ${sec}` : cat === 'n200' ? 'N-200 樁' : '無預鑽純打樁');
+    if (hasShoe) {
+      return {
+        severity: 'error',
+        message: `違規：${posLabel}必用無樁咀工字，此支已有樁咀紀錄 · ${qcRec!.shoeSources[0]}`,
+        expectedShoe,
+        pileCategory: cat,
+      };
+    }
+    return { severity: 'ok', message: '', expectedShoe, pileCategory: cat };
+  }
+
+  return { severity: 'none', message: '', expectedShoe, pileCategory: cat };
+}
+
+export function listDraftShoeComplianceIssues(
+  currentDraft: DailyReportState,
+  qcMap?: Map<string, QcStatusRecord>
+): DraftShoeComplianceIssue[] {
+  const issues: DraftShoeComplianceIssue[] = [];
+
+  for (const row of currentDraft.drivenRows || []) {
+    const pileNo = normalizePileId(row.pileNo || '').replace(/^S2-/, '');
+    if (!pileNo) continue;
+    for (const ds of getRowDrivenSections(row)) {
+      const serialNo = normalizeSerial(ds.serialNo);
+      if (!serialNo) continue;
+      const res = checkPileShoeCompliance(pileNo, ds.sectionNo, serialNo, qcMap);
+      if (res.severity === 'error' || res.severity === 'warning') {
+        issues.push({
+          id: `drv-${row.id}-${ds.id}`,
+          source: 'driven',
+          pileNo,
+          positionLabel: ds.sectionNo || '未選節數',
+          serialNo,
+          severity: res.severity,
+          message: res.message,
+        });
+      }
+    }
+  }
+
+  for (const sp of currentDraft.splicingNdtRows || []) {
+    const pileNo = normalizePileId(sp.pileNo || '').replace(/^S2-/, '');
+    const serialNo = normalizeSerial(sp.serialNo);
+    if (!pileNo || !serialNo) continue;
+    const mappedSec = sp.joint === 'J1' ? 'S2' : sp.joint === 'J2' ? 'S3' : 'S4';
+    const posLabel = `駁樁 ${sp.joint} 上節`;
+    const res = checkPileShoeCompliance(pileNo, mappedSec, serialNo, qcMap, posLabel);
+    if (res.severity === 'error' || res.severity === 'warning') {
+      issues.push({
+        id: `sp-${sp.id}`,
+        source: 'splicing',
+        pileNo,
+        positionLabel: posLabel,
+        serialNo,
+        severity: res.severity,
+        message: res.message,
+      });
+    }
+  }
+
+  return issues;
+}
+
+export function filterSerialCandidatesForPile(
+  rawQuery: string,
+  stockItems: HPileStockItem[],
+  qcMap?: Map<string, QcStatusRecord>,
+  expectedShoe: ExpectedShoeMode = 'unknown',
+  limit = 12
+): HPileStockItem[] {
+  const q = normalizeSerial(rawQuery);
+  const scored: Array<{ item: HPileStockItem; matchRank: number; qcRank: number; serial: string }> = [];
+
+  for (const it of stockItems || []) {
+    const s = normalizeSerial(it.serial);
+    let matchRank = 0;
+    if (q) {
+      if (s.startsWith(q)) matchRank = 0;
+      else if (s.includes(q) || it.heat.toUpperCase().includes(q) || it.pileNo.toUpperCase().includes(q)) matchRank = 1;
+      else continue;
+    }
+
+    const qc = qcMap?.get(s);
+    const hasShoe = Boolean(qc && qc.shoeSources.length > 0);
+    const hasBitumen = Boolean(qc && qc.bitumenSources.length > 0);
+    let qcRank = 1;
+    if (expectedShoe === 'required') {
+      qcRank = hasShoe && !hasBitumen ? 0 : hasBitumen ? 2 : 1;
+    } else if (expectedShoe === 'forbidden') {
+      qcRank = hasShoe ? 2 : 0;
+    }
+
+    scored.push({ item: it, matchRank, qcRank, serial: s });
+  }
+
+  scored.sort((a, b) => {
+    if (!q && a.qcRank !== b.qcRank) return a.qcRank - b.qcRank;
+    if (a.matchRank !== b.matchRank) return a.matchRank - b.matchRank;
+    if (a.qcRank !== b.qcRank) return a.qcRank - b.qcRank;
+    return a.serial.localeCompare(b.serial);
+  });
+
+  return scored.slice(0, limit).map((x) => x.item);
 }
 
 export function parseBatchSerialList(raw: string): string[] {
