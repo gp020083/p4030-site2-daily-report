@@ -7,6 +7,7 @@ import type { DrivenSectionEntry, HPileStockItem, MachineIdleNote, PileEntryRow,
 import { getPileZone, getZoneBadgeClass } from '../data/site2Zones';
 import {
   checkPileShoeCompliance,
+  evaluateDrivenDepthCoverage,
   filterSerialCandidatesForPile,
   findSerialConflicts,
   findStockItem,
@@ -126,7 +127,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
         r.fromDepth,
         r.toDepth,
         pileKnownSections,
-        stockItems
+        stockItems,
+        existing
       );
       if (inferred.length === 0) {
         if (r.sectionsAutoFilled) {
@@ -557,6 +559,15 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     row.fromDepth,
                     row.toDepth,
                     pileKnownSections,
+                    stockItems,
+                    rawSlots
+                  );
+                  const coverage = evaluateDrivenDepthCoverage(
+                    row.pileNo,
+                    row.fromDepth,
+                    row.toDepth,
+                    rawSlots,
+                    pileKnownSections,
                     stockItems
                   );
                   const activeFilled = rawSlots.filter((s) => s.sectionNo || s.serialNo);
@@ -613,7 +624,52 @@ export const SectionCard: React.FC<SectionCardProps> = ({
 
                   const updateSlot = (slotIdx: number, patch: Partial<DrivenSectionEntry>) => {
                     const next = slots.map((s, idx) => (idx === slotIdx ? { ...s, ...patch } : s));
+                    if ('serialNo' in patch || 'sectionNo' in patch) {
+                      const recomputed = inferDrivenSectionsForDepth(
+                        row.pileNo,
+                        row.fromDepth,
+                        row.toDepth,
+                        pileKnownSections,
+                        stockItems,
+                        next
+                      );
+                      const secOrd: Record<string, number> = { S1: 0, S2: 1, S3: 2, S4: 3 };
+                      const existingSet = new Set(next.map((s) => s.sectionNo).filter(Boolean));
+                      const maxExistingOrd = next.reduce(
+                        (acc, s) => Math.max(acc, secOrd[s.sectionNo] ?? -1),
+                        -1
+                      );
+                      const extras: DrivenSectionEntry[] = [];
+                      for (const inf of recomputed) {
+                        const ord = secOrd[inf.sectionNo] ?? -1;
+                        if (!existingSet.has(inf.sectionNo) && (next.length === 1 || ord > maxExistingOrd)) {
+                          extras.push({
+                            id: makeUid('ds'),
+                            sectionNo: inf.sectionNo,
+                            serialNo: inf.serialNo,
+                          });
+                          existingSet.add(inf.sectionNo);
+                        }
+                      }
+                      if (extras.length > 0) {
+                        commitSlots([...next, ...extras], false);
+                        return;
+                      }
+                    }
                     commitSlots(next, false);
+                  };
+
+                  const appendMissingSuggested = () => {
+                    if (coverage.missingSections.length === 0) return;
+                    const extras: DrivenSectionEntry[] = coverage.missingSections.map((sec) => {
+                      const inf = suggestedNow.find((x) => x.sectionNo === sec);
+                      return {
+                        id: makeUid('ds'),
+                        sectionNo: sec,
+                        serialNo: inf?.serialNo || '',
+                      };
+                    });
+                    commitSlots([...rawSlots, ...extras], false);
                   };
 
                   const removeSlot = (slotIdx: number) => {
@@ -631,7 +687,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                     <div className="mt-2 space-y-1.5 border-t border-dashed border-[#E6E3DC] pt-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-slate-500">
                         <span>
-                          只填今日正打嘅節數，填樁號與深度後會自動帶入，例 23.5-35.5m 對應 S3；同日跨兩節會自動加行或可手動按加節
+                          只填今日正打嘅節數，未填 Serial 前預設每節 12m；填入 6m 等短料 Serial 後會按實長自動補加 S2 或 S3，亦可手動按加節
                         </span>
                         {row.sectionsAutoFilled && rawSlots.length > 0 ? (
                           <span className="shrink-0 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
@@ -872,6 +928,22 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                           );
                         })}
                       </div>
+
+                      {coverage.exceedsKnownLen && coverage.missingSections.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-950">
+                          <span className="inline-flex items-center gap-1.5">
+                            <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                            已選節數實長僅覆蓋至 {coverage.coveredEndM?.toFixed(2)}m，低於收工深度 {coverage.toDepthM?.toFixed(1)}m，請補填 {coverage.missingSections.join('、')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={appendMissingSuggested}
+                            className="shrink-0 rounded-md border border-amber-400 bg-amber-200 px-2 py-0.5 text-[10.5px] font-extrabold text-amber-950 transition hover:bg-amber-300 cursor-pointer"
+                          >
+                            + 補加 {coverage.missingSections.join('+')}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

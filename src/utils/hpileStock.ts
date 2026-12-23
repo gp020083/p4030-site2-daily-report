@@ -172,18 +172,28 @@ export function resolveKnownSectionLengthM(
   return null;
 }
 
+export interface DrivenDepthCoverage {
+  missingSections: ('S1' | 'S2' | 'S3' | 'S4')[];
+  knownTotalLenM: number | null;
+  toDepthM: number | null;
+  coveredEndM: number | null;
+  exceedsKnownLen: boolean;
+}
+
 export function inferDrivenSectionsForDepth(
   pileNo: string,
   fromDepthRaw: string,
   toDepthRaw: string,
   pileKnownSections: Record<string, KnownSectionRecord[]>,
-  stockItems: HPileStockItem[]
+  stockItems: HPileStockItem[],
+  currentRowSlots?: DrivenSectionEntry[]
 ): InferredDrivenSection[] {
   const SECTIONS = ['S1', 'S2', 'S3', 'S4'] as const;
   const DEFAULT_SECTION_LEN = 12.0;
   const STICKUP_TOL = 0.8;
   const UNRECORDED_NEXT_EXTRA_TOL = 0.5;
   const RECORDED_NEXT_EXTRA_TOL = 0.05;
+  const KNOWN_LEN_EXTRA_TOL = 0.35;
 
   const fromStr = String(fromDepthRaw || '').trim();
   const toStr = String(toDepthRaw || '').trim();
@@ -205,12 +215,32 @@ export function inferDrivenSectionsForDepth(
     }
   }
 
+  const rowSlotBySec = new Map<string, DrivenSectionEntry>();
+  if (Array.isArray(currentRowSlots)) {
+    for (const s of currentRowSlots) {
+      const secKey = String(s.sectionNo || '').trim().toUpperCase().replace(/^H/, 'S');
+      if (secKey === 'S1' || secKey === 'S2' || secKey === 'S3' || secKey === 'S4') {
+        rowSlotBySec.set(secKey, { ...s, serialNo: normalizeSerial(s.serialNo) });
+      }
+    }
+  }
+
   const lens: number[] = [];
+  const hasKnownLen: boolean[] = [];
   const cum: number[] = [];
   let running = 0;
   for (const sec of SECTIONS) {
-    const len = resolveKnownSectionLengthM(knownBySec.get(sec), stockItems) ?? DEFAULT_SECTION_LEN;
+    const slotRec = rowSlotBySec.get(sec);
+    const slotStock = slotRec?.serialNo ? findStockItem(slotRec.serialNo, stockItems) : undefined;
+    const slotLen =
+      slotStock && typeof slotStock.lenM === 'number' && Number.isFinite(slotStock.lenM) && slotStock.lenM > 0
+        ? slotStock.lenM
+        : null;
+    const knownLen = resolveKnownSectionLengthM(knownBySec.get(sec), stockItems);
+    const actualLen = slotLen ?? knownLen;
+    const len = actualLen ?? DEFAULT_SECTION_LEN;
     lens.push(len);
+    hasKnownLen.push(actualLen !== null);
     running += len;
     cum.push(running);
   }
@@ -226,8 +256,14 @@ export function inferDrivenSectionsForDepth(
   let endIdx = startIdx;
   if (Number.isFinite(toNum) && toNum > fromVal) {
     for (let i = startIdx; i <= 2; i += 1) {
-      const nextKnown = knownBySec.has(SECTIONS[i + 1]);
-      const threshold = cum[i] + (nextKnown ? RECORDED_NEXT_EXTRA_TOL : UNRECORDED_NEXT_EXTRA_TOL);
+      const nextSec = SECTIONS[i + 1];
+      const nextKnown = knownBySec.has(nextSec) || Boolean(rowSlotBySec.get(nextSec)?.serialNo);
+      const tol = nextKnown
+        ? RECORDED_NEXT_EXTRA_TOL
+        : hasKnownLen[i]
+          ? KNOWN_LEN_EXTRA_TOL
+          : UNRECORDED_NEXT_EXTRA_TOL;
+      const threshold = cum[i] + tol;
       if (toNum > threshold) {
         endIdx = i + 1;
       } else {
@@ -241,11 +277,119 @@ export function inferDrivenSectionsForDepth(
     const sec = SECTIONS[i];
     out.push({
       sectionNo: sec,
-      serialNo: normalizeSerial(knownBySec.get(sec)?.serial),
+      serialNo: rowSlotBySec.get(sec)?.serialNo || normalizeSerial(knownBySec.get(sec)?.serial),
       lenM: lens[i],
     });
   }
   return out;
+}
+
+export function evaluateDrivenDepthCoverage(
+  pileNo: string,
+  fromDepthRaw: string,
+  toDepthRaw: string,
+  rowSlots: DrivenSectionEntry[],
+  pileKnownSections: Record<string, KnownSectionRecord[]>,
+  stockItems: HPileStockItem[]
+): DrivenDepthCoverage {
+  const SECTIONS = ['S1', 'S2', 'S3', 'S4'] as const;
+  const toStr = String(toDepthRaw || '').trim();
+  const toNum = toStr === '' ? NaN : Number.parseFloat(toStr);
+  if (!Number.isFinite(toNum) || toNum <= 0) {
+    return {
+      missingSections: [],
+      knownTotalLenM: null,
+      toDepthM: null,
+      coveredEndM: null,
+      exceedsKnownLen: false,
+    };
+  }
+
+  const suggested = inferDrivenSectionsForDepth(
+    pileNo,
+    fromDepthRaw,
+    toDepthRaw,
+    pileKnownSections,
+    stockItems,
+    rowSlots
+  );
+  const presentSecs = new Set(
+    rowSlots
+      .map((s) => String(s.sectionNo || '').trim().toUpperCase().replace(/^H/, 'S'))
+      .filter((s) => s === 'S1' || s === 'S2' || s === 'S3' || s === 'S4')
+  );
+  const missingSections = suggested
+    .map((inf) => inf.sectionNo)
+    .filter((sec) => !presentSecs.has(sec));
+
+  const normPileKey = normalizePileId(pileNo).replace(/^S2-/, '');
+  const knownList = normPileKey ? pileKnownSections[normPileKey] || [] : [];
+  const knownBySec = new Map<string, KnownSectionRecord>();
+  for (const k of knownList) {
+    const secKey = String(k.sec || '').trim().toUpperCase().replace(/^H/, 'S');
+    if (secKey === 'S1' || secKey === 'S2' || secKey === 'S3' || secKey === 'S4') {
+      knownBySec.set(secKey, k);
+    }
+  }
+  const slotBySec = new Map<string, DrivenSectionEntry>();
+  for (const s of rowSlots) {
+    const secKey = String(s.sectionNo || '').trim().toUpperCase().replace(/^H/, 'S');
+    if (secKey === 'S1' || secKey === 'S2' || secKey === 'S3' || secKey === 'S4') {
+      slotBySec.set(secKey, { ...s, serialNo: normalizeSerial(s.serialNo) });
+    }
+  }
+
+  let maxFilledIdx = -1;
+  for (let i = 0; i < SECTIONS.length; i += 1) {
+    if (slotBySec.has(SECTIONS[i])) maxFilledIdx = i;
+  }
+
+  if (maxFilledIdx < 0) {
+    return {
+      missingSections: [],
+      knownTotalLenM: null,
+      toDepthM: toNum,
+      coveredEndM: null,
+      exceedsKnownLen: false,
+    };
+  }
+
+  let cumLen = 0;
+  let allUpToFilledKnown = true;
+  let rowKnownSum = 0;
+  let rowKnownCount = 0;
+  for (let i = 0; i <= maxFilledIdx; i += 1) {
+    const sec = SECTIONS[i];
+    const slotRec = slotBySec.get(sec);
+    const slotStock = slotRec?.serialNo ? findStockItem(slotRec.serialNo, stockItems) : undefined;
+    const slotLen =
+      slotStock && typeof slotStock.lenM === 'number' && Number.isFinite(slotStock.lenM) && slotStock.lenM > 0
+        ? slotStock.lenM
+        : null;
+    const knownLen = resolveKnownSectionLengthM(knownBySec.get(sec), stockItems);
+    const actualLen = slotLen ?? knownLen;
+    if (slotRec && actualLen !== null) {
+      rowKnownSum += actualLen;
+      rowKnownCount += 1;
+    }
+    if (actualLen === null) {
+      allUpToFilledKnown = false;
+      cumLen += 12.0;
+    } else {
+      cumLen += actualLen;
+    }
+  }
+
+  const exceedsKnownLen =
+    allUpToFilledKnown && toNum > cumLen + 0.35 && missingSections.length > 0;
+
+  return {
+    missingSections,
+    knownTotalLenM: rowKnownCount > 0 ? rowKnownSum : null,
+    toDepthM: toNum,
+    coveredEndM: allUpToFilledKnown ? cumLen : null,
+    exceedsKnownLen,
+  };
 }
 
 export interface SerialUsageRecord {
