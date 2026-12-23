@@ -365,26 +365,88 @@ function formatBitumenScopeLabel(scope: BitumenBevelEntry['scope']): string {
   return '黑油及斜口';
 }
 
+export interface FormattedCutParts {
+  parentSerial: string;
+  newSerial: string;
+  origLen: string;
+  cutLen: string;
+  remainLen: string;
+  sourcePile: string;
+  sourceSection: string;
+  isFromPile: boolean;
+  remainLabel: '樁內淨餘' | '原支淨餘';
+  dest: string;
+  isShortScrap: boolean;
+  remark: string;
+}
+
+export function resolveCutDestination(row: CutHPileEntry): { dest: string; isShortScrap: boolean } {
+  const custom = String(row.targetPileNo || '').trim();
+  if (custom) {
+    return { dest: custom, isShortScrap: false };
+  }
+  const cutNum = Number.parseFloat(String(row.cutLenM || '').trim());
+  if (Number.isFinite(cutNum) && cutNum > 0 && cutNum < 2) {
+    return { dest: '短料不足 2m', isShortScrap: true };
+  }
+  return { dest: '留用庫存', isShortScrap: false };
+}
+
+export function formatCutEntryParts(row: CutHPileEntry): FormattedCutParts {
+  const parentSerial = String(row.parentSerial || '').trim().toUpperCase() || '-';
+  const newSerial = String(row.newSerial || '').trim().toUpperCase() || '-';
+  const origLen = String(row.origLenM || '').trim();
+  const cutLen = String(row.cutLenM || '').trim();
+  const remainLen = String(row.remainLenM || '').trim();
+  const sourcePile = String(row.sourcePileNo || '').trim()
+    ? normalizePileId(row.sourcePileNo || '').replace(/^S2-/, '')
+    : '';
+  const sourceSection = String(row.sourceSection || '').trim().toUpperCase();
+  const isFromPile = row.sourceType === 'pile' || Boolean(sourcePile);
+  const remainLabel = isFromPile ? '樁內淨餘' : '原支淨餘';
+  const { dest, isShortScrap } = resolveCutDestination(row);
+  const remark = String(row.remark || '').trim();
+  return {
+    parentSerial,
+    newSerial,
+    origLen,
+    cutLen,
+    remainLen,
+    sourcePile,
+    sourceSection,
+    isFromPile,
+    remainLabel,
+    dest,
+    isShortScrap,
+    remark,
+  };
+}
+
 function formatCutBlock(rows: CutHPileEntry[]): string[] {
   const valid = rows.filter((r) => r.parentSerial.trim() || r.newSerial.trim());
   if (valid.length === 0) return [];
-  const lines = ['```'];
+  const lines: string[] = [];
   for (const r of valid) {
-    const p = r.parentSerial.trim().toUpperCase() || '-';
-    const n = r.newSerial.trim().toUpperCase() || '-';
-    const lenParts: string[] = [];
-    if (r.cutLenM.trim()) lenParts.push(`斬 ${r.cutLenM.trim()}m`);
-    if (r.remainLenM.trim()) lenParts.push(`餘 ${r.remainLenM.trim()}m`);
-    const dest = r.targetPileNo.trim() || '留用庫存';
-    const srcPile = String(r.sourcePileNo || '').trim()
-      ? normalizePileId(r.sourcePileNo || '').replace(/^S2-/, '')
-      : '';
-    const srcPrefix = srcPile
-      ? `由 ${srcPile}${r.sourceSection ? ' ' + r.sourceSection : ''} 斬 | `
-      : '';
-    lines.push(`${srcPrefix}${p} -> ${n}${lenParts.length ? ' | ' + lenParts.join(' ') : ''} | ${dest}`);
+    const p = formatCutEntryParts(r);
+    const origPart = p.origLen ? ` 原長 ${p.origLen}m` : '';
+    const srcPart = p.sourcePile
+      ? `由 ${p.sourcePile}${p.sourceSection ? ` ${p.sourceSection}` : ''} 斬`
+      : p.isFromPile
+        ? '由樁身斬'
+        : '庫存斬料';
+    lines.push(`• *${p.parentSerial}*${origPart} ｜ ${srcPart}`);
+
+    const detailParts: string[] = [];
+    if (p.remainLen) {
+      detailParts.push(`${p.remainLabel} *${p.parentSerial}* ${p.remainLen}m`);
+    }
+    const cutLenPart = p.cutLen ? ` ${p.cutLen}m` : '';
+    detailParts.push(`斬出 *${p.newSerial}*${cutLenPart} → ${p.dest}`);
+    if (p.remark) {
+      detailParts.push(`備註 ${p.remark}`);
+    }
+    lines.push(`  ↳ ${detailParts.join(' ｜ ')}`);
   }
-  lines.push('```');
   return lines;
 }
 

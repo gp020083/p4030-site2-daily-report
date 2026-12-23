@@ -7,7 +7,8 @@ import { Layers } from 'pulsoicon-react/icons/layers';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
-import type { DailyReportState, HPileStockItem, HistoryRecord } from '../types';
+import type { CutHPileEntry, DailyReportState, HPileStockItem, HistoryRecord } from '../types';
+import { formatCutEntryParts } from '../utils/formatter';
 import { parseGlNumeric } from '../utils/settingOutParser';
 import { getRowDrivenSections, normalizeSerial } from '../utils/hpileStock';
 
@@ -241,7 +242,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     const dailyUsedMap = new Map<string, string>();
     const dailyBbMap = new Map<string, string>();
     const dailyShoeMap = new Map<string, string>();
-    const dailyCutList: Array<{ parent: string; child: string; cut: string; rem: string; dest: string; date: string; sourcePile: string; sourceSec: string }> = [];
+    const dailyCutList: Array<{ date: string; entry: CutHPileEntry }> = [];
     const scanRep = (rep: DailyReportState | undefined) => {
       if (!rep) return;
       const dt = String(rep.date || '');
@@ -264,16 +265,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       }
       for (const c of rep.cutHPileRows || []) {
         if (c.parentSerial || c.newSerial) {
-          dailyCutList.push({
-            parent: normalizeSerial(c.parentSerial),
-            child: normalizeSerial(c.newSerial),
-            cut: c.cutLenM,
-            rem: c.remainLenM,
-            dest: c.targetPileNo,
-            date: dt,
-            sourcePile: String(c.sourcePileNo || '').trim().toUpperCase().replace(/^S2-/, ''),
-            sourceSec: String(c.sourceSection || '').trim().toUpperCase(),
-          });
+          dailyCutList.push({ date: dt, entry: c });
         }
       }
     };
@@ -1224,11 +1216,19 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs">
                 <div className="mb-1.5 font-extrabold text-amber-950">Daily 新登記斬工字紀錄 {dailyCutList.length} 筆</div>
                 <div className="space-y-1 font-mono text-[11px] text-amber-900">
-                  {dailyCutList.map((c, i) => (
-                    <div key={`${c.parent}-${c.child}-${i}`}>
-                      {c.date} · {c.sourcePile ? `由 ${c.sourcePile}${c.sourceSec ? ' ' + c.sourceSec : ''} 斬 · ` : ''}{c.parent} -&gt; {c.child} · 斬 {c.cut || '-'}m 餘 {c.rem || '-'}m · {c.dest || '留用庫存'}
-                    </div>
-                  ))}
+                  {dailyCutList.map((c, i) => {
+                    const p = formatCutEntryParts(c.entry);
+                    const srcTxt = p.sourcePile
+                      ? `由 ${p.sourcePile}${p.sourceSection ? ' ' + p.sourceSection : ''} 斬`
+                      : p.isFromPile
+                        ? '由樁身斬'
+                        : '庫存斬料';
+                    return (
+                      <div key={`${c.entry.id || i}-${p.parentSerial}-${p.newSerial}`}>
+                        {c.date} · {srcTxt}{p.origLen ? ` · 原長 ${p.origLen}m` : ''} ｜ {p.remainLabel} {p.parentSerial} {p.remainLen || '-'}m ｜ 斬出 {p.newSerial} {p.cutLen || '-'}m → {p.dest}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

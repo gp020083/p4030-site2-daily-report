@@ -23,6 +23,7 @@ import {
   type QcStatusRecord,
 } from '../utils/hpileStock';
 import { filterPileSuggestions, normalizePileId } from '../utils/pileValidator';
+import { formatCutEntryParts } from '../utils/formatter';
 
 interface HPileQcCutCardProps {
   sectionNumber: number;
@@ -878,7 +879,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                     </div>
 
                     <div className="col-span-1 sm:col-span-3">
-                      <label className="mb-1 block text-[10px] font-bold text-slate-500">斬後新編號</label>
+                      <label className="mb-1 block text-[10px] font-bold text-slate-500">新編號 · 斬出料</label>
                       <input
                         type="text"
                         value={row.newSerial}
@@ -908,7 +909,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                     </div>
 
                     <div className="col-span-1 sm:col-span-2">
-                      <label className="mb-1 block text-[10px] font-bold text-slate-500">斬出長度 m</label>
+                      <label className="mb-1 block text-[10px] font-bold text-slate-500">斬出長 m · 屬新編號</label>
                       <input
                         type="number"
                         step="0.01"
@@ -927,7 +928,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                     </div>
 
                     <div className="col-span-1 sm:col-span-2">
-                      <label className="mb-1 block text-[10px] font-bold text-slate-500">餘料長 m</label>
+                      <label className="mb-1 block text-[10px] font-bold text-slate-500">
+                        {fromPile ? '樁內淨餘 m · 屬原支' : '原支淨餘 m · 屬原支'}
+                      </label>
                       <input
                         type="number"
                         step="0.01"
@@ -945,7 +948,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       type="text"
                       value={row.targetPileNo}
                       onChange={(e) => updateCutRow(row.id, { targetPileNo: e.target.value.toUpperCase() })}
-                      placeholder="去向樁號或填 留用庫存"
+                      placeholder="斬出料去向，留空自動按 2m 判別留用或短料"
                       className="h-8 min-w-[140px] flex-1 rounded-lg border border-[#D8D4CA] bg-white px-2.5 text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
                     />
                     <input
@@ -964,6 +967,38 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       <Trash className="h-4 w-4" />
                     </button>
                   </div>
+
+                  {(row.parentSerial.trim() || row.newSerial.trim() || row.cutLenM.trim() || row.remainLenM.trim()) && (() => {
+                    const previewParts = formatCutEntryParts(row);
+                    const destBadgeCls = previewParts.isShortScrap
+                      ? 'bg-rose-100 text-rose-800'
+                      : previewParts.dest === '留用庫存'
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : 'bg-sky-100 text-sky-900';
+                    return (
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700">
+                        <span className="font-bold text-slate-500">結果預覽：</span>
+                        {previewParts.sourcePile && (
+                          <span className="font-mono font-bold text-amber-800">
+                            {previewParts.sourcePile}{previewParts.sourceSection ? ` ${previewParts.sourceSection}` : ''}
+                          </span>
+                        )}
+                        <span>{previewParts.remainLabel}</span>
+                        <strong className="font-mono text-slate-900">
+                          {previewParts.parentSerial} {previewParts.remainLen || '-'}m
+                        </strong>
+                        <span className="text-slate-400">｜</span>
+                        <span>斬出</span>
+                        <strong className="font-mono text-slate-900">
+                          {previewParts.newSerial} {previewParts.cutLen || '-'}m
+                        </strong>
+                        <span>→</span>
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${destBadgeCls}`}>
+                          {previewParts.dest}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })

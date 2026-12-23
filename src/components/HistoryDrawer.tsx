@@ -4,7 +4,7 @@ import { Search } from 'pulsoicon-react/icons/search';
 import { Trash } from 'pulsoicon-react/icons/trash';
 import { X } from 'pulsoicon-react/icons/x';
 import type { DailyReportState, HistoryRecord, PileStatus } from '../types';
-import { formatDisplayDate } from '../utils/formatter';
+import { formatCutEntryParts, formatDisplayDate } from '../utils/formatter';
 import { getRowDrivenSections } from '../utils/hpileStock';
 
 interface HistoryDrawerProps {
@@ -246,10 +246,9 @@ function buildEntriesForReport(
     const pSer = String(row.parentSerial || '').trim().toUpperCase();
     const nSer = String(row.newSerial || '').trim().toUpperCase();
     if (!pSer && !nSer) return;
-    const srcPile = String(row.sourcePileNo || '').trim().toUpperCase().replace(/^S2-/, '');
-    const srcSec = String(row.sourceSection || '').trim().toUpperCase();
-    const srcTxt = srcPile ? `由 ${srcPile}${srcSec ? ' ' + srcSec : ''} 斬 · ` : '';
-    const detailText = `${srcTxt}${pSer} -> ${nSer}${row.cutLenM ? ' · 斬 ' + row.cutLenM + 'm' : ''}${row.remainLenM ? ' 餘 ' + row.remainLenM + 'm' : ''}${row.targetPileNo ? ' · ' + row.targetPileNo : ''}`;
+    const p = formatCutEntryParts(row);
+    const srcTxt = p.sourcePile ? `由 ${p.sourcePile}${p.sourceSection ? ' ' + p.sourceSection : ''} 斬 · ` : '';
+    const detailText = `${srcTxt}${p.remainLabel} ${p.parentSerial}${p.remainLen ? ' ' + p.remainLen + 'm' : ''} ｜ 斬出 ${p.newSerial}${p.cutLen ? ' ' + p.cutLen + 'm' : ''} → ${p.dest}`;
     entries.push({
       id: `${isDraft ? 'draft' : historyRec?.savedAt || dateStr}-cut-${row.id || idx}`,
       date: dateStr,
@@ -265,7 +264,7 @@ function buildEntriesForReport(
       deltaM: 0,
       statusLabel: '斬工字',
       detailText,
-      searchable: `${dateTokens} 斬工字 cut offcut 樁頭 由樁身斬 ${srcPile} ${srcSec} ${pSer} ${nSer} ${row.targetPileNo || ''} ${row.remark || ''}`.toLowerCase(),
+      searchable: `${dateTokens} 斬工字 cut offcut 短料 樁頭 由樁身斬 ${p.sourcePile} ${p.sourceSection} ${p.parentSerial} ${p.newSerial} ${p.dest} ${p.remark}`.toLowerCase(),
     });
   });
 
