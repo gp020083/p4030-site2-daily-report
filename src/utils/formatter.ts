@@ -88,15 +88,19 @@ export function computeReportStats(state: DailyReportState): ComputedStats {
   const preboreCompletedCum = state.baselines.preboreCompleted + preboreCompletedToday;
 
   const pipeMeters = sumSectionMeters(validPipe);
-  const pipeBackfillToday = 0;
-
+  const backfillPipeKeys = new Set<string>(parseBackfillPileIds(state.pipeBackfillPiles || ''));
   const completedPipeKeys = new Set<string>();
   for (const r of validPipe) {
-    if (r.status === 'completed') {
-      const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
-      completedPipeKeys.add(cleanId || `row:${r.id}`);
+    const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
+    const key = cleanId || `row:${r.id}`;
+    if (r.status === 'backfilled') {
+      backfillPipeKeys.add(key);
+      if (calcRowDelta(r) > 0) completedPipeKeys.add(key);
+    } else if (r.status === 'completed') {
+      completedPipeKeys.add(key);
     }
   }
+  const pipeBackfillToday = backfillPipeKeys.size;
   const pipeCompletedToday = completedPipeKeys.size;
   const pipeWorkedCum = state.baselines.pipeWorked + pipeCompletedToday;
 
@@ -162,6 +166,7 @@ function getStatusLabel(status: PileEntryRow['status']): string {
 }
 
 function formatDepthRange(row: PileEntryRow): string {
+  if (row.toDepth.trim() === '' && row.status === 'backfilled') return '—';
   if (row.fromDepth.trim() === '' && row.toDepth.trim() === '') return '';
   const f = formatDepthValue(row.fromDepth);
   const t = formatDepthValue(row.toDepth);
@@ -190,13 +195,19 @@ function buildMachineProductionSummary(
     parts.push(`Final Set ${fsCount}支`);
   } else if (section === 'pipe') {
     const completedKeys = new Set<string>();
+    const backfillKeys = new Set<string>();
     for (const r of rows) {
-      if (r.status === 'completed') {
-        const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
-        completedKeys.add(cleanId || `row:${r.id}`);
+      const cleanId = normalizePileId(r.pileNo).replace(/^S2-/, '');
+      const key = cleanId || `row:${r.id}`;
+      if (r.status === 'backfilled') {
+        backfillKeys.add(key);
+        if (calcRowDelta(r) > 0) completedKeys.add(key);
+      } else if (r.status === 'completed') {
+        completedKeys.add(key);
       }
     }
     parts.push(`起貨 ${completedKeys.size}支`);
+    if (backfillKeys.size > 0) parts.push(`已回填 ${backfillKeys.size}支`);
   }
   return parts.join('｜');
 }
@@ -530,7 +541,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
     }
     for (const [m, list] of ppByM) {
       out.push(`${m}：${sumSectionMeters(list).toFixed(1)}m`);
-      for (const r of list) out.push(formatEntryToken(r, false, showZone, liveZones));
+      for (const r of list) out.push(formatEntryToken(r, r.status === 'backfilled', showZone, liveZones));
       out.push('');
     }
     const validSettingOutClassic = (state.settingOutRows || []).filter((r) => r.pileNo.trim());
@@ -631,9 +642,11 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
 
   // Pipe Pile
   lines.push(`*${nextSec}. Pipe Pile 管樁牆*`);
-  lines.push(
-    `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜累計完成：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
-  );
+  const pipeSummaryLine =
+    stats.pipeBackfillToday > 0
+      ? `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜已回填：${stats.pipeBackfillToday}支｜累計完成：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
+      : `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜累計完成：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`;
+  lines.push(pipeSummaryLine);
   const ppLines = groupRowsOptimized(state.pipeRows, state.machineNotes, 'pipe', showZone, liveZones);
   if (ppLines.length > 0) {
     lines.push(...ppLines);

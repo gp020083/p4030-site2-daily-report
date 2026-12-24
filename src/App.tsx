@@ -1980,7 +1980,9 @@ export function App() {
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pipe Pile 管樁牆</span>
               <span className="tabular-nums text-[10.5px] font-bold text-emerald-700">
-                今日起貨 {stats.pipeCompletedToday} 支
+                {stats.pipeBackfillToday > 0
+                  ? `今日起貨 ${stats.pipeCompletedToday} · 回填 ${stats.pipeBackfillToday} 支`
+                  : `今日起貨 ${stats.pipeCompletedToday} 支`}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
@@ -2105,7 +2107,7 @@ export function App() {
             <SectionCard
               section="pipe"
               title={`${editorPipeSecNo}. Pipe Pile 管樁牆`}
-              subtitle={`校驗 Site 2 全部 ${PIPE_PILES.length} 支管樁編號 · 打完於終點隔離點選「完成」即自動計入累計`}
+              subtitle={`校驗 Site 2 全部 ${PIPE_PILES.length} 支管樁編號 · 於終點隔離點選「完成」或「已回填」即自動計入累計並同步地圖狀態`}
               accentColor="emerald"
               machines={effectiveMachines.pipe}
               customMachines={customMachines.pipe}

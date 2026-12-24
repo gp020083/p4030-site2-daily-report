@@ -185,15 +185,20 @@ export function mergePipePilesWithDaily(
     for (const row of rep.pipeRows || []) {
       if (!row?.pileNo) continue;
       const stRaw = String(row.status || '').trim().toLowerCase();
-      const mapped: PipePileStatusKey =
-        stRaw === 'completed' || stRaw === 'complete' || stRaw === 'drilling_complete'
+      const isBackfilled = stRaw === 'backfilled' || stRaw === 'backfill' || stRaw === 'backfill_completed';
+      const isCompleted = stRaw === 'completed' || stRaw === 'complete' || stRaw === 'drilling_complete';
+      const mapped: PipePileStatusKey = isBackfilled
+        ? 'Pipe Backfill Completed'
+        : isCompleted
           ? 'Pipe Drilled - Pending Backfill'
           : 'Pipe Drilling In Progress';
-      const dep =
-        row.fromDepth !== undefined || row.toDepth !== undefined
-          ? `${String(row.fromDepth ?? '').trim()}-${String(row.toDepth ?? '').trim()}m`
+      const toRaw = String(row.toDepth ?? '').trim();
+      const dep = isBackfilled && !toRaw
+        ? ''
+        : row.fromDepth !== undefined || row.toDepth !== undefined
+          ? `${String(row.fromDepth ?? '').trim()}-${toRaw}m`
           : '';
-      upsert(row.pileNo, mapped, dt, source, '鑽孔', String(row.machine || '').trim(), dep);
+      upsert(row.pileNo, mapped, dt, source, isBackfilled ? '回填完成' : '鑽孔', String(row.machine || '').trim(), dep);
     }
     const bfTokens = String(rep.pipeBackfillPiles || '')
       .split(/[\s,;、/]+/)

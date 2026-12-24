@@ -497,7 +497,38 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         </div>
                       )}
 
-                      {(section === 'prebore' || section === 'pipe' || section === 'predrill') && (
+                      {section === 'pipe' && (
+                        <div className="inline-flex items-center gap-1.5 lg:gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(row, 'completed')}
+                            aria-pressed={row.status === 'completed'}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-[11px] ${
+                              row.status === 'completed'
+                                ? 'border-sky-700 bg-sky-700 text-white shadow-2xs'
+                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-sky-500 hover:bg-sky-50'
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
+                            完成
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(row, 'backfilled')}
+                            aria-pressed={row.status === 'backfilled'}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-[11px] ${
+                              row.status === 'backfilled'
+                                ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
+                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
+                            已回填
+                          </button>
+                        </div>
+                      )}
+
+                      {(section === 'prebore' || section === 'predrill') && (
                         <button
                           type="button"
                           onClick={() => toggleStatus(row, 'completed')}
