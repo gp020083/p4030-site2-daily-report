@@ -39,8 +39,26 @@ export interface PreboreScheduleDoc {
   note?: string;
 }
 
+export interface LayoutPlanDoc {
+  id: string;
+  zone: string;
+  title: string;
+  issueNo: string;
+  rev: string;
+  date: string;
+  drawingNo: string;
+  skRange: string;
+  pages: number;
+  sizeBytes: number;
+  url: string;
+  status: string;
+  note?: string;
+  sheets: SchedulePdfSheet[];
+}
+
 export interface SiteDocsManifest {
   generatedAtHkt: string;
+  layoutPlans?: LayoutPlanDoc[];
   pilingSchedules: PilingScheduleDoc[];
   preboreSchedules: PreboreScheduleDoc[];
 }

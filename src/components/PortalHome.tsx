@@ -68,6 +68,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const mapUrl = getPileMapUrl();
   const blkA = docsManifest?.pilingSchedules.find((d) => d.id === 'piling-block-a');
   const blkB = docsManifest?.pilingSchedules.find((d) => d.id === 'piling-block-b');
+  const layoutA = docsManifest?.layoutPlans?.find((d) => d.id === 'layout-block-a');
+  const layoutB = docsManifest?.layoutPlans?.find((d) => d.id === 'layout-block-b');
   const pbDocs = docsManifest?.preboreSchedules || [];
   const syncLabel =
     cloudStatus === 'syncing'
@@ -376,6 +378,14 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               最新圖紙及 PDF 庫
             </h3>
             <div className="mt-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-sky-50/80 px-2.5 py-1.5">
+                <span className="shrink-0 font-bold text-sky-900">Layout Plan</span>
+                <span className="truncate tabular-nums font-semibold text-sky-800">
+                  {layoutA && layoutB
+                    ? `Blk A ${layoutA.skRange} · Blk B ${layoutB.skRange.replace(' · ', ' / ')}`
+                    : 'Blk A SK0108c · Blk B SK0091d / SK0092i'}
+                </span>
+              </div>
               <div className="flex items-center justify-between rounded-lg bg-[#FAF9F5] px-2.5 py-1.5">
                 <span className="font-bold text-slate-700">Block A Piling</span>
                 <span className="tabular-nums font-semibold text-slate-500">

@@ -1,5 +1,60 @@
 {
-  "generatedAtHkt": "2026-12-24 11:04 HKT",
+  "generatedAtHkt": "2026-12-24 11:22 HKT",
+  "layoutPlans": [
+    {
+      "id": "layout-block-a",
+      "zone": "Block A",
+      "title": "Site 2 Block A Piling Layout Plan",
+      "issueNo": "Issue No. 35",
+      "rev": "Rev. C",
+      "date": "2026-12-01",
+      "drawingNo": "TP15/1/BLA/S/EF-011",
+      "skRange": "SK0108c",
+      "pages": 1,
+      "sizeBytes": 891938,
+      "url": "docs/layout/S2_BlockA_Piling_Layout_Plan_Issue35_SK0108c_20261201.pdf",
+      "status": "Issued",
+      "note": "最新正式施工版 Block A 樁位平面圖",
+      "sheets": []
+    },
+    {
+      "id": "layout-block-b",
+      "zone": "Block B & Podium",
+      "title": "Site 2 Block B and Podium Piling Layout Plan",
+      "issueNo": "Issue No. 40",
+      "rev": "Rev. C",
+      "date": "2026-12-22",
+      "drawingNo": "TP15/1/BLB/S/EF-011 & EF-012",
+      "skRange": "SK0091d · SK0092i",
+      "pages": 2,
+      "sizeBytes": 1466930,
+      "url": "docs/layout/S2_BlockB_Piling_Layout_Plan_Issue40_20261222_Merged.pdf",
+      "status": "Issued",
+      "note": "最新正式施工版，Sht 1 與 Sht 2 均已包含全區 Block B 及 Podium 樁位",
+      "sheets": [
+        {
+          "sheetNo": 1,
+          "drawingNo": "BLB_S_EF-011",
+          "rev": "Rev. C · SK0091d",
+          "sk": "SK0091d",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 763526,
+          "url": "docs/layout/BLB_S_EF-011_SK0091d_Sht1.pdf"
+        },
+        {
+          "sheetNo": 2,
+          "drawingNo": "BLB_S_EF-012",
+          "rev": "Rev. C · SK0092i",
+          "sk": "SK0092i",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 714636,
+          "url": "docs/layout/BLB_S_EF-012_SK0092i_Sht2.pdf"
+        }
+      ]
+    }
+  ],
   "pilingSchedules": [
     {
       "id": "piling-block-a",

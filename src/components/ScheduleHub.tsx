@@ -1442,12 +1442,23 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         </div>
 
         {/* Official PDF Quick Open Bar */}
-        {subTab === 'piling' && docsManifest && docsManifest.pilingSchedules.length > 0 && (
+        {subTab === 'piling' && docsManifest && (docsManifest.pilingSchedules.length > 0 || (docsManifest.layoutPlans && docsManifest.layoutPlans.length > 0)) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2">
             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-950">
               <FileText className="h-3.5 w-3.5 text-sky-700" />
-              正式 Piling Schedule PDF：
+              正式圖紙 PDF：
             </span>
+            {docsManifest.layoutPlans?.map((d) => (
+              <a
+                key={d.id}
+                href={resolveDocAssetUrl(d.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-lg border border-sky-700 bg-sky-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-sky-800"
+              >
+                {d.zone} Layout Plan {d.pages > 1 ? 'Merged' : d.skRange}
+              </a>
+            ))}
             {docsManifest.pilingSchedules.map((d) => (
               <a
                 key={d.id}
@@ -1465,7 +1476,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 onClick={onOpenDocsLibrary}
                 className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
               >
-                全部單張 Sht 1-8
+                全部圖紙及單張
               </button>
             )}
           </div>
