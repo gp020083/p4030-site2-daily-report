@@ -632,7 +632,7 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
   // Pipe Pile
   lines.push(`*${nextSec}. Pipe Pile 管樁牆*`);
   lines.push(
-    `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支`
+    `今日生產：${stats.pipeMeters.toFixed(1)}m｜起貨：${stats.pipeCompletedToday}支｜累計完成：${stats.pipeWorkedCum} / ${state.baselines.pipeTotal}`
   );
   const ppLines = groupRowsOptimized(state.pipeRows, state.machineNotes, 'pipe', showZone, liveZones);
   if (ppLines.length > 0) {

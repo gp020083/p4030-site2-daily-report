@@ -44,6 +44,7 @@ import {
 import {
   DEFAULT_BASELINES,
   MACHINE_PRESETS,
+  PIPE_PILES,
   PLANT_CATEGORY_PRESETS,
   PREBORE_ALL_PILES,
   PREBORE_PILOT_PILES,
@@ -1243,7 +1244,7 @@ export function App() {
             setCmtSyncedAt(sumJson.data.savedAt || new Date().toISOString());
             if (!silent) {
               showToast(
-                `已同步正式總表基準：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal}`
+                `已同步正式總表基準：工字 ${b.drivenFinalSet}/${b.drivenTotal} · 預鑽 ${b.preboreCompleted}/${b.preboreTotal} · 管樁 ${b.pipeWorked}/${b.pipeTotal}`
               );
             }
             return;
@@ -1878,13 +1879,18 @@ export function App() {
           </div>
 
           <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pipe Pile 管樁牆</div>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pipe Pile 管樁牆</span>
+              <span className="tabular-nums text-[10.5px] font-bold text-emerald-700">
+                今日起貨 {stats.pipeCompletedToday} 支
+              </span>
+            </div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
               <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
                 {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
               </span>
               <span className="tabular-nums text-xs font-bold text-emerald-800 lg:text-[11px]">
-                今日起貨 {stats.pipeCompletedToday} 支
+                累計 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
               </span>
             </div>
           </div>
@@ -2001,7 +2007,7 @@ export function App() {
             <SectionCard
               section="pipe"
               title={`${editorPipeSecNo}. Pipe Pile 管樁牆`}
-              subtitle="校驗 Site 2 管樁編號 · 打完於終點隔離點選「完成」即計入今日起貨支數"
+              subtitle={`校驗 Site 2 全部 ${PIPE_PILES.length} 支管樁編號 · 打完於終點隔離點選「完成」即自動計入累計`}
               accentColor="emerald"
               machines={effectiveMachines.pipe}
               customMachines={customMachines.pipe}
@@ -2160,9 +2166,10 @@ export function App() {
                     </h3>
                     <p className="text-[11px] text-slate-500">
                       前一日底數：工字 {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽{' '}
-                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} ｜ 連今日累計：工字{' '}
+                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁{' '}
+                      {state.baselines.pipeWorked}/{state.baselines.pipeTotal} ｜ 連今日累計：工字{' '}
                       {stats.drivenFinalSetCum}/{state.baselines.drivenTotal} · 預鑽 {stats.preboreCompletedCum}/
-                      {state.baselines.preboreTotal}
+                      {state.baselines.preboreTotal} · 管樁 {stats.pipeWorkedCum}/{state.baselines.pipeTotal}
                     </p>
                   </div>
                 </div>
@@ -2171,7 +2178,7 @@ export function App() {
 
               {baselineOpen && (
                 <div className="mt-4 space-y-3 border-t border-[#EFECE6] pt-3">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
                       <input
@@ -2200,10 +2207,24 @@ export function App() {
                         className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
                       />
                     </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">Pipe Pile 已完成底數</label>
+                      <input
+                        type="number"
+                        value={state.baselines.pipeWorked}
+                        onChange={(e) =>
+                          setState((prev) => ({
+                            ...prev,
+                            baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
+                          }))
+                        }
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                      />
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
                     <span className="text-[11px] text-slate-500">
-                      {`預設為截至 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal}`}
+                      {`預設為截至 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal} · 管樁 ${DEFAULT_BASELINES.pipeWorked}/${DEFAULT_BASELINES.pipeTotal}`}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -2211,7 +2232,7 @@ export function App() {
                         onClick={() => {
                           setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
                           showToast(
-                            `已重設為 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal}`
+                            `已重設為 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal} · 管樁 ${DEFAULT_BASELINES.pipeWorked}/${DEFAULT_BASELINES.pipeTotal}`
                           );
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
