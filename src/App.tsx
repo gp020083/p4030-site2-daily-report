@@ -158,13 +158,15 @@ function addDaysIso(isoDate: string, days: number): string {
 }
 
 function normalizeBaselines(b: BaselineCounts): BaselineCounts {
+  const rawPipeTotal = Number.isFinite(b?.pipeTotal) && b.pipeTotal > 0 ? b.pipeTotal : DEFAULT_BASELINES.pipeTotal;
+  const pipeTotal = rawPipeTotal === 459 || rawPipeTotal === 386 ? DEFAULT_BASELINES.pipeTotal : rawPipeTotal;
   return {
     drivenFinalSet: Number.isFinite(b?.drivenFinalSet) ? b.drivenFinalSet : DEFAULT_BASELINES.drivenFinalSet,
     drivenTotal: Number.isFinite(b?.drivenTotal) && b.drivenTotal > 0 ? b.drivenTotal : DEFAULT_BASELINES.drivenTotal,
     preboreCompleted: Number.isFinite(b?.preboreCompleted) ? b.preboreCompleted : DEFAULT_BASELINES.preboreCompleted,
     preboreTotal: Number.isFinite(b?.preboreTotal) && b.preboreTotal > 0 ? b.preboreTotal : DEFAULT_BASELINES.preboreTotal,
     pipeWorked: Number.isFinite(b?.pipeWorked) ? b.pipeWorked : DEFAULT_BASELINES.pipeWorked,
-    pipeTotal: Number.isFinite(b?.pipeTotal) && b.pipeTotal > 0 ? b.pipeTotal : DEFAULT_BASELINES.pipeTotal,
+    pipeTotal,
   };
 }
 
@@ -458,7 +460,7 @@ export function App() {
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>(() => {
     try {
       const s = new URLSearchParams(window.location.search).get('sub');
-      if (s === 'piling' || s === 'prebore' || s === 'asbuilt' || s === 'stock') return s;
+      if (s === 'piling' || s === 'prebore' || s === 'asbuilt' || s === 'stock' || s === 'pipe') return s;
     } catch {
       // ignore
     }

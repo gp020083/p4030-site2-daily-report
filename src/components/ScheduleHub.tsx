@@ -19,9 +19,17 @@ import {
 import { formatCutEntryParts } from '../utils/formatter';
 import { getPileMapUrl, openPileMapFromGas, resolveDocAssetUrl } from '../utils/gasApi';
 import { parseGlNumeric } from '../utils/settingOutParser';
+import {
+  loadPipePilesData,
+  mergePipePilesWithDaily,
+  PIPE_STATUS_BADGE_CLS,
+  PIPE_STATUS_LABEL_ZH,
+  type PipePileStatusKey,
+  type PipePilesPayload,
+} from '../utils/pipePilesData';
 import { getRowDrivenSections, isSampleStockItem, normalizeSerial } from '../utils/hpileStock';
 
-export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt' | 'stock';
+export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt' | 'stock' | 'pipe';
 
 interface PileSectionRec {
   sec: string;
@@ -252,6 +260,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'shoe' | 'offcut' | 'sample' | 'conflict'>('all');
   const [stockPrefix, setStockPrefix] = useState<'all' | 'B' | 'A'>('all');
   const [stockSort, setStockSort] = useState<'B_FIRST' | 'A_FIRST'>('B_FIRST');
+  const [pipePayload, setPipePayload] = useState<PipePilesPayload | null>(null);
+  const [pipeAreaFilter, setPipeAreaFilter] = useState<string>('ALL');
+  const [pipeStatusFilter, setPipeStatusFilter] = useState<'ALL' | PipePileStatusKey>('ALL');
+  const [pipeVisibleCount, setPipeVisibleCount] = useState<number>(80);
   const [recordLinks, setRecordLinks] = useState<PileRecordsLinksPayload | null>(null);
   const [expandedLinkBadge, setExpandedLinkBadge] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>(() =>
@@ -271,14 +283,51 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
 
   useEffect(() => {
     setStockVisibleCount(100);
+    setPipeVisibleCount(80);
     setVisibleCount(PAGE_BATCH);
-  }, [search, stockFilter, stockPrefix, stockSort, subTab, zoneFilter, pbFilter, abFilter]);
+  }, [search, stockFilter, stockPrefix, stockSort, pipeAreaFilter, pipeStatusFilter, subTab, zoneFilter, pbFilter, abFilter]);
 
   useEffect(() => {
     void loadPileRecordsLinks(false).then((data) => {
       if (data) setRecordLinks(data);
     });
+    void loadPipePilesData(false).then((data) => {
+      if (data) setPipePayload(data);
+    });
   }, []);
+
+  const pipeComputed = useMemo(() => {
+    const baseList = pipePayload?.piles || [];
+    const merged = mergePipePilesWithDaily(baseList, currentDraft, history);
+    const counts: Record<string, number> = {
+      'Pipe Backfill Completed': 0,
+      'Pipe Drilled - Pending Backfill': 0,
+      'Pipe Drilling In Progress': 0,
+      'Pipe Setting Out': 0,
+      'Pipe Pending': 0,
+    };
+    let upgradedCnt = 0;
+    for (const r of merged) {
+      counts[r.mergedStatus] = (counts[r.mergedStatus] || 0) + 1;
+      if (r.upgradedByDaily) upgradedCnt += 1;
+    }
+    const q = search.trim().toUpperCase();
+    const filtered = merged.filter((r) => {
+      if (pipeAreaFilter !== 'ALL' && r.area !== pipeAreaFilter) return false;
+      if (pipeStatusFilter !== 'ALL' && r.mergedStatus !== pipeStatusFilter) return false;
+      if (q) {
+        const hay = `${r.id} ${r.cadAlias || ''} ${(r.aliases || []).join(' ')} ${r.area} ${r.wallType} ${r.section} ${r.size} ${r.remark}`.toUpperCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return {
+      total: merged.length,
+      counts,
+      upgradedCnt,
+      filtered,
+    };
+  }, [pipePayload, currentDraft, history, search, pipeAreaFilter, pipeStatusFilter]);
 
   const stockComputed = useMemo(() => {
     const q = search.trim().toUpperCase();
@@ -871,9 +920,11 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const displayedPiles = filteredPiles.slice(0, visibleCount);
 
   const hasMoreItems =
-    subTab === 'stock'
-      ? stockVisibleCount < stockComputed.mergedStock.length
-      : visibleCount < filteredPiles.length;
+    subTab === 'pipe'
+      ? false
+      : subTab === 'stock'
+        ? stockVisibleCount < stockComputed.mergedStock.length
+        : visibleCount < filteredPiles.length;
 
   useEffect(() => {
     if (!hasMoreItems) return;
@@ -1367,13 +1418,14 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       {/* Main controls card */}
       <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs lg:p-4">
         {/* Sub-tabs */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 sm:grid-cols-5">
           {(
             [
               { key: 'prebore', label: 'Pre-boring Schedule', short: 'Pre-boring' },
               { key: 'piling', label: 'Piling Schedule', short: 'Piling' },
               { key: 'asbuilt', label: 'As-built Record', short: 'As-built' },
               { key: 'stock', label: `工字庫存 ${stockItems.length}`, short: '工字庫存' },
+              { key: 'pipe', label: `Pipe Pile ${pipeComputed.total || 383}`, short: 'Pipe Pile' },
             ] as const
           ).map((t) => (
             <button
@@ -1401,7 +1453,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               inputMode="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜尋樁號 AP534、編號 B0074、機號 LS488 或備註"
+              placeholder={subTab === 'pipe' ? '搜尋管樁 PPA1001、別名 PPB7001、Wall B6 或 Area 2B' : '搜尋樁號 AP534、編號 B0074、機號 LS488 或備註'}
               className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-14 text-sm font-medium text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
             />
             {search && (
@@ -1653,8 +1705,75 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           </div>
         )}
 
+        {subTab === 'pipe' && (
+          <div className="mt-2.5 space-y-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-slate-500">Pipe Pile 總數</div>
+                <div className="tabular-nums text-lg font-extrabold text-slate-900">{pipeComputed.total} 支</div>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-emerald-800">已回填完成</div>
+                <div className="tabular-nums text-lg font-extrabold text-emerald-950">{pipeComputed.counts['Pipe Backfill Completed'] || 0} 支</div>
+              </div>
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-sky-800">已鑽待回填</div>
+                <div className="tabular-nums text-lg font-extrabold text-sky-950">{pipeComputed.counts['Pipe Drilled - Pending Backfill'] || 0} 支</div>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-amber-800">待施工 / 鑽孔中</div>
+                <div className="tabular-nums text-lg font-extrabold text-amber-950">
+                  {(pipeComputed.counts['Pipe Pending'] || 0) + (pipeComputed.counts['Pipe Setting Out'] || 0) + (pipeComputed.counts['Pipe Drilling In Progress'] || 0)} 支
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { k: 'ALL', label: `全部 ${pipeComputed.total}` },
+                  { k: 'Pipe Backfill Completed', label: `已回填 ${pipeComputed.counts['Pipe Backfill Completed'] || 0}` },
+                  { k: 'Pipe Drilled - Pending Backfill', label: `待回填 ${pipeComputed.counts['Pipe Drilled - Pending Backfill'] || 0}` },
+                  { k: 'Pipe Drilling In Progress', label: `鑽孔中 ${pipeComputed.counts['Pipe Drilling In Progress'] || 0}` },
+                  { k: 'Pipe Setting Out', label: `已放樣 ${pipeComputed.counts['Pipe Setting Out'] || 0}` },
+                  { k: 'Pipe Pending', label: `待施工 ${pipeComputed.counts['Pipe Pending'] || 0}` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.k}
+                  type="button"
+                  onClick={() => setPipeStatusFilter(f.k)}
+                  className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                    pipeStatusFilter === f.k
+                      ? 'border-sky-700 bg-sky-700 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span className="shrink-0 text-[11px] font-bold text-slate-500">區域：</span>
+              {(['ALL', 'Area 1A', 'Area 2A', 'Area 1B', 'Area 2B'] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => setPipeAreaFilter(a)}
+                  className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                    pipeAreaFilter === a
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {a === 'ALL' ? '全部' : a}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Zone filter */}
-        {subTab !== 'stock' && (
+        {subTab !== 'stock' && subTab !== 'pipe' && (
         <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
           <span className="shrink-0 text-[11px] font-bold text-slate-500">分區：</span>
           {zones.map((z) => (
@@ -1678,14 +1797,152 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <span>
             {subTab === 'stock'
               ? `總表工字 ${stockItems.length} 支 · 含 Daily 即時黑油、樁咀及斬工字`
-              : `符合條件：${filteredPiles.length} 支 · 現正顯示 ${displayedPiles.length} 支`}
+              : subTab === 'pipe'
+                ? `符合條件：${pipeComputed.filtered.length} / ${pipeComputed.total} 支 · 基準 ${pipePayload?.baselineDate || '2026-12-18'}${pipeComputed.upgradedCnt > 0 ? ` · Daily 即時升級 ${pipeComputed.upgradedCnt} 支` : ''}`
+                : `符合條件：${filteredPiles.length} 支 · 現正顯示 ${displayedPiles.length} 支`}
           </span>
-          <span>{subTab === 'stock' ? '支援搜尋 Serial、爐號或樁號' : '點開任何樁號可檢視詳情及即時計深'}</span>
+          <span>
+            {subTab === 'stock'
+              ? '支援搜尋 Serial、爐號或樁號'
+              : subTab === 'pipe'
+                ? '支援搜尋舊 CAD 別名 PPB7001 至 PPB7007 及 PPC4011'
+                : '點開任何樁號可檢視詳情及即時計深'}
+          </span>
         </div>
       </div>
 
-      {/* Results: Stock View */}
-      {subTab === 'stock' ? (() => {
+      {/* Results: Pipe Pile View */}
+      {subTab === 'pipe' ? (() => {
+        const shownPipe = pipeComputed.filtered.slice(0, pipeVisibleCount);
+        const remPipe = pipeComputed.filtered.length - shownPipe.length;
+        return (
+          <div className="space-y-3">
+            {viewMode === 'cards' ? (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {shownPipe.map((r) => (
+                  <div key={r.id} className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-base font-extrabold text-slate-900">{r.id}</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-700">{r.area}</span>
+                          {r.cadAlias && (
+                            <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+                              別名 {r.cadAlias}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                          Wall {r.wallType || '-'} · Sec {r.section || '-'} · {r.size || '-'}
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-extrabold ${PIPE_STATUS_BADGE_CLS[r.mergedStatus]}`}>
+                        {PIPE_STATUS_LABEL_ZH[r.mergedStatus]}
+                      </span>
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-50 p-2 font-mono text-[10.5px]">
+                      <div><span className="block font-sans text-[9.5px] text-slate-500">Design GL</span><strong>{r.designGl ?? '-'} mPD</strong></div>
+                      <div><span className="block font-sans text-[9.5px] text-slate-500">Min. Toe-in</span><strong>{r.minToe ?? '-'} mPD</strong></div>
+                      <div><span className="block font-sans text-[9.5px] text-slate-500">Req. Len</span><strong>{r.reqLen ?? '-'} m</strong></div>
+                      <div><span className="block font-sans text-[9.5px] text-slate-500">Setting Out</span><strong>{r.soDate || '-'}</strong></div>
+                      <div><span className="block font-sans text-[9.5px] text-slate-500">Drill End</span><strong>{r.drillEnd || '-'}</strong></div>
+                      <div><span className="block font-sans text-[9.5px] text-slate-500">Backfill</span><strong>{r.backfillDate || '-'}</strong></div>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate text-slate-600">
+                        Top {r.casingTop ?? '-'} / Toe {r.casingToe ?? '-'} mPD
+                        {r.dailyInfo ? ` · Daily ${r.dailyInfo.date}` : ''}
+                        {r.remark ? ` · ${r.remark}` : ''}
+                      </span>
+                      <a
+                        href={getPileMapUrl(r.id)}
+                        onClick={openPileMapFromGas}
+                        className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                      >
+                        地圖定位
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="border-b border-slate-200 bg-slate-100 text-[11px] font-extrabold text-slate-600">
+                      <tr>
+                        <th className="px-3 py-2.5">Pipe Pile No.</th>
+                        <th className="px-2 py-2.5">Area</th>
+                        <th className="px-2 py-2.5">Wall / Sec</th>
+                        <th className="px-2 py-2.5">Size</th>
+                        <th className="px-2 py-2.5">狀態</th>
+                        <th className="px-2 py-2.5 text-right">GL / Toe mPD</th>
+                        <th className="px-2 py-2.5 text-right">Req. / Casing m</th>
+                        <th className="px-2 py-2.5">Drill / Backfill</th>
+                        <th className="px-2 py-2.5 text-right">Top / Toe mPD</th>
+                        <th className="px-2.5 py-2.5 text-right">定位</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownPipe.map((r) => (
+                        <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
+                            <div>{r.id}</div>
+                            {r.cadAlias && <div className="font-sans text-[10px] font-bold text-sky-800">別名 {r.cadAlias}</div>}
+                          </td>
+                          <td className="px-2 py-2 font-semibold text-slate-700">{r.area}</td>
+                          <td className="px-2 py-2 font-mono text-[11px]">{r.wallType || '-'} / {r.section || '-'}</td>
+                          <td className="px-2 py-2 font-mono text-[11px] text-slate-700">{r.size || '-'}</td>
+                          <td className="px-2 py-2">
+                            <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-extrabold ${PIPE_STATUS_BADGE_CLS[r.mergedStatus]}`}>
+                              {PIPE_STATUS_LABEL_ZH[r.mergedStatus]}
+                            </span>
+                            {r.upgradedByDaily && <div className="mt-0.5 text-[10px] font-bold text-sky-700">Daily 升級</div>}
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono text-[11px]">{r.designGl ?? '-'} / {r.minToe ?? '-'}</td>
+                          <td className="px-2 py-2 text-right font-mono text-[11px]">{r.reqLen ?? '-'} / {r.totalCasingLen ?? '-'}</td>
+                          <td className="px-2 py-2 font-mono text-[11px]">
+                            <div>D: {r.drillEnd || '-'}</div>
+                            <div className="text-slate-500">BF: {r.backfillDate || '-'}</div>
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono text-[11px]">{r.casingTop ?? '-'} / {r.casingToe ?? '-'}</td>
+                          <td className="px-2.5 py-2 text-right whitespace-nowrap">
+                            <a
+                              href={getPileMapUrl(r.id)}
+                              onClick={openPileMapFromGas}
+                              className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
+                            >
+                              地圖
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            {remPipe > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-2 py-2">
+                <button
+                  type="button"
+                  onClick={() => setPipeVisibleCount((n) => n + 100)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
+                >
+                  載入更多 — 尚餘 {remPipe} 支
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPipeVisibleCount(pipeComputed.filtered.length)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-extrabold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                >
+                  一次顯示全部
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })() : subTab === 'stock' ? (() => {
         const { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock } = stockComputed;
         const shownStock = mergedStock.slice(0, stockVisibleCount);
         return (

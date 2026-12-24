@@ -111,6 +111,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
     { sub: 'piling', label: 'Piling Schedule', meta: '1,543 支工字' },
     { sub: 'asbuilt', label: 'As-Built 紀錄', meta: 'Top / Toe mPD' },
     { sub: 'stock', label: '工字庫存總表', meta: `${stockCount || 1113} 支 · A/B 字頭` },
+    { sub: 'pipe', label: 'Pipe Pile 管樁總表', meta: `${stats.pipeTotal || 383} 支 · 進度與規格` },
   ];
 
   return (
@@ -212,7 +213,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 互動樁位進度地圖
               </h3>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-300">
-                實時瀏覽 1,543 支工字樁進度狀態、135 個測量控制點拉尺量距、最新 2026-12-22 航拍底圖與樁頂樁底標高。
+                實時瀏覽 1,543 支工字樁與 383 支 Pipe Pile 進度狀態、135 個測量控制點拉尺量距、最新 2026-12-22 航拍底圖與樁頂樁底標高。
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-3.5 text-sm font-extrabold text-sky-300">
@@ -313,7 +314,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 互動樁位進度地圖
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                檢視 1,543 支工字樁分區狀態、135 個控制點拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。
+                檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態、135 個控制點拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-[#ECE8DF] pt-3.5 text-sm font-extrabold text-sky-800">
@@ -335,7 +336,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   總表查詢 Schedule Hub
                 </h3>
                 <p className="text-xs text-slate-600 lg:text-sm">
-                  直達預鑽表、施工表、竣工標高及工字庫存 A/B 字頭篩選
+                  直達預鑽表、施工表、竣工標高、工字庫存 A/B 字頭及 Pipe Pile 管樁總表
                 </p>
               </div>
             </div>
@@ -347,7 +348,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 key={item.sub}
                 type="button"
                 onClick={() => onOpenSchedule(item.sub)}
-                className="flex items-center justify-between rounded-xl border border-[#E6E2D8] bg-[#FAF9F5] px-3.5 py-3 text-left transition hover:border-violet-400 hover:bg-violet-50/60 cursor-pointer"
+                className={`flex items-center justify-between rounded-xl border border-[#E6E2D8] bg-[#FAF9F5] px-3.5 py-3 text-left transition hover:border-violet-400 hover:bg-violet-50/60 cursor-pointer ${item.sub === 'pipe' ? 'sm:col-span-2' : ''}`}
               >
                 <div className="min-w-0">
                   <div className="text-sm font-extrabold text-slate-900">{item.label}</div>
