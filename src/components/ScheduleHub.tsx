@@ -134,6 +134,8 @@ interface MergedPileItem extends SchedulePileItem {
   headCutM: number;
   dailyExtraHeadCutM: number;
   effectiveActLen: number | null;
+  belowCutOff: boolean;
+  cutOffShortfallM: number;
 }
 
 const GH_PAGES_SCHEDULES_URL = 'https://gp020083.github.io/p4030-site2-daily-report/site2-schedules.json';
@@ -677,11 +679,17 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       }
 
       const cutRows = Array.isArray(rep.cutHPileRows) ? rep.cutHPileRows : [];
+      const seenCutKeySet = new Set<string>();
       for (const crow of cutRows) {
+        if (sourceLabel === '歷史日報' && currentDraft.date && reportDate === currentDraft.date) continue;
         if (crow.sourceType !== 'pile') continue;
         const srcPid = normPileId(crow.sourcePileNo);
         const clNum = parseFloat(String(crow.cutLenM ?? ''));
         if (!srcPid || !Number.isFinite(clNum) || clNum <= 0) continue;
+        const nsNorm = normalizeSerial(crow.newSerial);
+        const dedupeKey = `${srcPid}|${reportDate}|${normalizeSerial(crow.parentSerial)}|${nsNorm}|${clNum.toFixed(2)}`;
+        if (seenCutKeySet.has(dedupeKey)) continue;
+        seenCutKeySet.add(dedupeKey);
         if (!map[srcPid]) {
           map[srcPid] = {
             pileId: srcPid,
@@ -702,7 +710,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         }
         if (!map[srcPid].dailyCuts) map[srcPid].dailyCuts = [];
         map[srcPid].dailyCuts!.push({
-          newSerial: normalizeSerial(crow.newSerial),
+          newSerial: nsNorm,
           cutLenM: clNum,
           date: reportDate,
         });
@@ -824,6 +832,15 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         origSetTop !== null && topLevel !== null && origSetTop - topLevel >= 0.02
           ? Number((origSetTop - topLevel).toFixed(2))
           : 0;
+      const cutOffNum =
+        p.cutOff !== null && p.cutOff !== undefined && Number.isFinite(Number(p.cutOff))
+          ? Number(p.cutOff)
+          : null;
+      const belowCutOff = Boolean(topLevel !== null && cutOffNum !== null && topLevel < cutOffNum - 0.0005);
+      const cutOffShortfallM =
+        belowCutOff && topLevel !== null && cutOffNum !== null
+          ? Number((cutOffNum - topLevel).toFixed(2))
+          : 0;
 
       return {
         ...p,
@@ -841,6 +858,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         headCutM,
         dailyExtraHeadCutM,
         effectiveActLen,
+        belowCutOff,
+        cutOffShortfallM,
       };
     });
   }, [payload, dailyMap, summaryGenDate, summaryCutSerialSet]);
@@ -1251,10 +1270,20 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             {(p.topLevel !== null || p.toeLevel !== null) && (
               <>
                 <span className="text-slate-500">Pile Top</span>
-                <span className="font-bold text-teal-900">
+                <span className={`font-bold ${p.belowCutOff ? 'text-rose-700' : 'text-teal-900'}`}>
                   {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)} mPD` : '-'}
                   {p.levelSource ? ` · ${p.levelSource}` : ''}
                 </span>
+                {p.belowCutOff && (
+                  <>
+                    <span className="text-rose-700 font-bold">{isEn ? 'Cut-off Alert' : 'Cut-off 警示'}</span>
+                    <span className="font-bold text-rose-700">
+                      {isEn
+                        ? `Below Cut-off ${fmtNum(p.cutOff)} mPD by ${p.cutOffShortfallM.toFixed(2)}m`
+                        : `低於 Cut-off ${fmtNum(p.cutOff)} mPD，不足 ${p.cutOffShortfallM.toFixed(2)}m`}
+                    </span>
+                  </>
+                )}
                 <span className="text-slate-500">Pile Toe</span>
                 <span className="font-bold text-teal-900">
                   {p.toeLevel !== null ? `${p.toeLevel >= 0 ? '+' : ''}${p.toeLevel.toFixed(3)} mPD` : '-'}
@@ -2160,9 +2189,14 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                           </div>
                           <div>
                             <div className="text-[10px] font-sans font-semibold text-slate-500">樁頂 Top mPD</div>
-                            <div className="font-bold text-teal-800">
+                            <div className={`font-bold ${p.belowCutOff ? 'text-rose-700' : 'text-teal-800'}`}>
                               {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}` : '-'}
                               {p.levelSource && <span className="ml-1 font-sans text-[9.5px] font-semibold text-slate-500">{p.levelSource}</span>}
+                              {p.belowCutOff && (
+                                <span className="ml-1 inline-flex items-center rounded bg-rose-600 px-1 py-0.5 font-sans text-[9px] font-extrabold text-white">
+                                  {isEn ? 'Below Cut-off' : '低於 Cut-off'}
+                                </span>
+                              )}
                             </div>
                           </div>
                           <div>
@@ -2305,8 +2339,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               <td className="px-2.5 py-2 text-right font-mono">
                                 {p.topLevel !== null ? (
                                   <div className="flex flex-col items-end">
-                                    <span className="font-bold text-teal-900">{`${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}`}</span>
-                                    <span className="inline-flex items-center gap-1">
+                                    <span className={`font-bold ${p.belowCutOff ? 'text-rose-700' : 'text-teal-900'}`}>{`${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}`}</span>
+                                    <span className="inline-flex flex-wrap items-center justify-end gap-1">
                                       <span className={`rounded px-1 font-sans text-[9.5px] font-bold ${
                                         p.levelSource === 'Final Set'
                                           ? 'bg-emerald-100 text-emerald-800'
@@ -2319,6 +2353,11 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                                       {p.headCutM > 0 && (
                                         <span className="rounded bg-amber-100 px-1 font-sans text-[9px] font-extrabold text-amber-800">
                                           已斬頭
+                                        </span>
+                                      )}
+                                      {p.belowCutOff && (
+                                        <span className="rounded bg-rose-600 px-1 font-sans text-[9px] font-extrabold text-white">
+                                          {isEn ? 'Below Cut-off' : '低於 Cut-off'}
                                         </span>
                                       )}
                                     </span>

@@ -63,7 +63,7 @@ import type {
   PlantCountEntry,
   SectionKey,
 } from './types';
-import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftQcConflicts, listDraftShoeComplianceIssues, loadHPileStock, loadScheduleSectionsMap, type KnownSectionRecord } from './utils/hpileStock';
+import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftCutCutoffIssues, listDraftQcConflicts, listDraftShoeComplianceIssues, loadHPileStock, loadScheduleMetaAndSections, type KnownSectionRecord, type PileElevationMeta } from './utils/hpileStock';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
 import {
   computeReportStats,
@@ -481,12 +481,14 @@ export function App() {
   const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
   const [stockItems, setStockItems] = useState<HPileStockItem[]>([]);
   const [scheduleSectionsMap, setScheduleSectionsMap] = useState<Record<string, KnownSectionRecord[]>>({});
+  const [pileElevationMap, setPileElevationMap] = useState<Record<string, PileElevationMeta>>({});
   useEffect(() => {
     void loadHPileStock(false).then((items) => {
       if (items.length > 0) setStockItems(items);
     });
-    void loadScheduleSectionsMap(false).then((secMap) => {
-      if (Object.keys(secMap).length > 0) setScheduleSectionsMap(secMap);
+    void loadScheduleMetaAndSections(false).then(({ sectionsMap, elevationMap }) => {
+      if (Object.keys(sectionsMap).length > 0) setScheduleSectionsMap(sectionsMap);
+      if (Object.keys(elevationMap).length > 0) setPileElevationMap(elevationMap);
     });
   }, [isReadOnly]);
   const [bcGeneratedAtHkt, setBcGeneratedAtHkt] = useState<string>('');
@@ -1384,6 +1386,10 @@ export function App() {
     () => buildPileKnownSectionsMap(scheduleSectionsMap, history, state),
     [scheduleSectionsMap, history, state]
   );
+  const draftCutCutoffIssues = useMemo(
+    () => listDraftCutCutoffIssues(state, pileElevationMap, stockItems, history, pileKnownSections),
+    [state, pileElevationMap, stockItems, history, pileKnownSections]
+  );
   const historicalDepths = useMemo(
     () => ({
       driven: buildHistoricalDepthMap(history, state.date, 'driven'),
@@ -2191,6 +2197,10 @@ export function App() {
               cutRows={state.cutHPileRows || []}
               stockItems={stockItems}
               pileKnownSections={pileKnownSections}
+              pileElevationMap={pileElevationMap}
+              history={history}
+              currentDraft={state}
+              cutCutoffIssues={draftCutCutoffIssues}
               serialUsageMap={serialUsageMap}
               qcMap={qcMap}
               draftConflicts={draftQcConflicts}
@@ -2458,6 +2468,27 @@ export function App() {
                     <div className="mt-1 font-mono text-[11px] text-amber-900">
                       {shoeWarnings.map((it) => `${it.pileNo} ${it.positionLabel} ${it.serialNo}`).join('、')}
                     </div>
+                  </div>
+                )}
+                {draftCutCutoffIssues.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-xs text-rose-950">
+                    <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+                      <TriangleAlert className="h-4 w-4 shrink-0" />
+                      <span>傳送前斬樁低於 Cut-off 警示：共 {draftCutCutoffIssues.length} 筆樁頂低於設計 Cut-off</span>
+                    </div>
+                    <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-rose-900">
+                      {draftCutCutoffIssues.map((it) => {
+                        const fmtL = (v: number | null) =>
+                          v !== null && Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(3)}` : '-';
+                        return (
+                          <li key={it.rowId}>
+                            {it.status === 'already_below_cutoff'
+                              ? `${it.pileNo} 斬前樁頂 ${fmtL(it.preCutTop)} mPD 已低於 Cut-off ${fmtL(it.cutOff)} mPD，不足 ${it.shortfallM.toFixed(2)}m`
+                              : `${it.pileNo} 斬後樁頂 ${fmtL(it.postCutTop)} mPD 低於 Cut-off ${fmtL(it.cutOff)} mPD，不足 ${it.shortfallM.toFixed(2)}m · 最多可斬 ${it.maxSafeCutM?.toFixed(2) ?? '0.00'}m`}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 )}
                 {rawView ? (

@@ -6,11 +6,14 @@ import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type {
   BitumenBevelEntry,
   CutHPileEntry,
+  DailyReportState,
   HPileStockItem,
+  HistoryRecord,
   PileShoeEntry,
 } from '../types';
 import {
   buildSerialToPileMap,
+  evaluateCutPileTopCutoff,
   filterSerialCandidates,
   findStockItem,
   getBitumenConflicts,
@@ -19,7 +22,9 @@ import {
   normalizeSerial,
   parseBatchSerialList,
   suggestNextOffcutSerial,
+  type CutPileCutoffCheck,
   type KnownSectionRecord,
+  type PileElevationMeta,
   type QcConflictSummary,
   type QcStatusRecord,
   type SerialUsageRecord,
@@ -34,6 +39,10 @@ interface HPileQcCutCardProps {
   cutRows: CutHPileEntry[];
   stockItems: HPileStockItem[];
   pileKnownSections?: Record<string, KnownSectionRecord[]>;
+  pileElevationMap?: Record<string, PileElevationMeta>;
+  history?: HistoryRecord[];
+  currentDraft?: DailyReportState;
+  cutCutoffIssues?: CutPileCutoffCheck[];
   serialUsageMap?: Map<string, SerialUsageRecord[]>;
   qcMap: Map<string, QcStatusRecord>;
   draftConflicts: QcConflictSummary[];
@@ -41,6 +50,11 @@ interface HPileQcCutCardProps {
   onChangePileShoeRows: (next: PileShoeEntry[]) => void;
   onChangeCutRows: (next: CutHPileEntry[]) => void;
   onShowToast?: (msg: string) => void;
+}
+
+function fmtMpd3(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return '-';
+  return `${v >= 0 ? '+' : ''}${v.toFixed(3)}`;
 }
 
 function makeId(prefix: string): string {
@@ -62,6 +76,10 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   cutRows,
   stockItems,
   pileKnownSections = {},
+  pileElevationMap = {},
+  history = [],
+  currentDraft,
+  cutCutoffIssues = [],
   serialUsageMap,
   qcMap,
   draftConflicts,
@@ -70,6 +88,32 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   onChangeCutRows,
   onShowToast,
 }) => {
+  const effectiveDraft = useMemo<DailyReportState>(
+    () =>
+      currentDraft || {
+        date: '',
+        site: 'Site 2',
+        formatMode: 'optimized',
+        baselines: {
+          drivenFinalSet: 0,
+          drivenTotal: 0,
+          preboreCompleted: 0,
+          preboreTotal: 0,
+          pipeWorked: 0,
+          pipeTotal: 0,
+        },
+        drivenRows: [],
+        preboreRows: [],
+        pipeRows: [],
+        pipeBackfillPiles: '',
+        cutHPileRows: cutRows,
+        machineNotes: [],
+        remarks: '',
+        includePredrill: false,
+        predrillRows: [],
+      },
+    [currentDraft, cutRows]
+  );
   const [subTab, setSubTab] = useState<'bitumen' | 'shoe' | 'cut'>('bitumen');
   const [batchText, setBatchText] = useState('');
   const [quickSerial, setQuickSerial] = useState('');
@@ -347,6 +391,16 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
               互斥衝突 {draftConflicts.length} 支
             </span>
           )}
+          {cutCutoffIssues.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSubTab('cut')}
+              className="inline-flex items-center gap-1 tabular-nums rounded-full border border-rose-400 bg-rose-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white transition hover:bg-rose-700 cursor-pointer"
+            >
+              <TriangleAlert className="h-3 w-3" />
+              斬樁低於 Cut-off {cutCutoffIssues.length} 筆
+            </button>
+          )}
         </div>
       </div>
 
@@ -361,6 +415,26 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
             {draftConflicts.map((c) => (
               <li key={c.serialNo}>
                 <span className="font-extrabold">{c.serialNo}</span> — 黑油斜口來源：{c.bitumenSources.join('、')} ｜ 樁咀來源：{c.shoeSources.join('、')}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Below Cut-off summary banner */}
+      {cutCutoffIssues.length > 0 && (
+        <div className="mt-3 rounded-xl border border-rose-400 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-950">
+          <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+            <TriangleAlert className="h-4 w-4 shrink-0" />
+            <span>超斬警示：共 {cutCutoffIssues.length} 筆斬工字後樁頂低於設計 Cut-off</span>
+          </div>
+          <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-rose-900">
+            {cutCutoffIssues.map((it) => (
+              <li key={it.rowId}>
+                <span className="font-extrabold">{it.pileNo}</span> —{' '}
+                {it.status === 'already_below_cutoff'
+                  ? `斬前樁頂 ${fmtMpd3(it.preCutTop)} mPD 已低於設計 Cut-off ${fmtMpd3(it.cutOff)} mPD，不足 ${it.shortfallM.toFixed(2)}m`
+                  : `斬後樁頂 ${fmtMpd3(it.postCutTop)} mPD 低於設計 Cut-off ${fmtMpd3(it.cutOff)} mPD，不足 ${it.shortfallM.toFixed(2)}m · 最多只可斬 ${it.maxSafeCutM?.toFixed(2) ?? '0.00'}m`}
               </li>
             ))}
           </ul>
@@ -707,10 +781,26 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                 focusedCutId === row.id && stockItems.length > 0
                   ? filterSerialCandidates(row.parentSerial, stockItems, 10)
                   : [];
+              const cutCheck = fromPile
+                ? evaluateCutPileTopCutoff(
+                    row,
+                    pileElevationMap,
+                    stockItems,
+                    history,
+                    effectiveDraft,
+                    pileKnownSections
+                  )
+                : null;
+              const isBelowCutOff =
+                cutCheck?.status === 'below_cutoff' || cutCheck?.status === 'already_below_cutoff';
               return (
                 <div
                   key={row.id}
-                  className="rounded-xl border border-[#E6E3DC] bg-[#FCFBF8] p-3 space-y-2"
+                  className={`rounded-xl border p-3 space-y-2 ${
+                    isBelowCutOff
+                      ? 'border-rose-400 bg-rose-50/40 ring-1 ring-rose-300'
+                      : 'border-[#E6E3DC] bg-[#FCFBF8]'
+                  }`}
                 >
                   {/* Source toggle: stock vs cut from pile */}
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -941,7 +1031,11 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                           });
                         }}
                         placeholder="4.66"
-                        className="tabular-nums w-full rounded-lg border border-[#D8D4CA] bg-white px-2 py-1.5 font-mono text-xs font-bold outline-none focus:border-slate-900"
+                        className={`tabular-nums w-full rounded-lg border px-2 py-1.5 font-mono text-xs font-bold outline-none ${
+                          cutCheck?.status === 'below_cutoff'
+                            ? 'border-rose-500 bg-rose-50 text-rose-900 focus:border-rose-700'
+                            : 'border-[#D8D4CA] bg-white focus:border-slate-900'
+                        }`}
                       />
                     </div>
 
@@ -1017,6 +1111,58 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       </div>
                     );
                   })()}
+
+                  {cutCheck && cutCheck.status === 'below_cutoff' && (
+                    <div className="rounded-lg border border-rose-400 bg-rose-100/90 px-3 py-2 text-[11px] text-rose-950">
+                      <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+                        <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+                        <span>超斬警示：斬後樁頂低於設計 Cut-off</span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] leading-relaxed text-rose-900">
+                        {cutCheck.alreadyBelowBeforeCut
+                          ? `${cutCheck.pileNo} 斬前樁頂 ${fmtMpd3(cutCheck.preCutTop)} mPD 已低於設計 Cut-off ${fmtMpd3(cutCheck.cutOff)} mPD，再斬 ${cutCheck.curCutLenM?.toFixed(2) ?? '-'}m 後降至 ${fmtMpd3(cutCheck.postCutTop)} mPD，共不足 ${cutCheck.shortfallM.toFixed(2)}m · 請即核對斬工字高度`
+                          : `${cutCheck.pileNo} 斬後樁頂 ${fmtMpd3(cutCheck.postCutTop)} mPD 低於設計 Cut-off ${fmtMpd3(cutCheck.cutOff)} mPD，不足 ${cutCheck.shortfallM.toFixed(2)}m · 斬前 ${fmtMpd3(cutCheck.preCutTop)} mPD · ${cutCheck.levelSource} · 最多只可斬 ${cutCheck.maxSafeCutM?.toFixed(2) ?? '0.00'}m`}
+                        {cutCheck.otherDailyCutM > 0
+                          ? ` · 已計同樁其他斬頭 ${cutCheck.otherDailyCutM.toFixed(2)}m`
+                          : ''}
+                        {cutCheck.levelSource === '推算'
+                          ? ' · 屬推算標高，請以實測或 Set 紀錄覆核'
+                          : ''}
+                      </div>
+                    </div>
+                  )}
+
+                  {cutCheck && cutCheck.status === 'already_below_cutoff' && (
+                    <div className="flex items-center gap-1.5 rounded-lg border border-rose-400 bg-rose-100/90 px-3 py-2 text-[11px] font-bold text-rose-900">
+                      <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-rose-700" />
+                      <span className="font-mono">
+                        警示：{cutCheck.pileNo} 目前樁頂 {fmtMpd3(cutCheck.preCutTop)} mPD 已低於設計 Cut-off {fmtMpd3(cutCheck.cutOff)} mPD，不足 {cutCheck.shortfallM.toFixed(2)}m · 不可再斬樁頭
+                        {cutCheck.otherDailyCutM > 0
+                          ? ` · 已計同樁其他斬頭 ${cutCheck.otherDailyCutM.toFixed(2)}m`
+                          : ''}
+                        {cutCheck.levelSource === '推算'
+                          ? ' · 屬推算標高，請以實測或 Set 紀錄覆核'
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {cutCheck && cutCheck.status === 'ok' && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 font-mono text-[11px] text-emerald-950">
+                      {cutCheck.curCutLenM !== null
+                        ? `樁頂檢核通過 · 斬後樁頂 ${fmtMpd3(cutCheck.postCutTop)} mPD · 高於 Cut-off ${fmtMpd3(cutCheck.cutOff)} mPD · 餘量 +${(cutCheck.marginM ?? 0).toFixed(2)}m · 最多可斬 ${cutCheck.maxSafeCutM?.toFixed(2) ?? '0.00'}m · ${cutCheck.levelSource}`
+                        : `樁頂參考 ${fmtMpd3(cutCheck.preCutTop)} mPD · ${cutCheck.levelSource} ｜ 設計 Cut-off ${fmtMpd3(cutCheck.cutOff)} mPD ｜ 最多可斬 ${cutCheck.maxSafeCutM?.toFixed(2) ?? '0.00'}m`}
+                      {cutCheck.otherDailyCutM > 0
+                        ? ` · 已計同樁其他斬頭 ${cutCheck.otherDailyCutM.toFixed(2)}m`
+                        : ''}
+                    </div>
+                  )}
+
+                  {cutCheck && cutCheck.status === 'no_top' && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-[11px] text-slate-600">
+                      {cutCheck.pileNo} 設計 Cut-off {fmtMpd3(cutCheck.cutOff)} mPD · 暫缺樁頂標高資料，未能自動檢核斬後標高
+                    </div>
+                  )}
                 </div>
               );
             })

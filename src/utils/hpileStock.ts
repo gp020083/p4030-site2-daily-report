@@ -8,6 +8,7 @@ import type {
   PileEntryRow,
 } from '../types';
 import { normalizePileId } from './pileValidator';
+import { parseGlNumeric } from './settingOutParser';
 
 const DRIVEN_SET = new Set(DRIVEN_PILES);
 const REFUSAL_SET = new Set(PREBORE_REFUSAL_PILES);
@@ -18,6 +19,26 @@ const GH_PAGES_SCHEDULES_URL = 'https://gp020083.github.io/p4030-site2-daily-rep
 
 let cachedStockItems: HPileStockItem[] | null = null;
 let cachedScheduleSections: Record<string, KnownSectionRecord[]> | null = null;
+let cachedPileElevationMap: Record<string, PileElevationMeta> | null = null;
+
+export interface PileElevationMeta {
+  id: string;
+  zone?: string;
+  cutOff: number | null;
+  gl: number | null;
+  actLen: number | null;
+  pileTop: number | null;
+  pileToe: number | null;
+  drivenDepth: number | null;
+  pfs: { date?: string; top?: number | null; fl?: number | null } | null;
+  fs: { date?: string; top?: number | null; fl?: number | null } | null;
+}
+
+function toFiniteNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 export interface KnownSectionRecord {
   sec: string;
@@ -49,8 +70,15 @@ export function getRowDrivenSections(row: PileEntryRow): DrivenSectionEntry[] {
   return [];
 }
 
-export async function loadScheduleSectionsMap(force = false): Promise<Record<string, KnownSectionRecord[]>> {
-  if (cachedScheduleSections && !force) return cachedScheduleSections;
+export async function loadScheduleMetaAndSections(
+  force = false
+): Promise<{
+  sectionsMap: Record<string, KnownSectionRecord[]>;
+  elevationMap: Record<string, PileElevationMeta>;
+}> {
+  if (cachedScheduleSections && cachedPileElevationMap && !force) {
+    return { sectionsMap: cachedScheduleSections, elevationMap: cachedPileElevationMap };
+  }
   const ts = Date.now();
   const candidates = [`./site2-schedules.json?_t=${ts}`, `${GH_PAGES_SCHEDULES_URL}?_t=${ts}`];
   for (const url of candidates) {
@@ -58,13 +86,51 @@ export async function loadScheduleSectionsMap(force = false): Promise<Record<str
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) continue;
       const json = (await res.json()) as {
-        piles?: Array<{ id?: string; sections?: Array<{ sec?: string; serial?: string; date?: string; len?: number }> }>;
+        piles?: Array<{
+          id?: string;
+          zone?: string;
+          cutOff?: number | null;
+          gl?: number | null;
+          actLen?: number | null;
+          pileTop?: number | null;
+          pileToe?: number | null;
+          drivenDepth?: number | null;
+          pfs?: { date?: string; top?: number | null; fl?: number | null } | null;
+          fs?: { date?: string; top?: number | null; fl?: number | null } | null;
+          sections?: Array<{ sec?: string; serial?: string; date?: string; len?: number }>;
+        }>;
       };
       if (json && Array.isArray(json.piles)) {
-        const out: Record<string, KnownSectionRecord[]> = {};
+        const outSec: Record<string, KnownSectionRecord[]> = {};
+        const outElev: Record<string, PileElevationMeta> = {};
         for (const p of json.piles) {
           const pid = normalizePileId(p.id || '').replace(/^S2-/, '');
-          if (!pid || !Array.isArray(p.sections) || p.sections.length === 0) continue;
+          if (!pid) continue;
+          outElev[pid] = {
+            id: pid,
+            zone: p.zone ? String(p.zone).trim() : undefined,
+            cutOff: toFiniteNum(p.cutOff),
+            gl: toFiniteNum(p.gl),
+            actLen: toFiniteNum(p.actLen),
+            pileTop: toFiniteNum(p.pileTop),
+            pileToe: toFiniteNum(p.pileToe),
+            drivenDepth: toFiniteNum(p.drivenDepth),
+            pfs: p.pfs
+              ? {
+                  date: p.pfs.date ? String(p.pfs.date).trim() : undefined,
+                  top: toFiniteNum(p.pfs.top),
+                  fl: toFiniteNum(p.pfs.fl),
+                }
+              : null,
+            fs: p.fs
+              ? {
+                  date: p.fs.date ? String(p.fs.date).trim() : undefined,
+                  top: toFiniteNum(p.fs.top),
+                  fl: toFiniteNum(p.fs.fl),
+                }
+              : null,
+          };
+          if (!Array.isArray(p.sections) || p.sections.length === 0) continue;
           const recs: KnownSectionRecord[] = [];
           for (const s of p.sections) {
             const secNorm = String(s.sec || '').trim().toUpperCase().replace(/^H/, 'S');
@@ -73,16 +139,25 @@ export async function loadScheduleSectionsMap(force = false): Promise<Record<str
             const lenM = typeof s.len === 'number' && Number.isFinite(s.len) && s.len > 0 ? s.len : null;
             recs.push({ sec: secNorm, serial: serNorm, source: 'Summary', date: String(s.date || '').trim(), lenM });
           }
-          if (recs.length > 0) out[pid] = recs;
+          if (recs.length > 0) outSec[pid] = recs;
         }
-        cachedScheduleSections = out;
-        return out;
+        cachedScheduleSections = outSec;
+        cachedPileElevationMap = outElev;
+        return { sectionsMap: outSec, elevationMap: outElev };
       }
     } catch {
       // try fallback
     }
   }
-  return cachedScheduleSections || {};
+  return {
+    sectionsMap: cachedScheduleSections || {},
+    elevationMap: cachedPileElevationMap || {},
+  };
+}
+
+export async function loadScheduleSectionsMap(force = false): Promise<Record<string, KnownSectionRecord[]>> {
+  const res = await loadScheduleMetaAndSections(force);
+  return res.sectionsMap;
 }
 
 export function buildPileKnownSectionsMap(
@@ -1000,4 +1075,291 @@ export function buildSerialToPileMap(
   }
 
   return map;
+}
+
+export type CutCutoffStatus = 'ok' | 'below_cutoff' | 'already_below_cutoff' | 'no_top' | 'no_cutoff';
+
+export interface CutPileCutoffCheck {
+  rowId: string;
+  pileNo: string;
+  cutOff: number | null;
+  preCutTop: number | null;
+  postCutTop: number | null;
+  levelSource: 'Final Set' | 'Pre-Set' | '推算' | '';
+  curCutLenM: number | null;
+  otherDailyCutM: number;
+  maxSafeCutM: number | null;
+  marginM: number | null;
+  shortfallM: number;
+  alreadyBelowBeforeCut: boolean;
+  alreadyInSummary: boolean;
+  status: CutCutoffStatus;
+}
+
+export function parseEffectiveCutLenM(row: CutHPileEntry): number | null {
+  const c = Number.parseFloat(String(row.cutLenM ?? ''));
+  if (Number.isFinite(c) && c > 0) return c;
+  const o = Number.parseFloat(String(row.origLenM ?? ''));
+  const r = Number.parseFloat(String(row.remainLenM ?? ''));
+  if (Number.isFinite(o) && Number.isFinite(r) && o > r && r >= 0) {
+    return Number((o - r).toFixed(2));
+  }
+  return null;
+}
+
+export function evaluateCutPileTopCutoff(
+  row: CutHPileEntry,
+  elevationMap: Record<string, PileElevationMeta>,
+  stockItems: HPileStockItem[],
+  history: HistoryRecord[],
+  currentDraft: DailyReportState,
+  pileKnownSections?: Record<string, KnownSectionRecord[]>
+): CutPileCutoffCheck | null {
+  if (row.sourceType !== 'pile' && !row.sourcePileNo?.trim()) return null;
+  const pid = normalizePileId(row.sourcePileNo || '').replace(/^S2-/, '');
+  if (!pid) return null;
+  const meta = elevationMap[pid];
+  if (!meta) return null;
+
+  const cutOff = meta.cutOff;
+  if (cutOff === null || !Number.isFinite(cutOff)) {
+    return {
+      rowId: row.id,
+      pileNo: pid,
+      cutOff: null,
+      preCutTop: null,
+      postCutTop: null,
+      levelSource: '',
+      curCutLenM: parseEffectiveCutLenM(row),
+      otherDailyCutM: 0,
+      maxSafeCutM: null,
+      marginM: null,
+      shortfallM: 0,
+      alreadyBelowBeforeCut: false,
+      alreadyInSummary: false,
+      status: 'no_cutoff',
+    };
+  }
+
+  const summaryCutSerialSet = new Set<string>();
+  for (const it of stockItems || []) {
+    const s = normalizeSerial(it.serial);
+    if (s.includes('-')) summaryCutSerialSet.add(s);
+  }
+
+  let measuredGl: number | null = null;
+  let measuredGlKey = '';
+  let dailyMaxDrivenDepth: number | null = null;
+  let otherDailyCutM = 0;
+  const seenOtherCuts = new Set<string>();
+
+  const scanReport = (rep: DailyReportState | undefined, srcRank: number, isCurrent: boolean) => {
+    if (!rep) return;
+    const reportDate = String(rep.date || '').trim();
+    const glKey = `${reportDate}|${srcRank}`;
+
+    for (const so of rep.settingOutRows || []) {
+      const soPid = normalizePileId(so?.pileNo || '').replace(/^S2-/, '');
+      if (soPid !== pid) continue;
+      const glNum = parseGlNumeric(so.gl);
+      if (glNum !== null && (!measuredGlKey || glKey >= measuredGlKey)) {
+        measuredGl = glNum;
+        measuredGlKey = glKey;
+      }
+    }
+
+    for (const dr of rep.drivenRows || []) {
+      const drPid = normalizePileId(dr?.pileNo || '').replace(/^S2-/, '');
+      if (drPid !== pid) continue;
+      const toNum = Number.parseFloat(String(dr.toDepth ?? ''));
+      if (Number.isFinite(toNum) && toNum > 0) {
+        dailyMaxDrivenDepth = dailyMaxDrivenDepth !== null ? Math.max(dailyMaxDrivenDepth, toNum) : toNum;
+      }
+    }
+
+    for (const c of rep.cutHPileRows || []) {
+      if (isCurrent && c.id === row.id) continue;
+      if (c.sourceType !== 'pile' && !c.sourcePileNo?.trim()) continue;
+      const cPid = normalizePileId(c.sourcePileNo || '').replace(/^S2-/, '');
+      if (cPid !== pid) continue;
+      const normNew = normalizeSerial(c.newSerial);
+      if (normNew && summaryCutSerialSet.has(normNew)) continue;
+      const cl = parseEffectiveCutLenM(c);
+      if (cl === null || cl <= 0) continue;
+      const dedupeKey = `${reportDate}|${normalizeSerial(c.parentSerial)}|${normNew}|${cl.toFixed(2)}`;
+      if (seenOtherCuts.has(dedupeKey)) continue;
+      seenOtherCuts.add(dedupeKey);
+      otherDailyCutM += cl;
+    }
+  };
+
+  for (const h of history || []) {
+    if (!h?.state) continue;
+    if (currentDraft.date && h.date === currentDraft.date) continue;
+    scanReport(h.state, 1, false);
+  }
+  scanReport(currentDraft, 2, true);
+  otherDailyCutM = Number(otherDailyCutM.toFixed(2));
+
+  const effectiveGl = measuredGl !== null && Number.isFinite(measuredGl) ? measuredGl : meta.gl;
+  const dhDepth = meta.drivenDepth;
+  const latestDepth =
+    dhDepth !== null && dailyMaxDrivenDepth !== null
+      ? Math.max(dhDepth, dailyMaxDrivenDepth)
+      : dailyMaxDrivenDepth !== null
+        ? dailyMaxDrivenDepth
+        : dhDepth;
+
+  let toeLevel: number | null = null;
+  let levelSource: 'Final Set' | 'Pre-Set' | '推算' | '' = '';
+  if (meta.pileToe !== null && Number.isFinite(meta.pileToe)) {
+    toeLevel = meta.pileToe;
+    levelSource = 'Final Set';
+  } else if (meta.fs?.fl !== null && meta.fs?.fl !== undefined && Number.isFinite(meta.fs.fl)) {
+    toeLevel = meta.fs.fl;
+    levelSource = 'Final Set';
+  } else if (meta.pfs?.fl !== null && meta.pfs?.fl !== undefined && Number.isFinite(meta.pfs.fl)) {
+    toeLevel = meta.pfs.fl;
+    levelSource = 'Pre-Set';
+  } else if (effectiveGl !== null && latestDepth !== null && latestDepth > 0) {
+    toeLevel = Number((effectiveGl - latestDepth).toFixed(3));
+    levelSource = '推算';
+  }
+
+  let baseActLen: number | null = meta.actLen !== null && meta.actLen > 0 ? meta.actLen : null;
+  if (baseActLen === null && toeLevel !== null && latestDepth !== null && latestDepth > 0) {
+    const secMap = new Map<string, KnownSectionRecord>();
+    for (const k of pileKnownSections?.[pid] || []) {
+      const sk = String(k.sec || '').trim().toUpperCase().replace(/^H/, 'S');
+      if (sk === 'S1' || sk === 'S2' || sk === 'S3' || sk === 'S4') secMap.set(sk, k);
+    }
+    for (const dr of currentDraft.drivenRows || []) {
+      const drPid = normalizePileId(dr?.pileNo || '').replace(/^S2-/, '');
+      if (drPid !== pid) continue;
+      for (const ds of getRowDrivenSections(dr)) {
+        const sk = String(ds.sectionNo || '').trim().toUpperCase().replace(/^H/, 'S');
+        if (sk === 'S1' || sk === 'S2' || sk === 'S3' || sk === 'S4') {
+          const prev = secMap.get(sk);
+          if (!prev || (!prev.serial && ds.serialNo)) {
+            secMap.set(sk, { sec: sk, serial: normalizeSerial(ds.serialNo), source: 'Daily', lenM: prev?.lenM ?? null });
+          }
+        }
+      }
+    }
+    const order = ['S1', 'S2', 'S3', 'S4'] as const;
+    let inferredLen = 0;
+    let hasContiguous = false;
+    let validContiguous = true;
+    for (const sk of order) {
+      const rec = secMap.get(sk);
+      if (!rec) break;
+      const len = resolveKnownSectionLengthM(rec, stockItems);
+      if (len === null || len <= 0) {
+        validContiguous = false;
+        break;
+      }
+      hasContiguous = true;
+      inferredLen += len;
+    }
+    if (hasContiguous && validContiguous && inferredLen >= latestDepth - 0.5) {
+      baseActLen = Number(inferredLen.toFixed(2));
+      levelSource = '推算';
+    }
+  }
+
+  let baseTop: number | null = null;
+  if (toeLevel !== null && baseActLen !== null && baseActLen > 0) {
+    baseTop = Number((toeLevel + baseActLen).toFixed(3));
+  } else if (meta.pileTop !== null && Number.isFinite(meta.pileTop)) {
+    baseTop = meta.pileTop;
+    levelSource = levelSource || 'Final Set';
+  } else if (meta.fs?.top !== null && meta.fs?.top !== undefined && Number.isFinite(meta.fs.top)) {
+    baseTop = meta.fs.top;
+    levelSource = 'Final Set';
+  } else if (meta.pfs?.top !== null && meta.pfs?.top !== undefined && Number.isFinite(meta.pfs.top)) {
+    baseTop = meta.pfs.top;
+    levelSource = 'Pre-Set';
+  }
+
+  const curCutLenM = parseEffectiveCutLenM(row);
+  if (baseTop === null) {
+    return {
+      rowId: row.id,
+      pileNo: pid,
+      cutOff,
+      preCutTop: null,
+      postCutTop: null,
+      levelSource: '',
+      curCutLenM,
+      otherDailyCutM,
+      maxSafeCutM: null,
+      marginM: null,
+      shortfallM: 0,
+      alreadyBelowBeforeCut: false,
+      alreadyInSummary: false,
+      status: 'no_top',
+    };
+  }
+
+  const normNew = normalizeSerial(row.newSerial);
+  const alreadyInSummary = Boolean(normNew && summaryCutSerialSet.has(normNew));
+  let preCutTop: number;
+  let postCutTop: number;
+  if (alreadyInSummary && curCutLenM !== null) {
+    postCutTop = Number((baseTop - otherDailyCutM).toFixed(3));
+    preCutTop = Number((postCutTop + curCutLenM).toFixed(3));
+  } else {
+    preCutTop = Number((baseTop - otherDailyCutM).toFixed(3));
+    postCutTop = curCutLenM !== null ? Number((preCutTop - curCutLenM).toFixed(3)) : preCutTop;
+  }
+
+  const TOL = 0.0005;
+  const alreadyBelowBeforeCut = preCutTop < cutOff - TOL;
+  const maxSafeCutM = alreadyBelowBeforeCut
+    ? 0
+    : Math.floor(Math.max(0, preCutTop - cutOff) * 100 + 1e-6) / 100;
+  const marginM = Number((postCutTop - cutOff).toFixed(3));
+  const isBelowAfterCut = postCutTop < cutOff - TOL;
+  const shortfallM = isBelowAfterCut ? Number((cutOff - postCutTop).toFixed(2)) : 0;
+
+  let status: CutCutoffStatus = 'ok';
+  if (curCutLenM !== null && isBelowAfterCut) {
+    status = 'below_cutoff';
+  } else if (curCutLenM === null && alreadyBelowBeforeCut) {
+    status = 'already_below_cutoff';
+  }
+
+  return {
+    rowId: row.id,
+    pileNo: pid,
+    cutOff,
+    preCutTop,
+    postCutTop,
+    levelSource,
+    curCutLenM,
+    otherDailyCutM,
+    maxSafeCutM,
+    marginM,
+    shortfallM,
+    alreadyBelowBeforeCut,
+    alreadyInSummary,
+    status,
+  };
+}
+
+export function listDraftCutCutoffIssues(
+  currentDraft: DailyReportState,
+  elevationMap: Record<string, PileElevationMeta>,
+  stockItems: HPileStockItem[],
+  history: HistoryRecord[],
+  pileKnownSections?: Record<string, KnownSectionRecord[]>
+): CutPileCutoffCheck[] {
+  const out: CutPileCutoffCheck[] = [];
+  for (const row of currentDraft.cutHPileRows || []) {
+    const res = evaluateCutPileTopCutoff(row, elevationMap, stockItems, history, currentDraft, pileKnownSections);
+    if (res && (res.status === 'below_cutoff' || res.status === 'already_below_cutoff')) {
+      out.push(res);
+    }
+  }
+  return out;
 }
