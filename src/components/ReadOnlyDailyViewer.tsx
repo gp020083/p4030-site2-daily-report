@@ -7,6 +7,7 @@ import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
 import type { DailyReportState, HistoryRecord } from '../types';
 import { computeReportStats, formatDisplayDate, formatWhatsAppReport } from '../utils/formatter';
+import type { PortalLang } from '../utils/portalLang';
 
 interface ViewerEntry {
   id: string;
@@ -22,6 +23,7 @@ interface ViewerEntry {
 }
 
 interface ReadOnlyDailyViewerProps {
+  lang?: PortalLang;
   currentDraft: DailyReportState;
   history: HistoryRecord[];
   liveZones: Record<string, string>;
@@ -49,6 +51,7 @@ function hasAnyDraftContent(s: DailyReportState): boolean {
 }
 
 export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
+  lang = 'zh',
   currentDraft,
   history,
   liveZones,
@@ -57,6 +60,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
   renderFormattedText,
   onCopied,
 }) => {
+  const isEn = lang === 'en';
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
@@ -135,10 +139,18 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
         document.body.removeChild(ta);
       }
       setCopiedId(entry.id);
-      onCopied(`已複製 ${formatDisplayDate(entry.date)} 日報全文`);
+      onCopied(
+        isEn
+          ? `Copied full report for ${formatDisplayDate(entry.date)}`
+          : `已複製 ${formatDisplayDate(entry.date)} 日報全文`
+      );
       window.setTimeout(() => setCopiedId(''), 1800);
     } catch {
-      onCopied('瀏覽器阻擋自動複製，請手動選取文字複製');
+      onCopied(
+        isEn
+          ? 'Browser blocked clipboard access — please select text manually'
+          : '瀏覽器阻擋自動複製，請手動選取文字複製'
+      );
     }
   };
 
@@ -147,14 +159,18 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
       <div className="flex flex-col gap-3 rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-extrabold text-slate-900">每日進度日報查閱</h2>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              {isEn ? 'Daily Progress Reports' : '每日進度日報查閱'}
+            </h2>
             <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900">
               <Eye className="h-3.5 w-3.5" />
-              唯讀模式
+              {isEn ? 'View-Only' : '唯讀模式'}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-600">
-            同步顯示今日進行中草稿及全部已儲存歷史日報，共 {entries.length} 份紀錄
+            {isEn
+              ? `Showing today's active draft and all saved daily reports · ${entries.length} records total`
+              : `同步顯示今日進行中草稿及全部已儲存歷史日報，共 ${entries.length} 份紀錄`}
           </p>
         </div>
         <button
@@ -163,7 +179,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          刷新雲端日報
+          {isEn ? 'Refresh Cloud Reports' : '刷新雲端日報'}
         </button>
       </div>
 
@@ -176,7 +192,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜尋日期、樁號、機號或備註"
+              placeholder={isEn ? 'Search date, pile no., machine, or remark' : '搜尋日期、樁號、機號或備註'}
               className="w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] py-2 pl-9 pr-3 text-sm font-semibold text-slate-900 outline-none focus:border-slate-800 focus:bg-white lg:text-xs"
             />
           </div>
@@ -184,7 +200,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
           <div className="mt-3 max-h-[380px] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[620px]">
             {filtered.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-xs font-semibold text-slate-500">
-                找不到相符的日報紀錄
+                {isEn ? 'No matching daily reports found' : '找不到相符的日報紀錄'}
               </div>
             ) : (
               filtered.map((item) => {
@@ -216,7 +232,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
                               : 'bg-emerald-100 text-emerald-900'
                         }`}
                       >
-                        {item.isDraft ? '進行中草稿' : '已儲存'}
+                        {item.isDraft ? (isEn ? 'Active Draft' : '進行中草稿') : isEn ? 'Saved' : '已儲存'}
                       </span>
                     </div>
                     <div
@@ -225,7 +241,9 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
                       }`}
                     >
                       <span>
-                        打 {item.drivenM.toFixed(1)} · 預 {item.preboreM.toFixed(1)} · 管 {item.pipeM.toFixed(1)}
+                        {isEn
+                          ? `Driven ${item.drivenM.toFixed(1)} · Prebore ${item.preboreM.toFixed(1)} · Pipe ${item.pipeM.toFixed(1)}`
+                          : `打 ${item.drivenM.toFixed(1)} · 預 ${item.preboreM.toFixed(1)} · 管 ${item.pipeM.toFixed(1)}`}
                       </span>
                       <span className="font-extrabold">{item.totalM.toFixed(1)} m</span>
                     </div>
@@ -240,7 +258,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
         <section className="rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs lg:col-span-8 lg:p-5">
           {!active ? (
             <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#FAF9F5] text-sm font-semibold text-slate-500">
-              暫無可顯示的日報紀錄
+              {isEn ? 'No daily reports available' : '暫無可顯示的日報紀錄'}
             </div>
           ) : (
             <div className="space-y-4">
@@ -257,15 +275,25 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
                           : 'border border-emerald-300 bg-emerald-50 text-emerald-900'
                       }`}
                     >
-                      {active.isDraft ? '進行中草稿' : '已儲存歷史日報'}
+                      {active.isDraft
+                        ? isEn
+                          ? 'Active Draft'
+                          : '進行中草稿'
+                        : isEn
+                          ? 'Saved Daily Report'
+                          : '已儲存歷史日報'}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {active.isDraft
-                      ? '此內容反映現場即時草稿，尚未按儲存結轉'
+                      ? isEn
+                        ? 'Live draft from site, not yet rolled over'
+                        : '此內容反映現場即時草稿，尚未按儲存結轉'
                       : active.savedAt
-                        ? `儲存時間 ${new Date(active.savedAt).toLocaleString('zh-HK', { hour12: false })}`
-                        : '已存檔紀錄'}
+                        ? `${isEn ? 'Saved at' : '儲存時間'} ${new Date(active.savedAt).toLocaleString(isEn ? 'en-GB' : 'zh-HK', { hour12: false })}`
+                        : isEn
+                          ? 'Saved record'
+                          : '已存檔紀錄'}
                   </p>
                 </div>
 
@@ -277,12 +305,12 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
                   {copiedId === active.id ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      已複製全文
+                      {isEn ? 'Copied' : '已複製全文'}
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      複製全文
+                      {isEn ? 'Copy Full Text' : '複製全文'}
                     </>
                   )}
                 </button>
@@ -290,10 +318,10 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
 
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {[
-                  { label: '打樁米數', val: `${active.drivenM.toFixed(2)} m` },
-                  { label: '預鑽米數', val: `${active.preboreM.toFixed(2)} m` },
-                  { label: '管樁米數', val: `${active.pipeM.toFixed(2)} m` },
-                  { label: '當日合計', val: `${active.totalM.toFixed(2)} m` },
+                  { label: isEn ? 'Driven Meters' : '打樁米數', val: `${active.drivenM.toFixed(2)} m` },
+                  { label: isEn ? 'Pre-bore Meters' : '預鑽米數', val: `${active.preboreM.toFixed(2)} m` },
+                  { label: isEn ? 'Pipe Meters' : '管樁米數', val: `${active.pipeM.toFixed(2)} m` },
+                  { label: isEn ? 'Daily Total' : '當日合計', val: `${active.totalM.toFixed(2)} m` },
                 ].map((k) => (
                   <div key={k.label} className="rounded-xl border border-[#ECE8DF] bg-[#FAF9F5] p-3">
                     <div className="text-[11px] font-bold text-slate-500">{k.label}</div>

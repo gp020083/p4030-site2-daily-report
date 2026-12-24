@@ -72,6 +72,7 @@ import {
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
 import { loadDocsManifest, type SiteDocsManifest } from './utils/docsManifest';
 import { apiFetch, getPileMapUrl, isReadOnlyPortalHost, openPileMapFromGas } from './utils/gasApi';
+import { loadInitialPortalLang, savePortalLang, type PortalLang } from './utils/portalLang';
 
 const DRAFT_KEY = 'p4030_s2_draft_v4';
 const LEGACY_DRAFT_KEYS = ['p4030_s2_draft_v3', 'p4030_s2_draft_v2'];
@@ -438,6 +439,12 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyFocusSearch, setHistoryFocusSearch] = useState(false);
+  const [lang, setLang] = useState<PortalLang>(() => loadInitialPortalLang());
+  const isEn = lang === 'en';
+  const handleSetLang = useCallback((next: PortalLang) => {
+    setLang(next);
+    savePortalLang(next);
+  }, []);
   const [mainTab, setMainTab] = useState<'home' | 'daily' | 'schedule' | 'docs'>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('tab');
@@ -1545,6 +1552,17 @@ export function App() {
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(previewText)}`;
 
+  useEffect(() => {
+    document.documentElement.lang = isEn ? 'en' : 'zh-Hant';
+    document.title = isReadOnly
+      ? isEn
+        ? 'P4030 Site 2 — Cheung Muk Tau Engineering Portal'
+        : 'P4030 Site 2 — 樟木頭工程資料入口'
+      : isEn
+        ? 'P4030 Site 2 — Engineering Portal & Daily Report'
+        : 'P4030 Site 2 — 地盤工程入口及日報系統';
+  }, [isEn, isReadOnly]);
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F6F5F0] pb-24 text-[#111827] lg:pb-12">
       {/* Top Toast */}
@@ -1573,17 +1591,27 @@ export function App() {
                 {isReadOnly && (
                   <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
                     <Eye className="h-3 w-3" />
-                    唯讀查閱版
+                    {isEn ? 'View-Only' : '唯讀查閱版'}
                   </span>
                 )}
                 <h1 className="text-base font-extrabold tracking-tight text-slate-900 lg:text-lg">
-                  {isReadOnly ? '樟木頭工程資料入口' : '地盤工程入口及日報系統'}
+                  {isReadOnly
+                    ? isEn
+                      ? 'Cheung Muk Tau Engineering Portal'
+                      : '樟木頭工程資料入口'
+                    : isEn
+                      ? 'Site 2 Engineering Portal & Daily Report'
+                      : '地盤工程入口及日報系統'}
                 </h1>
               </div>
               <p className="hidden text-[11px] text-slate-500 sm:block">
                 {isReadOnly
-                  ? '查閱每日進度日報、互動樁位地圖、總表與最新正式圖紙 PDF'
-                  : '整合 WhatsApp 日報、互動樁位地圖、總表查詢與最新正式圖紙 PDF'}
+                  ? isEn
+                    ? 'Browse daily progress reports, interactive pile map, schedules, and official PDFs'
+                    : '查閱每日進度日報、互動樁位地圖、總表與最新正式圖紙 PDF'
+                  : isEn
+                    ? 'WhatsApp daily report generator, interactive pile map, schedules, and official PDFs'
+                    : '整合 WhatsApp 日報、互動樁位地圖、總表查詢與最新正式圖紙 PDF'}
               </p>
             </div>
           </button>
@@ -1600,7 +1628,7 @@ export function App() {
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
-                主頁
+                {isEn ? 'Home' : '主頁'}
               </button>
               <button
                 type="button"
@@ -1612,7 +1640,7 @@ export function App() {
                 }`}
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                {isReadOnly ? '進度日報' : '日報編輯'}
+                {isReadOnly ? (isEn ? 'Daily Reports' : '進度日報') : isEn ? 'Daily Editor' : '日報編輯'}
               </button>
               <button
                 type="button"
@@ -1624,7 +1652,7 @@ export function App() {
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
-                總表查詢
+                {isEn ? 'Schedules' : '總表查詢'}
               </button>
               <button
                 type="button"
@@ -1636,7 +1664,7 @@ export function App() {
                 }`}
               >
                 <FileText className="h-3.5 w-3.5" />
-                圖紙 PDF
+                {isEn ? 'Drawings PDF' : '圖紙 PDF'}
               </button>
               <a
                 href={getPileMapUrl()}
@@ -1644,14 +1672,22 @@ export function App() {
                 className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-sky-900 transition hover:bg-sky-50"
               >
                 <MapIcon className="h-3.5 w-3.5 text-sky-700" />
-                樁位地圖
+                {isEn ? 'Pile Map' : '樁位地圖'}
               </a>
             </nav>
 
             <button
               type="button"
               onClick={() => void pullFromCloud(true)}
-              title={isReadOnly ? '重新載入最新雲端唯讀資料' : '點擊立即與雲端雙向同步 PC 與手機最新進度'}
+              title={
+                isReadOnly
+                  ? isEn
+                    ? 'Reload latest read-only cloud data'
+                    : '重新載入最新雲端唯讀資料'
+                  : isEn
+                    ? 'Sync latest progress between PC and mobile'
+                    : '點擊立即與雲端雙向同步 PC 與手機最新進度'
+              }
               className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer ${
                 cloudStatus === 'synced'
                   ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
@@ -1663,23 +1699,56 @@ export function App() {
               <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
               <span className="hidden sm:inline">
                 {cloudStatus === 'syncing'
-                  ? '同步中'
+                  ? isEn
+                    ? 'Syncing'
+                    : '同步中'
                   : cloudStatus === 'synced'
-                    ? `已同步${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                    ? `${isEn ? 'Synced' : '已同步'}${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString(isEn ? 'en-GB' : 'zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
                     : cloudStatus === 'offline'
-                      ? '離線'
-                      : '連線中'}
+                      ? isEn
+                        ? 'Offline'
+                        : '離線'
+                      : isEn
+                        ? 'Connecting'
+                        : '連線中'}
               </span>
             </button>
 
             <button
               type="button"
               onClick={cycleFontScale}
-              title="切換版面字體大小"
+              title={isEn ? 'Switch text size' : '切換版面字體大小'}
               className="inline-flex items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
             >
-              字體：{fontScale === 'auto' ? '自動' : fontScale === 'large' ? '大' : '特大'}
+              {isEn
+                ? `Text: ${fontScale === 'auto' ? 'Auto' : fontScale === 'large' ? 'L' : 'XL'}`
+                : `字體：${fontScale === 'auto' ? '自動' : fontScale === 'large' ? '大' : '特大'}`}
             </button>
+
+            <div
+              role="group"
+              aria-label={isEn ? 'Switch language' : '切換介面語言'}
+              className="inline-flex rounded-xl border border-[#D8D4CA] bg-white p-0.5 shadow-2xs"
+            >
+              <button
+                type="button"
+                onClick={() => handleSetLang('zh')}
+                className={`rounded-lg px-2 py-1 text-xs font-extrabold transition cursor-pointer ${
+                  !isEn ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                繁
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetLang('en')}
+                className={`rounded-lg px-2 py-1 text-xs font-extrabold transition cursor-pointer ${
+                  isEn ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                EN
+              </button>
+            </div>
 
             {!isReadOnly && mainTab === 'daily' && (
               <>
@@ -1699,7 +1768,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  匯入舊報表
+                  {isEn ? 'Import' : '匯入舊報表'}
                 </button>
 
                 <button
@@ -1708,7 +1777,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  23/11 範例
+                  {isEn ? '23/11 Sample' : '23/11 範例'}
                 </button>
 
                 <button
@@ -1716,7 +1785,7 @@ export function App() {
                   onClick={() => setSuggestionsOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
                 >
-                  <span>數錘建議</span>
+                  <span>{isEn ? 'Blow Count' : '數錘建議'}</span>
                   <span
                     className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                       pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
@@ -1732,11 +1801,11 @@ export function App() {
                     setHistoryFocusSearch(true);
                     setHistoryOpen(true);
                   }}
-                  title="搜尋紀錄，快捷鍵 Ctrl+K"
+                  title={isEn ? 'Search records, Ctrl+K' : '搜尋紀錄，快捷鍵 Ctrl+K'}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100 cursor-pointer"
                 >
                   <Search className="h-3.5 w-3.5" />
-                  搜尋紀錄
+                  {isEn ? 'Search' : '搜尋紀錄'}
                 </button>
 
                 <button
@@ -1748,7 +1817,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
                 >
                   <RotateCcwClock className="h-3.5 w-3.5" />
-                  歷史 · {history.length}
+                  {isEn ? `History · ${history.length}` : `歷史 · ${history.length}`}
                 </button>
 
                 <button
@@ -1758,7 +1827,7 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
-                  {syncingCmt ? '同步中...' : '同步總表基準'}
+                  {syncingCmt ? (isEn ? 'Syncing...' : '同步中...') : isEn ? 'Sync Baseline' : '同步總表基準'}
                 </button>
               </>
             )}
@@ -1769,6 +1838,7 @@ export function App() {
       <main className="mx-auto max-w-7xl px-3.5 pt-4 lg:px-6 lg:pt-5">
         {mainTab === 'home' ? (
           <PortalHome
+            lang={lang}
             isReadOnly={isReadOnly}
             currentDateLabel={formatDisplayDate(state.date)}
             historyCount={history.length}
@@ -1820,12 +1890,14 @@ export function App() {
           />
         ) : mainTab === 'docs' ? (
           <DocsLibraryPanel
+            lang={lang}
             manifest={docsManifest}
             loading={docsLoading}
             onRefresh={() => void refreshDocs(true)}
           />
         ) : mainTab === 'schedule' ? (
           <ScheduleHub
+            lang={lang}
             currentDraft={state}
             history={history}
             stockItems={stockItems}
@@ -1837,6 +1909,7 @@ export function App() {
           />
         ) : isReadOnly ? (
           <ReadOnlyDailyViewer
+            lang={lang}
             currentDraft={state}
             history={history}
             liveZones={liveZones}

@@ -12,6 +12,7 @@ import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { ShieldCheck } from 'pulsoicon-react/icons/shield-check';
 import type { SiteDocsManifest } from '../utils/docsManifest';
 import { getPileMapUrl, openPileMapFromGas } from '../utils/gasApi';
+import type { PortalLang } from '../utils/portalLang';
 import type { ScheduleSubTab } from './ScheduleHub';
 
 export interface PortalStatsSummary {
@@ -30,6 +31,7 @@ export interface PortalStatsSummary {
 }
 
 interface PortalHomeProps {
+  lang?: PortalLang;
   isReadOnly: boolean;
   currentDateLabel: string;
   historyCount: number;
@@ -51,6 +53,7 @@ function pct(done: number, total: number): number {
 }
 
 export const PortalHome: React.FC<PortalHomeProps> = ({
+  lang = 'zh',
   isReadOnly,
   currentDateLabel,
   historyCount,
@@ -65,6 +68,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   onOpenSchedule,
   onOpenDocs,
 }) => {
+  const isEn = lang === 'en';
   const mapUrl = getPileMapUrl();
   const blkA = docsManifest?.pilingSchedules.find((d) => d.id === 'piling-block-a');
   const blkB = docsManifest?.pilingSchedules.find((d) => d.id === 'piling-block-b');
@@ -73,45 +77,73 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const pbDocs = docsManifest?.preboreSchedules || [];
   const syncLabel =
     cloudStatus === 'syncing'
-      ? '同步中'
+      ? isEn
+        ? 'Syncing'
+        : '同步中'
       : cloudStatus === 'synced'
         ? cloudSyncedAt
-          ? `已同步 ${new Date(cloudSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}`
-          : '已雲端同步'
+          ? `${isEn ? 'Synced' : '已同步'} ${new Date(cloudSyncedAt).toLocaleTimeString(isEn ? 'en-GB' : 'zh-HK', { hour: '2-digit', minute: '2-digit' })}`
+          : isEn
+            ? 'Cloud Synced'
+            : '已雲端同步'
         : cloudStatus === 'offline'
-          ? '離線模式'
-          : '連線中';
+          ? isEn
+            ? 'Offline'
+            : '離線模式'
+          : isEn
+            ? 'Connecting'
+            : '連線中';
 
   const meters = [
     {
-      label: '工字樁 Final Set',
+      label: isEn ? 'Driven H-Pile Final Set' : '工字樁 Final Set',
       done: stats.drivenFinalSetCum,
       total: stats.drivenTotal,
       barClass: 'bg-emerald-600',
-      sub: `今日 ${stats.todayDrivenM.toFixed(1)} m`,
+      sub: `${isEn ? 'Today' : '今日'} ${stats.todayDrivenM.toFixed(1)} m`,
     },
     {
-      label: '預鑽 Pre-boring',
+      label: isEn ? 'Pre-boring' : '預鑽 Pre-boring',
       done: stats.preboreCompletedCum,
       total: stats.preboreTotal,
       barClass: 'bg-amber-500',
-      sub: `今日 ${stats.todayPreboreM.toFixed(1)} m`,
+      sub: `${isEn ? 'Today' : '今日'} ${stats.todayPreboreM.toFixed(1)} m`,
     },
     {
-      label: '管樁 Pipe Pile',
+      label: isEn ? 'Pipe Pile' : '管樁 Pipe Pile',
       done: stats.pipeWorkedCum,
       total: stats.pipeTotal,
       barClass: 'bg-sky-600',
-      sub: `今日 ${stats.todayPipeM.toFixed(1)} m`,
+      sub: `${isEn ? 'Today' : '今日'} ${stats.todayPipeM.toFixed(1)} m`,
     },
   ];
 
   const scheduleShortcuts: Array<{ sub: ScheduleSubTab; label: string; meta: string }> = [
-    { sub: 'prebore', label: 'Pre-boring 預鑽表', meta: '深度與岩面' },
-    { sub: 'piling', label: 'Piling Schedule', meta: '1,543 支工字' },
-    { sub: 'asbuilt', label: 'As-Built 紀錄', meta: 'Top / Toe mPD' },
-    { sub: 'stock', label: '工字庫存總表', meta: `${stockCount || 1113} 支 · A/B 字頭` },
-    { sub: 'pipe', label: 'Pipe Pile 管樁總表', meta: `${stats.pipeTotal || 383} 支 · 進度與規格` },
+    {
+      sub: 'prebore',
+      label: isEn ? 'Pre-boring Schedule' : 'Pre-boring 預鑽表',
+      meta: isEn ? 'Depth & rockhead' : '深度與岩面',
+    },
+    {
+      sub: 'piling',
+      label: 'Piling Schedule',
+      meta: isEn ? '1,543 H-piles' : '1,543 支工字',
+    },
+    {
+      sub: 'asbuilt',
+      label: isEn ? 'As-Built Records' : 'As-Built 紀錄',
+      meta: 'Top / Toe mPD',
+    },
+    {
+      sub: 'stock',
+      label: isEn ? 'H-Pile Stock' : '工字庫存總表',
+      meta: isEn ? `${stockCount || 1113} pcs · A/B prefix` : `${stockCount || 1113} 支 · A/B 字頭`,
+    },
+    {
+      sub: 'pipe',
+      label: isEn ? 'Pipe Pile Master' : 'Pipe Pile 管樁總表',
+      meta: isEn ? `${stats.pipeTotal || 383} pcs · Status & specs` : `${stats.pipeTotal || 383} 支 · 進度與規格`,
+    },
   ];
 
   return (
@@ -127,12 +159,12 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               {isReadOnly ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900">
                   <Eye className="h-3.5 w-3.5" />
-                  唯讀查閱版
+                  {isEn ? 'View-Only' : '唯讀查閱版'}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-900">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  可編寫同步版
+                  {isEn ? 'Editable Sync' : '可編寫同步版'}
                 </span>
               )}
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
@@ -141,12 +173,16 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               </span>
             </div>
             <h2 className="mt-2 text-xl font-extrabold tracking-tight text-slate-900 lg:text-2xl">
-              樟木頭地盤工程資料中心
+              {isEn ? 'Cheung Muk Tau Site Engineering Data Center' : '樟木頭地盤工程資料中心'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-600 lg:text-sm">
               {isReadOnly
-                ? '即時查閱施工進度日報、互動樁位地圖、總表與最新正式圖紙 PDF'
-                : '集中進入 WhatsApp 日報生成器、互動樁位地圖、總表查詢與最新正式圖紙 PDF'}
+                ? isEn
+                  ? 'Live access to daily progress reports, interactive pile map, schedules, and official issued PDFs'
+                  : '即時查閱施工進度日報、互動樁位地圖、總表與最新正式圖紙 PDF'
+                : isEn
+                  ? 'Central hub for WhatsApp daily reports, interactive pile map, schedules, and official issued PDFs'
+                  : '集中進入 WhatsApp 日報生成器、互動樁位地圖、總表查詢與最新正式圖紙 PDF'}
             </p>
           </div>
 
@@ -161,7 +197,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-spin' : ''}`} />
-              刷新數據
+              {isEn ? 'Refresh Data' : '刷新數據'}
             </button>
           </div>
         </div>
@@ -206,18 +242,20 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   <Map className="h-5 w-5" />
                 </div>
                 <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-bold text-sky-200">
-                  全螢幕互動平面圖
+                  {isEn ? 'Full-Screen Interactive Plan' : '全螢幕互動平面圖'}
                 </span>
               </div>
               <h3 className="mt-4 text-xl font-extrabold tracking-tight lg:text-2xl">
-                互動樁位進度地圖
+                {isEn ? 'Interactive Pile Progress Map' : '互動樁位進度地圖'}
               </h3>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-300">
-                實時瀏覽 1,543 支工字樁與 383 支 Pipe Pile 進度狀態、135 個測量控制點拉尺量距、最新 2026-12-22 航拍底圖與樁頂樁底標高。
+                {isEn
+                  ? 'Browse live status of 1,543 driven H-piles and 383 pipe piles, distance measurement with 135 control points and open-space free picks, latest 2026-12-22 aerial orthomosaic, and pile top / toe levels.'
+                  : '實時瀏覽 1,543 支工字樁與 383 支 Pipe Pile 進度狀態、135 個測量控制點與空白位拉尺量距、最新 2026-12-22 航拍底圖與樁頂樁底標高。'}
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-3.5 text-sm font-extrabold text-sky-300">
-              <span>進入互動地圖</span>
+              <span>{isEn ? 'Open Interactive Map' : '進入互動地圖'}</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </div>
           </a>
@@ -229,21 +267,29 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   <MessageCircle className="h-5 w-5" />
                 </div>
                 <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-bold text-amber-200">
-                  {stats.hasTodayDraft ? `草稿 ${stats.todayEntryCount} 項進行中` : '今日尚未填報'}
+                  {stats.hasTodayDraft
+                    ? isEn
+                      ? `Draft ${stats.todayEntryCount} items active`
+                      : `草稿 ${stats.todayEntryCount} 項進行中`
+                    : isEn
+                      ? 'Not entered today'
+                      : '今日尚未填報'}
                 </span>
               </div>
               <h3 className="mt-4 text-xl font-extrabold tracking-tight lg:text-2xl">
-                WhatsApp 日報生成器
+                {isEn ? 'WhatsApp Daily Report Generator' : 'WhatsApp 日報生成器'}
               </h3>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-300">
-                輸入當日預鑽、打樁節數、Serial No.、駁樁驗焊、黑油斜口、樁咀與斬工字紀錄，自動生成 WhatsApp 報表並雲端同步地圖。
+                {isEn
+                  ? 'Log daily pre-boring, driven H-pile sections, serial numbers, splicing NDT, bitumen bevel, pile shoes, and cut H-piles to generate WhatsApp reports and sync the map.'
+                  : '輸入當日預鑽、打樁節數、Serial No.、駁樁驗焊、黑油斜口、樁咀與斬工字紀錄，自動生成 WhatsApp 報表並雲端同步地圖。'}
               </p>
               <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold tabular-nums">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-slate-200">
-                  今日合計 {stats.todayTotalM.toFixed(1)} m
+                  {isEn ? `Today Total ${stats.todayTotalM.toFixed(1)} m` : `今日合計 ${stats.todayTotalM.toFixed(1)} m`}
                 </span>
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-slate-200">
-                  已存歷史 {historyCount} 日
+                  {isEn ? `Saved History ${historyCount} days` : `已存歷史 ${historyCount} 日`}
                 </span>
               </div>
             </div>
@@ -253,7 +299,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 onClick={onOpenDaily}
                 className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300 cursor-pointer"
               >
-                <span>進入日報編輯</span>
+                <span>{isEn ? 'Open Daily Editor' : '進入日報編輯'}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
               <button
@@ -261,7 +307,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 onClick={onOpenHistory}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/15 cursor-pointer"
               >
-                查閱歷史日報
+                {isEn ? 'View History' : '查閱歷史日報'}
               </button>
             </div>
           </div>
@@ -280,18 +326,26 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   <MessageCircle className="h-5 w-5" />
                 </div>
                 <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">
-                  {stats.hasTodayDraft ? '含進行中草稿' : '已儲存紀錄'}
+                  {stats.hasTodayDraft
+                    ? isEn
+                      ? 'Includes Active Draft'
+                      : '含進行中草稿'
+                    : isEn
+                      ? 'Saved Records'
+                      : '已儲存紀錄'}
                 </span>
               </div>
               <h3 className="mt-4 text-lg font-extrabold tracking-tight text-slate-900 lg:text-xl">
-                每日進度日報查閱
+                {isEn ? 'Daily Progress Reports' : '每日進度日報查閱'}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                查閱今日進行中日報草稿與全部 {historyCount} 日已儲存歷史進度，支援關鍵字搜尋及一鍵複製全文。
+                {isEn
+                  ? `View today's active site draft and all ${historyCount} saved daily reports with keyword search and one-tap copy.`
+                  : `查閱今日進行中日報草稿與全部 ${historyCount} 日已儲存歷史進度，支援關鍵字搜尋及一鍵複製全文。`}
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-[#ECE8DF] pt-3.5 text-sm font-extrabold text-emerald-800">
-              <span>開啟日報清單</span>
+              <span>{isEn ? 'Open Daily List' : '開啟日報清單'}</span>
               <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </div>
           </button>
@@ -307,24 +361,26 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   <Map className="h-5 w-5" />
                 </div>
                 <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-900">
-                  可編輯同步版
+                  {isEn ? 'Editable Sync' : '可編輯同步版'}
                 </span>
               </div>
               <h3 className="mt-4 text-lg font-extrabold tracking-tight text-slate-900 lg:text-xl">
-                互動樁位進度地圖
+                {isEn ? 'Interactive Pile Progress Map' : '互動樁位進度地圖'}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態、135 個控制點拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。
+                {isEn
+                  ? 'Inspect 1,543 H-piles and 383 pipe piles by zone, measure from 135 control points or open map spots, aerial overlay, and cloud status overrides.'
+                  : '檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態、135 個控制點與空白位拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。'}
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-[#ECE8DF] pt-3.5 text-sm font-extrabold text-sky-800">
-              <span>開啟樁位地圖</span>
+              <span>{isEn ? 'Open Pile Map' : '開啟樁位地圖'}</span>
               <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </div>
           </a>
         )}
 
-        {/* Card 3: Schedule Hub with 4 Direct Sub-Tab Buttons */}
+        {/* Card 3: Schedule Hub with 5 Direct Sub-Tab Buttons */}
         <div className="rounded-2xl border border-[#DDD9CE] bg-white p-5 shadow-2xs lg:col-span-7">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -333,10 +389,12 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               </div>
               <div>
                 <h3 className="text-lg font-extrabold tracking-tight text-slate-900 lg:text-xl">
-                  總表查詢 Schedule Hub
+                  {isEn ? 'Schedule Hub' : '總表查詢 Schedule Hub'}
                 </h3>
                 <p className="text-xs text-slate-600 lg:text-sm">
-                  直達預鑽表、施工表、竣工標高、工字庫存 A/B 字頭及 Pipe Pile 管樁總表
+                  {isEn
+                    ? 'Quick jump to Pre-boring, Piling Schedule, As-Built levels, H-Pile stock A/B prefix, and Pipe Pile master'
+                    : '直達預鑽表、施工表、竣工標高、工字庫存 A/B 字頭及 Pipe Pile 管樁總表'}
                 </p>
               </div>
             </div>
@@ -372,11 +430,11 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 <FileText className="h-5 w-5" />
               </div>
               <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">
-                正式發行及提交版
+                {isEn ? 'Official Issue & Submission' : '正式發行及提交版'}
               </span>
             </div>
             <h3 className="mt-4 text-lg font-extrabold tracking-tight text-slate-900 lg:text-xl">
-              最新圖紙及 PDF 庫
+              {isEn ? 'Latest Drawings & PDFs' : '最新圖紙及 PDF 庫'}
             </h3>
             <div className="mt-3 space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2 rounded-lg bg-sky-50/80 px-2.5 py-1.5">
@@ -410,7 +468,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             </div>
           </div>
           <div className="mt-5 flex items-center justify-between border-t border-[#ECE8DF] pt-3.5 text-sm font-extrabold text-slate-900">
-            <span>瀏覽全部正式 PDF</span>
+            <span>{isEn ? 'Browse All Official PDFs' : '瀏覽全部正式 PDF'}</span>
             <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
           </div>
         </button>

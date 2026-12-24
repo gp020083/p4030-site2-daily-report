@@ -6,18 +6,22 @@ import { FileText } from 'pulsoicon-react/icons/file-text';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { formatFileSizeMb, type SiteDocsManifest } from '../utils/docsManifest';
 import { resolveDocAssetUrl } from '../utils/gasApi';
+import { hasCjk, type PortalLang } from '../utils/portalLang';
 
 interface DocsLibraryPanelProps {
+  lang?: PortalLang;
   manifest: SiteDocsManifest | null;
   loading: boolean;
   onRefresh: () => void;
 }
 
 export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
+  lang = 'zh',
   manifest,
   loading,
   onRefresh,
 }) => {
+  const isEn = lang === 'en';
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   const toggleExpand = (id: string) => {
@@ -30,14 +34,17 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
       <div className="flex flex-col gap-3 rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-extrabold text-slate-900">最新正式圖紙及 Schedule PDF 庫</h2>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              {isEn ? 'Latest Official Drawings & Schedule PDFs' : '最新正式圖紙及 Schedule PDF 庫'}
+            </h2>
             <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">
-              私人版與公開版同步
+              {isEn ? 'Synced Private & Public' : '私人版與公開版同步'}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-600">
-            只收錄已正式發出之 Piling Schedule 及已正式提交之 Pre-boring Schedule，每份均標明 Issue、Rev 與日期
-            {manifest?.generatedAtHkt ? ` · 更新於 ${manifest.generatedAtHkt}` : ''}
+            {isEn
+              ? `Includes officially issued Piling Schedules and submitted Pre-boring Schedules with Issue, Rev, and Date${manifest?.generatedAtHkt ? ` · Updated ${manifest.generatedAtHkt}` : ''}`
+              : `只收錄已正式發出之 Piling Schedule 及已正式提交之 Pre-boring Schedule，每份均標明 Issue、Rev 與日期${manifest?.generatedAtHkt ? ` · 更新於 ${manifest.generatedAtHkt}` : ''}`}
           </p>
         </div>
         <button
@@ -46,13 +53,19 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          重新載入清單
+          {isEn ? 'Reload List' : '重新載入清單'}
         </button>
       </div>
 
       {!manifest ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm font-semibold text-slate-500">
-          {loading ? '正在載入最新圖紙清單...' : '暫未能讀取圖紙清單，請稍後按右上角重新載入'}
+          {loading
+            ? isEn
+              ? 'Loading latest drawings list...'
+              : '正在載入最新圖紙清單...'
+            : isEn
+              ? 'Unable to load drawings list — click Reload List above'
+              : '暫未能讀取圖紙清單，請稍後按右上角重新載入'}
         </div>
       ) : (
         <>
@@ -60,9 +73,11 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
           {manifest.layoutPlans && manifest.layoutPlans.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between px-1">
-                <h3 className="text-base font-extrabold text-slate-900">Piling Layout Plan 樁位平面圖</h3>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  {isEn ? 'Piling Layout Plans' : 'Piling Layout Plan 樁位平面圖'}
+                </h3>
                 <span className="text-xs font-bold text-slate-500">
-                  共 {manifest.layoutPlans.length} 區 · 最新正式施工版
+                  {isEn ? `${manifest.layoutPlans.length} zones · Latest Construction Issue` : `共 ${manifest.layoutPlans.length} 區 · 最新正式施工版`}
                 </span>
               </div>
 
@@ -97,13 +112,13 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 tabular-nums">
                             <span className="inline-flex items-center gap-1">
                               <Calendar className="h-3.5 w-3.5" />
-                              發行日期 {doc.date}
+                              {isEn ? `Issue Date ${doc.date}` : `發行日期 ${doc.date}`}
                             </span>
-                            <span>{doc.pages} 頁</span>
+                            <span>{isEn ? `${doc.pages} pages` : `${doc.pages} 頁`}</span>
                             <span>{formatFileSizeMb(doc.sizeBytes)}</span>
                             <span className="font-mono text-[11px]">{doc.drawingNo}</span>
                           </div>
-                          {doc.note && (
+                          {doc.note && (!isEn || !hasCjk(doc.note)) && (
                             <p className="mt-2 text-xs leading-relaxed text-slate-600">{doc.note}</p>
                           )}
                         </div>
@@ -117,14 +132,20 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                             rel="noopener noreferrer"
                             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-sky-800 sm:flex-none"
                           >
-                            {doc.pages > 1 ? `開啟 ${doc.pages} 頁合併平面圖 PDF` : '開啟平面圖 PDF'}
+                            {doc.pages > 1
+                              ? isEn
+                                ? `Open ${doc.pages}-Page Merged Layout PDF`
+                                : `開啟 ${doc.pages} 頁合併平面圖 PDF`
+                              : isEn
+                                ? 'Open Layout PDF'
+                                : '開啟平面圖 PDF'}
                           </a>
                           <a
                             href={mainUrl}
                             download
                             className="inline-flex items-center justify-center rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3.5 py-2.5 text-xs font-extrabold text-slate-800 transition hover:bg-slate-100"
                           >
-                            下載
+                            {isEn ? 'Download' : '下載'}
                           </a>
                         </div>
 
@@ -138,7 +159,7 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-[11px] font-extrabold text-sky-900 transition hover:bg-sky-100"
                               >
-                                開啟 Sht {sht.sheetNo} · {sht.sk}
+                                {isEn ? `Open Sht ${sht.sheetNo} · ${sht.sk}` : `開啟 Sht ${sht.sheetNo} · ${sht.sk}`}
                               </a>
                             ))}
                           </div>
@@ -154,9 +175,13 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
           {/* Section 1: Piling Schedule */}
           <section className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <h3 className="text-base font-extrabold text-slate-900">Piling Schedule 施工圖紙</h3>
+              <h3 className="text-base font-extrabold text-slate-900">
+                {isEn ? 'Piling Schedule Drawings' : 'Piling Schedule 施工圖紙'}
+              </h3>
               <span className="text-xs font-bold text-slate-500">
-                共 {manifest.pilingSchedules.length} 區 · 含 8 頁合併版及單張原圖
+                {isEn
+                  ? `${manifest.pilingSchedules.length} zones · Merged PDF & individual sheets`
+                  : `共 ${manifest.pilingSchedules.length} 區 · 含 8 頁合併版及單張原圖`}
               </span>
             </div>
 
@@ -189,9 +214,9 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 tabular-nums">
                           <span className="inline-flex items-center gap-1">
                             <Calendar className="h-3.5 w-3.5" />
-                            發行日期 {doc.date}
+                            {isEn ? `Issue Date ${doc.date}` : `發行日期 ${doc.date}`}
                           </span>
-                          <span>{doc.pages} 頁</span>
+                          <span>{isEn ? `${doc.pages} pages` : `${doc.pages} 頁`}</span>
                           <span>{formatFileSizeMb(doc.sizeBytes)}</span>
                           <span>{doc.skRange}</span>
                         </div>
@@ -205,14 +230,14 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-slate-800 sm:flex-none"
                       >
-                        開啟 {doc.pages} 頁合併完整版 PDF
+                        {isEn ? `Open ${doc.pages}-Page Merged PDF` : `開啟 ${doc.pages} 頁合併完整版 PDF`}
                       </a>
                       <a
                         href={mergedUrl}
                         download
                         className="inline-flex items-center justify-center rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3.5 py-2.5 text-xs font-extrabold text-slate-800 transition hover:bg-slate-100"
                       >
-                        下載合併版
+                        {isEn ? 'Download Merged' : '下載合併版'}
                       </a>
                     </div>
 
@@ -222,7 +247,11 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                         onClick={() => toggleExpand(doc.id)}
                         className="flex w-full items-center justify-between rounded-lg bg-[#FAF9F5] px-3 py-2 text-xs font-extrabold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
                       >
-                        <span>展開 Sht 1 至 {doc.sheets.length} 單張原圖與 SK 版本</span>
+                        <span>
+                          {isEn
+                            ? `Expand Sht 1 to ${doc.sheets.length} Individual Sheets & SK Revisions`
+                            : `展開 Sht 1 至 ${doc.sheets.length} 單張原圖與 SK 版本`}
+                        </span>
                         {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                       </button>
 
@@ -231,11 +260,11 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                           <table className="w-full min-w-[420px] border-collapse text-left text-xs">
                             <thead className="bg-[#F4F2EC] text-[11px] font-extrabold text-slate-600">
                               <tr>
-                                <th className="px-3 py-2">張數</th>
-                                <th className="px-3 py-2">圖號</th>
-                                <th className="px-3 py-2">版本</th>
-                                <th className="px-3 py-2">大小</th>
-                                <th className="px-3 py-2 text-right">操作</th>
+                                <th className="px-3 py-2">{isEn ? 'Sheet' : '張數'}</th>
+                                <th className="px-3 py-2">{isEn ? 'Drawing No.' : '圖號'}</th>
+                                <th className="px-3 py-2">{isEn ? 'Rev' : '版本'}</th>
+                                <th className="px-3 py-2">{isEn ? 'Size' : '大小'}</th>
+                                <th className="px-3 py-2 text-right">{isEn ? 'Action' : '操作'}</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-[#ECE8DF] bg-white">
@@ -258,7 +287,7 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                                       rel="noopener noreferrer"
                                       className="inline-flex rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100"
                                     >
-                                      開啟單張
+                                      {isEn ? 'Open Sheet' : '開啟單張'}
                                     </a>
                                   </td>
                                 </tr>
@@ -277,9 +306,13 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
           {/* Section 2: Pre-boring Schedule */}
           <section className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <h3 className="text-base font-extrabold text-slate-900">Proposed Pre-boring Schedule 正式提交版</h3>
+              <h3 className="text-base font-extrabold text-slate-900">
+                {isEn ? 'Proposed Pre-boring Schedules — Official Submission' : 'Proposed Pre-boring Schedule 正式提交版'}
+              </h3>
               <span className="text-xs font-bold text-slate-500">
-                共 {manifest.preboreSchedules.length} 份 · Podium 已併入 Block A 與 Block B · 已排除未提交草稿
+                {isEn
+                  ? `${manifest.preboreSchedules.length} files · Podium merged into Block A & B · Drafts excluded`
+                  : `共 ${manifest.preboreSchedules.length} 份 · Podium 已併入 Block A 與 Block B · 已排除未提交草稿`}
               </span>
             </div>
 
@@ -300,19 +333,19 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                           {doc.rev}
                         </span>
                         <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-900">
-                          正式提交版
+                          {isEn ? 'Official Submission' : '正式提交版'}
                         </span>
                       </div>
                       <h4 className="mt-2.5 text-base font-extrabold text-slate-900">{doc.title}</h4>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500 tabular-nums">
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5" />
-                          提交日期 {doc.date}
+                          {isEn ? `Submitted ${doc.date}` : `提交日期 ${doc.date}`}
                         </span>
-                        <span>{doc.pages} 頁</span>
+                        <span>{isEn ? `${doc.pages} pages` : `${doc.pages} 頁`}</span>
                         <span>{formatFileSizeMb(doc.sizeBytes)}</span>
                       </div>
-                      {doc.note && (
+                      {doc.note && (!isEn || !hasCjk(doc.note)) && (
                         <p className="mt-2 text-xs leading-relaxed text-slate-600">{doc.note}</p>
                       )}
                     </div>
@@ -324,14 +357,14 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex flex-1 items-center justify-center rounded-xl bg-amber-500 px-3 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400"
                       >
-                        開啟 PDF
+                        {isEn ? 'Open PDF' : '開啟 PDF'}
                       </a>
                       <a
                         href={fileUrl}
                         download
                         className="inline-flex items-center justify-center rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-100"
                       >
-                        下載
+                        {isEn ? 'Download' : '下載'}
                       </a>
                     </div>
                   </article>

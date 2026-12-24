@@ -28,6 +28,7 @@ import {
   type PipePilesPayload,
 } from '../utils/pipePilesData';
 import { getRowDrivenSections, isSampleStockItem, normalizeSerial } from '../utils/hpileStock';
+import type { PortalLang } from '../utils/portalLang';
 
 export type ScheduleSubTab = 'piling' | 'prebore' | 'asbuilt' | 'stock' | 'pipe';
 
@@ -227,6 +228,7 @@ function formatPbCatLabel(pbCat?: string | null): string {
 }
 
 interface ScheduleHubProps {
+  lang?: PortalLang;
   currentDraft: DailyReportState;
   history: HistoryRecord[];
   stockItems?: HPileStockItem[];
@@ -240,6 +242,7 @@ interface ScheduleHubProps {
 const PAGE_BATCH = 60;
 
 export const ScheduleHub: React.FC<ScheduleHubProps> = ({
+  lang = 'zh',
   currentDraft,
   history,
   stockItems = [],
@@ -249,6 +252,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   onSubTabChange,
   onShowToast,
 }) => {
+  const isEn = lang === 'en';
   const [payload, setPayload] = useState<SchedulePayload | null>(cachedPayload);
   const [loading, setLoading] = useState<boolean>(!cachedPayload);
   const [error, setError] = useState<string>('');
@@ -1394,23 +1398,23 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500">總表基準樁數</div>
-          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-slate-900">{kpi.total} 支</div>
+          <div className="text-[11px] font-semibold text-slate-500">{isEn ? 'Baseline Driven H-Piles' : '總表基準樁數'}</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-slate-900">{kpi.total}{isEn ? '' : ' 支'}</div>
           <div className="mt-0.5 truncate text-[10.5px] text-slate-500">{payload.generatedAt}</div>
         </div>
         <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-3 shadow-2xs">
-          <div className="text-[11px] font-semibold text-violet-800">Pre-boring 完成 / 總數</div>
+          <div className="text-[11px] font-semibold text-violet-800">{isEn ? 'Pre-boring Done / Total' : 'Pre-boring 完成 / 總數'}</div>
           <div className="mt-0.5 tabular-nums text-xl font-extrabold text-violet-950">{kpi.pbDone} / {kpi.pbTotal}</div>
           <div className="mt-0.5 text-[10.5px] font-medium text-violet-700">Refusal {kpi.pbRefusal} · N200 {kpi.pbN200}</div>
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 shadow-2xs">
-          <div className="text-[11px] font-semibold text-emerald-800">As-built 有紀錄樁</div>
-          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-emerald-950">{kpi.asBuiltCnt} 支</div>
-          <div className="mt-0.5 text-[10.5px] font-medium text-emerald-700">Final Set {kpi.finalSetCnt} 支</div>
+          <div className="text-[11px] font-semibold text-emerald-800">{isEn ? 'As-built Recorded' : 'As-built 有紀錄樁'}</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-emerald-950">{kpi.asBuiltCnt}{isEn ? '' : ' 支'}</div>
+          <div className="mt-0.5 text-[10.5px] font-medium text-emerald-700">Final Set {kpi.finalSetCnt}{isEn ? '' : ' 支'}</div>
         </div>
         <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3 shadow-2xs">
-          <div className="text-[11px] font-semibold text-sky-800">Daily 最新待入表</div>
-          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-sky-950">{kpi.pendingSyncCnt} 支</div>
+          <div className="text-[11px] font-semibold text-sky-800">{isEn ? 'Daily Pending Summary' : 'Daily 最新待入表'}</div>
+          <div className="mt-0.5 tabular-nums text-xl font-extrabold text-sky-950">{kpi.pendingSyncCnt}{isEn ? '' : ' 支'}</div>
           <div className="mt-0.5 truncate text-[10.5px] font-medium text-sky-700">{payload.workbook}</div>
         </div>
       </div>
@@ -1424,7 +1428,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               { key: 'prebore', label: 'Pre-boring Schedule', short: 'Pre-boring' },
               { key: 'piling', label: 'Piling Schedule', short: 'Piling' },
               { key: 'asbuilt', label: 'As-built Record', short: 'As-built' },
-              { key: 'stock', label: `工字庫存 ${stockItems.length}`, short: '工字庫存' },
+              { key: 'stock', label: isEn ? `H-Pile Stock ${stockItems.length}` : `工字庫存 ${stockItems.length}`, short: isEn ? 'Stock' : '工字庫存' },
               { key: 'pipe', label: `Pipe Pile ${pipeComputed.total || 383}`, short: 'Pipe Pile' },
             ] as const
           ).map((t) => (
@@ -1453,7 +1457,15 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               inputMode="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={subTab === 'pipe' ? '搜尋管樁 PPA1001、別名 PPB7001、Wall B6 或 Area 2B' : '搜尋樁號 AP534、編號 B0074、機號 LS488 或備註'}
+              placeholder={
+                subTab === 'pipe'
+                  ? isEn
+                    ? 'Search PPA1001, alias PPB7001, Wall B6, or Area 2B'
+                    : '搜尋管樁 PPA1001、別名 PPB7001、Wall B6 或 Area 2B'
+                  : isEn
+                    ? 'Search pile AP534, serial B0074, rig LS488, or remark'
+                    : '搜尋樁號 AP534、編號 B0074、機號 LS488 或備註'
+              }
               className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-14 text-sm font-medium text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
             />
             {search && (
@@ -1462,7 +1474,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 onClick={() => setSearch('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700 cursor-pointer"
               >
-                清除
+                {isEn ? 'Clear' : '清除'}
               </button>
             )}
           </div>
@@ -1472,7 +1484,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               onClick={() => setViewMode((m) => (m === 'cards' ? 'table' : 'cards'))}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
-              {viewMode === 'cards' ? '切換表格' : '切換卡片'}
+              {viewMode === 'cards' ? (isEn ? 'Table View' : '切換表格') : isEn ? 'Card View' : '切換卡片'}
             </button>
             <button
               type="button"
@@ -1480,12 +1492,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 hover:bg-sky-100 cursor-pointer"
             >
               {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-              複製查數連結
+              {isEn ? 'Copy Link' : '複製查數連結'}
             </button>
             <button
               type="button"
               onClick={() => void loadSchedules(true)}
-              title="重新讀取最新總表"
+              title={isEn ? 'Reload latest schedules' : '重新讀取最新總表'}
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" />
@@ -1498,7 +1510,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2">
             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-950">
               <FileText className="h-3.5 w-3.5 text-sky-700" />
-              正式圖紙 PDF：
+              {isEn ? 'Official PDFs:' : '正式圖紙 PDF：'}
             </span>
             {docsManifest.layoutPlans?.map((d) => (
               <a
@@ -1528,7 +1540,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 onClick={onOpenDocsLibrary}
                 className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
               >
-                全部圖紙及單張
+                {isEn ? 'All Drawings & Sheets' : '全部圖紙及單張'}
               </button>
             )}
           </div>
@@ -1538,7 +1550,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-950">
               <FileText className="h-3.5 w-3.5 text-amber-700" />
-              正式 Pre-boring Schedule PDF：
+              {isEn ? 'Official Pre-boring PDFs:' : '正式 Pre-boring Schedule PDF：'}
             </span>
             {docsManifest.preboreSchedules.map((d) => (
               <a
@@ -1557,7 +1569,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 onClick={onOpenDocsLibrary}
                 className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
               >
-                瀏覽圖紙庫
+                {isEn ? 'Browse PDFs' : '瀏覽圖紙庫'}
               </button>
             )}
           </div>
@@ -1568,11 +1580,11 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {(
               [
-                { k: 'all', label: '全部預鑽' },
+                { k: 'all', label: isEn ? 'All Pre-bore' : '全部預鑽' },
                 { k: 'refusal', label: 'Refusal' },
                 { k: 'pilot', label: 'N200' },
-                { k: 'pending', label: '未完成' },
-                { k: 'done', label: '已完成' },
+                { k: 'pending', label: isEn ? 'Pending' : '未完成' },
+                { k: 'done', label: isEn ? 'Completed' : '已完成' },
               ] as const
             ).map((f) => (
               <button
@@ -1595,13 +1607,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {(
               [
-                { k: 'records', label: '有紀錄' },
-                { k: 'pending_sync', label: 'Daily 待入表' },
-                { k: 'pb_done', label: 'Pre-bore 完成' },
-                { k: 'driving', label: '打樁中' },
+                { k: 'records', label: isEn ? 'With Records' : '有紀錄' },
+                { k: 'pending_sync', label: isEn ? 'Daily Pending' : 'Daily 待入表' },
+                { k: 'pb_done', label: isEn ? 'Pre-bore Done' : 'Pre-bore 完成' },
+                { k: 'driving', label: isEn ? 'Driving' : '打樁中' },
                 { k: 'preset', label: 'Pre-Set Pass' },
                 { k: 'final', label: 'Final Set' },
-                { k: 'all', label: '全部 1543' },
+                { k: 'all', label: isEn ? 'All 1543' : '全部 1543' },
               ] as const
             ).map((f) => (
               <button
@@ -1623,12 +1635,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         {subTab === 'stock' && (
           <div className="mt-2.5 space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-500">Serial 字頭：</span>
+              <span className="text-[11px] font-bold text-slate-500">{isEn ? 'Serial Prefix:' : 'Serial 字頭：'}</span>
               {(
                 [
-                  { k: 'all', label: `全部字頭 ${stockItems.length}` },
-                  { k: 'B', label: `B 字頭 · Site 2 ${stockComputed.bCount}` },
-                  { k: 'A', label: `A 字頭 ${stockComputed.aCount}` },
+                  { k: 'all', label: isEn ? `All ${stockItems.length}` : `全部字頭 ${stockItems.length}` },
+                  { k: 'B', label: isEn ? `Prefix B · Site 2 ${stockComputed.bCount}` : `B 字頭 · Site 2 ${stockComputed.bCount}` },
+                  { k: 'A', label: isEn ? `Prefix A ${stockComputed.aCount}` : `A 字頭 ${stockComputed.aCount}` },
                 ] as const
               ).map((pf) => (
                 <button
@@ -1653,19 +1665,25 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 onClick={() => setStockSort((s) => (s === 'B_FIRST' ? 'A_FIRST' : 'B_FIRST'))}
                 className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#D8D4CA] bg-white px-3 py-1 text-xs font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
-                {stockSort === 'B_FIRST' ? '排序：B 字頭優先' : '排序：A 字頭優先'}
+                {stockSort === 'B_FIRST'
+                  ? isEn
+                    ? 'Sort: B Prefix First'
+                    : '排序：B 字頭優先'
+                  : isEn
+                    ? 'Sort: A Prefix First'
+                    : '排序：A 字頭優先'}
               </button>
             </div>
             <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { k: 'all', label: '全部工字' },
-                { k: 'available', label: '可用庫存' },
-                { k: 'used', label: '已用落樁' },
-                { k: 'bitumen', label: '已收黑油' },
-                { k: 'shoe', label: '已收樁咀' },
-                { k: 'offcut', label: '斬工字餘料' },
-                { k: 'sample', label: `取樣 -2m ${stockComputed.sampleCount}` },
+                { k: 'all', label: isEn ? 'All H-Piles' : '全部工字' },
+                { k: 'available', label: isEn ? 'Available' : '可用庫存' },
+                { k: 'used', label: isEn ? 'Installed' : '已用落樁' },
+                { k: 'bitumen', label: isEn ? 'Bitumen QC' : '已收黑油' },
+                { k: 'shoe', label: isEn ? 'Pile Shoe QC' : '已收樁咀' },
+                { k: 'offcut', label: isEn ? 'Offcut' : '斬工字餘料' },
+                { k: 'sample', label: isEn ? `Sample -2m ${stockComputed.sampleCount}` : `取樣 -2m ${stockComputed.sampleCount}` },
               ] as const
             ).map((f) => (
               <button
@@ -1709,33 +1727,33 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="mt-2.5 space-y-2">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <div className="text-[10.5px] font-bold text-slate-500">Pipe Pile 總數</div>
-                <div className="tabular-nums text-lg font-extrabold text-slate-900">{pipeComputed.total} 支</div>
+                <div className="text-[10.5px] font-bold text-slate-500">{isEn ? 'Total Pipe Piles' : 'Pipe Pile 總數'}</div>
+                <div className="tabular-nums text-lg font-extrabold text-slate-900">{pipeComputed.total}{isEn ? '' : ' 支'}</div>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-                <div className="text-[10.5px] font-bold text-emerald-800">已回填完成</div>
-                <div className="tabular-nums text-lg font-extrabold text-emerald-950">{pipeComputed.counts['Pipe Backfill Completed'] || 0} 支</div>
+                <div className="text-[10.5px] font-bold text-emerald-800">{isEn ? 'Backfill Completed' : '已回填完成'}</div>
+                <div className="tabular-nums text-lg font-extrabold text-emerald-950">{pipeComputed.counts['Pipe Backfill Completed'] || 0}{isEn ? '' : ' 支'}</div>
               </div>
               <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2">
-                <div className="text-[10.5px] font-bold text-sky-800">已鑽待回填</div>
-                <div className="tabular-nums text-lg font-extrabold text-sky-950">{pipeComputed.counts['Pipe Drilled - Pending Backfill'] || 0} 支</div>
+                <div className="text-[10.5px] font-bold text-sky-800">{isEn ? 'Drilled Pending Backfill' : '已鑽待回填'}</div>
+                <div className="tabular-nums text-lg font-extrabold text-sky-950">{pipeComputed.counts['Pipe Drilled - Pending Backfill'] || 0}{isEn ? '' : ' 支'}</div>
               </div>
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-                <div className="text-[10.5px] font-bold text-amber-800">待施工 / 鑽孔中</div>
+                <div className="text-[10.5px] font-bold text-amber-800">{isEn ? 'Pending / Drilling' : '待施工 / 鑽孔中'}</div>
                 <div className="tabular-nums text-lg font-extrabold text-amber-950">
-                  {(pipeComputed.counts['Pipe Pending'] || 0) + (pipeComputed.counts['Pipe Setting Out'] || 0) + (pipeComputed.counts['Pipe Drilling In Progress'] || 0)} 支
+                  {(pipeComputed.counts['Pipe Pending'] || 0) + (pipeComputed.counts['Pipe Setting Out'] || 0) + (pipeComputed.counts['Pipe Drilling In Progress'] || 0)}{isEn ? '' : ' 支'}
                 </div>
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { k: 'ALL', label: `全部 ${pipeComputed.total}` },
-                  { k: 'Pipe Backfill Completed', label: `已回填 ${pipeComputed.counts['Pipe Backfill Completed'] || 0}` },
-                  { k: 'Pipe Drilled - Pending Backfill', label: `待回填 ${pipeComputed.counts['Pipe Drilled - Pending Backfill'] || 0}` },
-                  { k: 'Pipe Drilling In Progress', label: `鑽孔中 ${pipeComputed.counts['Pipe Drilling In Progress'] || 0}` },
-                  { k: 'Pipe Setting Out', label: `已放樣 ${pipeComputed.counts['Pipe Setting Out'] || 0}` },
-                  { k: 'Pipe Pending', label: `待施工 ${pipeComputed.counts['Pipe Pending'] || 0}` },
+                  { k: 'ALL', label: `${isEn ? 'All' : '全部'} ${pipeComputed.total}` },
+                  { k: 'Pipe Backfill Completed', label: `${isEn ? 'Backfilled' : '已回填'} ${pipeComputed.counts['Pipe Backfill Completed'] || 0}` },
+                  { k: 'Pipe Drilled - Pending Backfill', label: `${isEn ? 'Pending Backfill' : '待回填'} ${pipeComputed.counts['Pipe Drilled - Pending Backfill'] || 0}` },
+                  { k: 'Pipe Drilling In Progress', label: `${isEn ? 'Drilling' : '鑽孔中'} ${pipeComputed.counts['Pipe Drilling In Progress'] || 0}` },
+                  { k: 'Pipe Setting Out', label: `${isEn ? 'Setting Out' : '已放樣'} ${pipeComputed.counts['Pipe Setting Out'] || 0}` },
+                  { k: 'Pipe Pending', label: `${isEn ? 'Pending' : '待施工'} ${pipeComputed.counts['Pipe Pending'] || 0}` },
                 ] as const
               ).map((f) => (
                 <button
@@ -1753,7 +1771,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               ))}
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              <span className="shrink-0 text-[11px] font-bold text-slate-500">區域：</span>
+              <span className="shrink-0 text-[11px] font-bold text-slate-500">{isEn ? 'Area:' : '區域：'}</span>
               {(['ALL', 'Area 1A', 'Area 2A', 'Area 1B', 'Area 2B'] as const).map((a) => (
                 <button
                   key={a}
@@ -1765,7 +1783,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  {a === 'ALL' ? '全部' : a}
+                  {a === 'ALL' ? (isEn ? 'All' : '全部') : a}
                 </button>
               ))}
             </div>
@@ -1775,7 +1793,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         {/* Zone filter */}
         {subTab !== 'stock' && subTab !== 'pipe' && (
         <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
-          <span className="shrink-0 text-[11px] font-bold text-slate-500">分區：</span>
+          <span className="shrink-0 text-[11px] font-bold text-slate-500">{isEn ? 'Zone:' : '分區：'}</span>
           {zones.map((z) => (
             <button
               key={z}
@@ -1787,7 +1805,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
-              {z === 'ALL' ? '全部' : z}
+              {z === 'ALL' ? (isEn ? 'All' : '全部') : z}
             </button>
           ))}
         </div>
@@ -1796,17 +1814,29 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         <div className="mt-1.5 flex flex-col gap-0.5 text-[11px] font-semibold text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <span>
             {subTab === 'stock'
-              ? `總表工字 ${stockItems.length} 支 · 含 Daily 即時黑油、樁咀及斬工字`
+              ? isEn
+                ? `Total H-pile stock ${stockItems.length} pcs · Synced with Daily QC & offcuts`
+                : `總表工字 ${stockItems.length} 支 · 含 Daily 即時黑油、樁咀及斬工字`
               : subTab === 'pipe'
-                ? `符合條件：${pipeComputed.filtered.length} / ${pipeComputed.total} 支 · 基準 ${pipePayload?.baselineDate || '2026-12-18'}${pipeComputed.upgradedCnt > 0 ? ` · Daily 即時升級 ${pipeComputed.upgradedCnt} 支` : ''}`
-                : `符合條件：${filteredPiles.length} 支 · 現正顯示 ${displayedPiles.length} 支`}
+                ? isEn
+                  ? `Showing ${pipeComputed.filtered.length} / ${pipeComputed.total} · Baseline ${pipePayload?.baselineDate || '2026-12-18'}${pipeComputed.upgradedCnt > 0 ? ` · Daily upgraded ${pipeComputed.upgradedCnt}` : ''}`
+                  : `符合條件：${pipeComputed.filtered.length} / ${pipeComputed.total} 支 · 基準 ${pipePayload?.baselineDate || '2026-12-18'}${pipeComputed.upgradedCnt > 0 ? ` · Daily 即時升級 ${pipeComputed.upgradedCnt} 支` : ''}`
+                : isEn
+                  ? `Matched: ${filteredPiles.length} · Showing ${displayedPiles.length}`
+                  : `符合條件：${filteredPiles.length} 支 · 現正顯示 ${displayedPiles.length} 支`}
           </span>
           <span>
             {subTab === 'stock'
-              ? '支援搜尋 Serial、爐號或樁號'
+              ? isEn
+                ? 'Search by Serial, Heat No., or Pile No.'
+                : '支援搜尋 Serial、爐號或樁號'
               : subTab === 'pipe'
-                ? '支援搜尋舊 CAD 別名 PPB7001 至 PPB7007 及 PPC4011'
-                : '點開任何樁號可檢視詳情及即時計深'}
+                ? isEn
+                  ? 'Search legacy CAD alias PPB7001–PPB7007 & PPC4011'
+                  : '支援搜尋舊 CAD 別名 PPB7001 至 PPB7007 及 PPC4011'
+                : isEn
+                  ? 'Tap any pile for details and live depth calculator'
+                  : '點開任何樁號可檢視詳情及即時計深'}
           </span>
         </div>
       </div>
@@ -1837,7 +1867,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         </div>
                       </div>
                       <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-extrabold ${PIPE_STATUS_BADGE_CLS[r.mergedStatus]}`}>
-                        {PIPE_STATUS_LABEL_ZH[r.mergedStatus]}
+                        {isEn ? r.mergedStatus : PIPE_STATUS_LABEL_ZH[r.mergedStatus]}
                       </span>
                     </div>
                     <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-50 p-2 font-mono text-[10.5px]">
@@ -1859,7 +1889,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         onClick={openPileMapFromGas}
                         className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
                       >
-                        地圖定位
+                        {isEn ? 'Locate on Map' : '地圖定位'}
                       </a>
                     </div>
                   </div>
@@ -1875,12 +1905,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         <th className="px-2 py-2.5">Area</th>
                         <th className="px-2 py-2.5">Wall / Sec</th>
                         <th className="px-2 py-2.5">Size</th>
-                        <th className="px-2 py-2.5">狀態</th>
+                        <th className="px-2 py-2.5">{isEn ? 'Status' : '狀態'}</th>
                         <th className="px-2 py-2.5 text-right">GL / Toe mPD</th>
                         <th className="px-2 py-2.5 text-right">Req. / Casing m</th>
                         <th className="px-2 py-2.5">Drill / Backfill</th>
                         <th className="px-2 py-2.5 text-right">Top / Toe mPD</th>
-                        <th className="px-2.5 py-2.5 text-right">定位</th>
+                        <th className="px-2.5 py-2.5 text-right">{isEn ? 'Map' : '定位'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1888,16 +1918,16 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
                           <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
                             <div>{r.id}</div>
-                            {r.cadAlias && <div className="font-sans text-[10px] font-bold text-sky-800">別名 {r.cadAlias}</div>}
+                            {r.cadAlias && <div className="font-sans text-[10px] font-bold text-sky-800">{isEn ? 'Alias' : '別名'} {r.cadAlias}</div>}
                           </td>
                           <td className="px-2 py-2 font-semibold text-slate-700">{r.area}</td>
                           <td className="px-2 py-2 font-mono text-[11px]">{r.wallType || '-'} / {r.section || '-'}</td>
                           <td className="px-2 py-2 font-mono text-[11px] text-slate-700">{r.size || '-'}</td>
                           <td className="px-2 py-2">
                             <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-extrabold ${PIPE_STATUS_BADGE_CLS[r.mergedStatus]}`}>
-                              {PIPE_STATUS_LABEL_ZH[r.mergedStatus]}
+                              {isEn ? r.mergedStatus : PIPE_STATUS_LABEL_ZH[r.mergedStatus]}
                             </span>
-                            {r.upgradedByDaily && <div className="mt-0.5 text-[10px] font-bold text-sky-700">Daily 升級</div>}
+                            {r.upgradedByDaily && <div className="mt-0.5 text-[10px] font-bold text-sky-700">{isEn ? 'Daily Upgraded' : 'Daily 升級'}</div>}
                           </td>
                           <td className="px-2 py-2 text-right font-mono text-[11px]">{r.designGl ?? '-'} / {r.minToe ?? '-'}</td>
                           <td className="px-2 py-2 text-right font-mono text-[11px]">{r.reqLen ?? '-'} / {r.totalCasingLen ?? '-'}</td>
@@ -1912,7 +1942,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               onClick={openPileMapFromGas}
                               className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
                             >
-                              地圖
+                              {isEn ? 'Map' : '地圖'}
                             </a>
                           </td>
                         </tr>
@@ -1929,14 +1959,14 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   onClick={() => setPipeVisibleCount((n) => n + 100)}
                   className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
                 >
-                  載入更多 — 尚餘 {remPipe} 支
+                  {isEn ? `Load More — ${remPipe} remaining` : `載入更多 — 尚餘 ${remPipe} 支`}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPipeVisibleCount(pipeComputed.filtered.length)}
                   className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-extrabold text-slate-700 hover:bg-slate-200 cursor-pointer"
                 >
-                  一次顯示全部
+                  {isEn ? 'Show All' : '一次顯示全部'}
                 </button>
               </div>
             )}
@@ -2316,7 +2346,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               onClick={openPileMapFromGas}
                               className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
                             >
-                              地圖
+                              {isEn ? 'Map' : '地圖'}
                             </a>
                           </td>
                         </tr>
@@ -2348,8 +2378,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
           >
             {subTab === 'stock'
-              ? `載入更多 — 尚餘 ${stockComputed.mergedStock.length - stockVisibleCount} 支`
-              : `載入更多 — 尚餘 ${filteredPiles.length - visibleCount} 支`}
+              ? isEn
+                ? `Load More — ${stockComputed.mergedStock.length - stockVisibleCount} remaining`
+                : `載入更多 — 尚餘 ${stockComputed.mergedStock.length - stockVisibleCount} 支`
+              : isEn
+                ? `Load More — ${filteredPiles.length - visibleCount} remaining`
+                : `載入更多 — 尚餘 ${filteredPiles.length - visibleCount} 支`}
           </button>
           <button
             type="button"
@@ -2359,7 +2393,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             }}
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-extrabold text-slate-700 hover:bg-slate-200 cursor-pointer"
           >
-            一次顯示全部
+            {isEn ? 'Show All' : '一次顯示全部'}
           </button>
         </div>
       )}
