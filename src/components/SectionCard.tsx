@@ -972,8 +972,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                       <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
                         {section === 'driven' && validation.categoryBadge === 'Refusal 預鑽樁'
                           ? 'Refusal · 底節 S1 必用有樁咀'
-                          : section === 'driven' && validation.categoryBadge === 'Pilot Pre-bore'
-                            ? 'Pilot N-200 · 必用無樁咀'
+                          : section === 'driven' && validation.categoryBadge === 'N200 Pre-bore'
+                            ? 'N200 · 必用無樁咀'
                             : validation.categoryBadge}
                       </span>
                     )}

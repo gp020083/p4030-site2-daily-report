@@ -3,12 +3,21 @@ import { Check } from 'pulsoicon-react/icons/check';
 import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
 import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
 import { Copy } from 'pulsoicon-react/icons/copy';
+import { FileText } from 'pulsoicon-react/icons/file-text';
 import { Layers } from 'pulsoicon-react/icons/layers';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { Search } from 'pulsoicon-react/icons/search';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import type { CutHPileEntry, DailyReportState, HPileStockItem, HistoryRecord } from '../types';
+import {
+  loadPileRecordsLinks,
+  type PileRecordLinkGroup,
+  type PileRecordLinkItem,
+  type PileRecordsLinksPayload,
+  type SiteDocsManifest,
+} from '../utils/docsManifest';
 import { formatCutEntryParts } from '../utils/formatter';
+import { getPileMapUrl, openPileMapFromGas, resolveDocAssetUrl } from '../utils/gasApi';
 import { parseGlNumeric } from '../utils/settingOutParser';
 import { getRowDrivenSections, isSampleStockItem, normalizeSerial } from '../utils/hpileStock';
 
@@ -199,16 +208,22 @@ function fmtDepthRange(di: DailySyncInfo | null): string {
   return `${f || '-'}m 至 ${t || '-'}m`;
 }
 
-function getPileMapUrl(pileId: string): string {
-  const isGh = typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
-  const base = isGh ? './pile-map.html' : 'https://p4030-site2-pile-map-public.vercel.app';
-  return `${base}?pile=${encodeURIComponent(pileId)}`;
+function isN200Category(pbCat?: string | null): boolean {
+  return /n\s*>=?\s*200|n-?200|pilot/i.test(String(pbCat || ''));
+}
+
+function formatPbCatLabel(pbCat?: string | null): string {
+  const s = String(pbCat || '').trim();
+  if (!s) return '無須預鑽';
+  return isN200Category(s) ? 'N200' : 'Refusal';
 }
 
 interface ScheduleHubProps {
   currentDraft: DailyReportState;
   history: HistoryRecord[];
   stockItems?: HPileStockItem[];
+  docsManifest?: SiteDocsManifest | null;
+  onOpenDocsLibrary?: () => void;
   initialSubTab?: ScheduleSubTab;
   onSubTabChange?: (sub: ScheduleSubTab) => void;
   onShowToast: (msg: string) => void;
@@ -220,6 +235,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   currentDraft,
   history,
   stockItems = [],
+  docsManifest = null,
+  onOpenDocsLibrary,
   initialSubTab = 'prebore',
   onSubTabChange,
   onShowToast,
@@ -233,6 +250,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [pbFilter, setPbFilter] = useState<'all' | 'refusal' | 'pilot' | 'pending' | 'done'>('all');
   const [abFilter, setAbFilter] = useState<'records' | 'pending_sync' | 'pb_done' | 'driving' | 'preset' | 'final' | 'all'>('records');
   const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'used' | 'bitumen' | 'shoe' | 'offcut' | 'sample' | 'conflict'>('all');
+  const [stockPrefix, setStockPrefix] = useState<'all' | 'B' | 'A'>('all');
+  const [stockSort, setStockSort] = useState<'B_FIRST' | 'A_FIRST'>('B_FIRST');
+  const [recordLinks, setRecordLinks] = useState<PileRecordsLinksPayload | null>(null);
+  const [expandedLinkBadge, setExpandedLinkBadge] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'table' : 'cards'
   );
@@ -251,7 +272,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   useEffect(() => {
     setStockVisibleCount(100);
     setVisibleCount(PAGE_BATCH);
-  }, [search, stockFilter, subTab, zoneFilter, pbFilter, abFilter]);
+  }, [search, stockFilter, stockPrefix, stockSort, subTab, zoneFilter, pbFilter, abFilter]);
+
+  useEffect(() => {
+    void loadPileRecordsLinks(false).then((data) => {
+      if (data) setRecordLinks(data);
+    });
+  }, []);
 
   const stockComputed = useMemo(() => {
     const q = search.trim().toUpperCase();
@@ -259,6 +286,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     const dailyBbMap = new Map<string, string>();
     const dailyShoeMap = new Map<string, string>();
     const dailyCutList: Array<{ date: string; entry: CutHPileEntry }> = [];
+    const seenCutKeys = new Set<string>();
     const scanRep = (rep: DailyReportState | undefined) => {
       if (!rep) return;
       const dt = String(rep.date || '');
@@ -281,6 +309,9 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       }
       for (const c of rep.cutHPileRows || []) {
         if (c.parentSerial || c.newSerial) {
+          const dedupeKey = `${dt}|${normalizeSerial(c.parentSerial)}|${normalizeSerial(c.newSerial)}|${String(c.cutLenM ?? '').trim()}`;
+          if (seenCutKeys.has(dedupeKey)) continue;
+          seenCutKeys.add(dedupeKey);
           dailyCutList.push({ date: dt, entry: c });
         }
       }
@@ -290,8 +321,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
 
     let conflictCount = 0;
     let sampleCount = 0;
+    let bCount = 0;
+    let aCount = 0;
     for (const it of stockItems) {
       const ser = normalizeSerial(it.serial);
+      if (ser.startsWith('B')) bCount += 1;
+      else if (ser.startsWith('A')) aCount += 1;
       const hasBb = Boolean(it.bitumenDate || dailyBbMap.get(ser));
       const hasShoe = Boolean(it.shoeWeldDate || it.shoe.toUpperCase() === 'Y' || dailyShoeMap.get(ser));
       if (hasBb && hasShoe) conflictCount += 1;
@@ -300,6 +335,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
 
     const mergedStock = stockItems.filter((it) => {
       const ser = normalizeSerial(it.serial);
+      if (stockPrefix === 'B' && !ser.startsWith('B')) return false;
+      if (stockPrefix === 'A' && !ser.startsWith('A')) return false;
       const usedPile = it.pileNo || dailyUsedMap.get(ser) || '';
       const bbVal = it.bitumenDate || dailyBbMap.get(ser) || '';
       const shoeVal = it.shoeWeldDate || (it.shoe.toUpperCase() === 'Y' ? 'Y' : '') || dailyShoeMap.get(ser) || '';
@@ -319,8 +356,22 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       }
       return true;
     });
-    return { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock, conflictCount, sampleCount };
-  }, [stockItems, history, currentDraft, search, stockFilter]);
+
+    mergedStock.sort((x, y) => {
+      const sx = normalizeSerial(x.serial);
+      const sy = normalizeSerial(y.serial);
+      const rank = (s: string) => {
+        if (stockSort === 'B_FIRST') return s.startsWith('B') ? 0 : s.startsWith('A') ? 1 : 2;
+        return s.startsWith('A') ? 0 : s.startsWith('B') ? 1 : 2;
+      };
+      const rx = rank(sx);
+      const ry = rank(sy);
+      if (rx !== ry) return rx - ry;
+      return sx.localeCompare(sy, 'en', { numeric: true });
+    });
+
+    return { dailyUsedMap, dailyBbMap, dailyShoeMap, dailyCutList, mergedStock, conflictCount, sampleCount, bCount, aCount };
+  }, [stockItems, history, currentDraft, search, stockFilter, stockPrefix, stockSort]);
 
   const loadSchedules = async (force = false) => {
     if (cachedPayload && !force) {
@@ -752,8 +803,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const kpi = useMemo(() => {
     const total = mergedPiles.length;
     const pbAll = mergedPiles.filter((p) => Boolean(p.pbCat));
-    const pbRefusal = pbAll.filter((p) => !p.pbCat?.includes('Pilot'));
-    const pbPilot = pbAll.filter((p) => p.pbCat?.includes('Pilot'));
+    const pbRefusal = pbAll.filter((p) => !isN200Category(p.pbCat));
+    const pbN200 = pbAll.filter((p) => isN200Category(p.pbCat));
     const pbDone = mergedPiles.filter(
       (p) =>
         Boolean(p.pbDone) ||
@@ -764,7 +815,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     const asBuiltCnt = mergedPiles.filter((p) => p.hasSummaryAsBuilt || Boolean(p.dailyInfo)).length;
     const pendingSyncCnt = mergedPiles.filter((p) => p.isDailyPendingSync).length;
     const finalSetCnt = mergedPiles.filter((p) => p.mergedStatus === 'Final Set Completed').length;
-    return { total, pbTotal: pbAll.length, pbRefusal: pbRefusal.length, pbPilot: pbPilot.length, pbDone, asBuiltCnt, pendingSyncCnt, finalSetCnt };
+    return { total, pbTotal: pbAll.length, pbRefusal: pbRefusal.length, pbN200: pbN200.length, pbDone, asBuiltCnt, pendingSyncCnt, finalSetCnt };
   }, [mergedPiles]);
 
   const filteredPiles = useMemo(() => {
@@ -779,8 +830,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           p.mergedStatus === 'Prebore Completed' ||
           statusOrd(p.mergedStatus) >= statusOrd('Driven H Setting Out Inspection Completed') ||
           Boolean(p.dailyInfo?.hasPreboreCompleted);
-        if (pbFilter === 'refusal' && p.pbCat.includes('Pilot')) return false;
-        if (pbFilter === 'pilot' && !p.pbCat.includes('Pilot')) return false;
+        if (pbFilter === 'refusal' && isN200Category(p.pbCat)) return false;
+        if (pbFilter === 'pilot' && !isN200Category(p.pbCat)) return false;
         if (pbFilter === 'done' && !isDone) return false;
         if (pbFilter === 'pending' && isDone) return false;
       } else if (subTab === 'asbuilt') {
@@ -849,7 +900,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       p.id,
       `Zone ${p.zone || '-'}`,
       p.mergedStatus,
-      p.pbCat ? `PB ${p.pbCat.includes('Pilot') ? 'Pilot N-200' : 'Refusal'} 目標底 ${p.pbTent ?? '-'} mPD` : '無須 Pre-bore',
+      p.pbCat ? `PB ${formatPbCatLabel(p.pbCat)} 目標底 ${p.pbTent ?? '-'} mPD` : '無須 Pre-bore',
       p.actLen !== null && p.actLen !== undefined ? `實打 ${p.actLen}m` : `預估 ${p.estLen ?? '-'}m`,
     ];
     if (p.dailyInfo) {
@@ -880,6 +931,136 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${sty.bg} ${sty.text} ${sty.border}`}>
         {sty.label}
       </span>
+    );
+  };
+
+  const getPileLinks = (pileId: string): PileRecordLinkGroup | null => {
+    const pid = normPileId(pileId);
+    return recordLinks?.piles?.[pid] || null;
+  };
+
+  const renderRecordLinkBadges = (pileId: string, stopPropagation = false) => {
+    const grp = getPileLinks(pileId);
+    if (!grp) return null;
+    const kinds: Array<{ key: keyof PileRecordLinkGroup; short: string; full: string; cls: string }> = [
+      { key: 'bc', short: 'BC', full: 'Blow Count', cls: 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' },
+      { key: 'pfs', short: 'Pre-Set', full: 'Pre-Final Set', cls: 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100' },
+      { key: 'fs', short: 'Final', full: 'Final Set', cls: 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100' },
+      { key: 'pda', short: 'PDA', full: 'PDA Set', cls: 'border-purple-300 bg-purple-50 text-purple-900 hover:bg-purple-100' },
+    ];
+    const active = kinds.filter((k) => Array.isArray(grp[k.key]) && (grp[k.key] as PileRecordLinkItem[]).length > 0);
+    if (active.length === 0) return null;
+    return (
+      <div
+        className="flex flex-wrap items-center gap-1"
+        onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
+      >
+        {active.map((k) => {
+          const arr = grp[k.key] as PileRecordLinkItem[];
+          if (arr.length === 1) {
+            return (
+              <a
+                key={k.key}
+                href={arr[0].url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`${k.full} · ${arr[0].name}`}
+                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-extrabold transition ${k.cls}`}
+              >
+                {k.short}
+              </a>
+            );
+          }
+          const badgeKey = `${normPileId(pileId)}:${k.key}`;
+          const openNow = expandedLinkBadge === badgeKey;
+          return (
+            <button
+              key={k.key}
+              type="button"
+              onClick={() => setExpandedLinkBadge(openNow ? null : badgeKey)}
+              className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-extrabold transition cursor-pointer ${k.cls}`}
+            >
+              {k.short} {arr.length}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderExpandedBadgeList = (pileId: string) => {
+    const pid = normPileId(pileId);
+    if (!expandedLinkBadge || !expandedLinkBadge.startsWith(`${pid}:`)) return null;
+    const key = expandedLinkBadge.split(':')[1] as keyof PileRecordLinkGroup;
+    const arr = getPileLinks(pileId)?.[key];
+    if (!Array.isArray(arr) || arr.length <= 1) return null;
+    return (
+      <div
+        className="mt-1.5 flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white p-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {arr.map((it) => (
+          <a
+            key={it.id}
+            href={it.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10.5px] font-bold text-sky-900 hover:bg-sky-100"
+          >
+            <FileText className="h-3 w-3" />
+            <span>{it.label || it.name}</span>
+          </a>
+        ))}
+      </div>
+    );
+  };
+
+  const renderExpandedDriveLinksCard = (pileId: string) => {
+    const grp = getPileLinks(pileId);
+    if (!grp) return null;
+    const kinds: Array<{ key: keyof PileRecordLinkGroup; label: string; cls: string }> = [
+      { key: 'bc', label: 'Blow Count', cls: 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' },
+      { key: 'pfs', label: 'Pre-Final Set', cls: 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100' },
+      { key: 'fs', label: 'Final Set', cls: 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100' },
+      { key: 'pda', label: 'PDA Set', cls: 'border-purple-300 bg-purple-50 text-purple-900 hover:bg-purple-100' },
+    ];
+    const sections = kinds
+      .map((k) => ({ ...k, items: Array.isArray(grp[k.key]) ? (grp[k.key] as PileRecordLinkItem[]) : [] }))
+      .filter((k) => k.items.length > 0);
+    if (sections.length === 0) return null;
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="font-extrabold text-amber-950">Google Drive 原始紀錄 PDF</div>
+          {recordLinks?.generatedAtHkt && (
+            <span className="text-[10.5px] font-semibold text-amber-800">{recordLinks.generatedAtHkt}</span>
+          )}
+        </div>
+        <div className="space-y-2">
+          {sections.map((sec) => (
+            <div key={sec.key}>
+              <div className="mb-1 text-[10.5px] font-extrabold text-slate-600">
+                {sec.label} · {sec.items.length} 份
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {sec.items.map((it) => (
+                  <a
+                    key={it.id}
+                    href={it.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={it.name}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${sec.cls}`}
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0" />
+                    <span>{it.label || it.name}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     );
   };
 
@@ -1000,6 +1181,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         </div>
       )}
 
+      {renderExpandedDriveLinksCard(p.id)}
+
+      {renderExpandedDriveLinksCard(p.id)}
+
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <div className="mb-1.5 font-extrabold text-slate-900">設計資料與座標</div>
@@ -1051,7 +1236,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <div className="mb-1.5 font-extrabold text-slate-900">預鑽及收鎚紀錄</div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px]">
-            <span className="text-slate-500">Pre-bore 類別</span><span>{p.pbCat ? (p.pbCat.includes('Pilot') ? 'Pilot N-200' : 'Refusal') : '無須預鑽'}</span>
+            <span className="text-slate-500">Pre-bore 類別</span><span>{formatPbCatLabel(p.pbCat)}</span>
             <span className="text-slate-500">目標底標高</span><span>{fmtNum(p.pbTent)} mPD</span>
             <span className="text-slate-500">實鑽底標高</span><span>{fmtNum(p.pbAct)} mPD</span>
             <span className="text-slate-500">Rockhead / 入岩</span><span>{fmtNum(p.rockhead)} / {fmtNum(p.rockLen)} m</span>
@@ -1110,8 +1295,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <a
           href={getPileMapUrl(p.id)}
-          target="_blank"
-          rel="noopener noreferrer"
+          onClick={openPileMapFromGas}
           className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
         >
           <Layers className="h-3.5 w-3.5 text-sky-300" />
@@ -1166,7 +1350,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-3 shadow-2xs">
           <div className="text-[11px] font-semibold text-violet-800">Pre-boring 完成 / 總數</div>
           <div className="mt-0.5 tabular-nums text-xl font-extrabold text-violet-950">{kpi.pbDone} / {kpi.pbTotal}</div>
-          <div className="mt-0.5 text-[10.5px] font-medium text-violet-700">Refusal {kpi.pbRefusal} · Pilot {kpi.pbPilot}</div>
+          <div className="mt-0.5 text-[10.5px] font-medium text-violet-700">Refusal {kpi.pbRefusal} · N200 {kpi.pbN200}</div>
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 shadow-2xs">
           <div className="text-[11px] font-semibold text-emerald-800">As-built 有紀錄樁</div>
@@ -1257,6 +1441,65 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           </div>
         </div>
 
+        {/* Official PDF Quick Open Bar */}
+        {subTab === 'piling' && docsManifest && docsManifest.pilingSchedules.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-950">
+              <FileText className="h-3.5 w-3.5 text-sky-700" />
+              正式 Piling Schedule PDF：
+            </span>
+            {docsManifest.pilingSchedules.map((d) => (
+              <a
+                key={d.id}
+                href={resolveDocAssetUrl(d.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100"
+              >
+                {d.zone} {d.issueNo} · {d.date}
+              </a>
+            ))}
+            {onOpenDocsLibrary && (
+              <button
+                type="button"
+                onClick={onOpenDocsLibrary}
+                className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                全部單張 Sht 1-8
+              </button>
+            )}
+          </div>
+        )}
+
+        {subTab === 'prebore' && docsManifest && docsManifest.preboreSchedules.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-950">
+              <FileText className="h-3.5 w-3.5 text-amber-700" />
+              正式 Pre-boring Schedule PDF：
+            </span>
+            {docsManifest.preboreSchedules.map((d) => (
+              <a
+                key={d.id}
+                href={resolveDocAssetUrl(d.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+              >
+                {d.zone} {d.rev} · {d.date}
+              </a>
+            ))}
+            {onOpenDocsLibrary && (
+              <button
+                type="button"
+                onClick={onOpenDocsLibrary}
+                className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                瀏覽圖紙庫
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Sub-tab filters */}
         {subTab === 'prebore' && (
           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1264,7 +1507,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               [
                 { k: 'all', label: '全部預鑽' },
                 { k: 'refusal', label: 'Refusal' },
-                { k: 'pilot', label: 'Pilot N-200' },
+                { k: 'pilot', label: 'N200' },
                 { k: 'pending', label: '未完成' },
                 { k: 'done', label: '已完成' },
               ] as const
@@ -1315,7 +1558,42 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         )}
 
         {subTab === 'stock' && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500">Serial 字頭：</span>
+              {(
+                [
+                  { k: 'all', label: `全部字頭 ${stockItems.length}` },
+                  { k: 'B', label: `B 字頭 · Site 2 ${stockComputed.bCount}` },
+                  { k: 'A', label: `A 字頭 ${stockComputed.aCount}` },
+                ] as const
+              ).map((pf) => (
+                <button
+                  key={pf.k}
+                  type="button"
+                  onClick={() => setStockPrefix(pf.k)}
+                  className={`rounded-full border px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
+                    stockPrefix === pf.k
+                      ? pf.k === 'B'
+                        ? 'border-sky-700 bg-sky-700 text-white'
+                        : 'border-slate-900 bg-slate-900 text-white'
+                      : pf.k === 'B'
+                        ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {pf.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setStockSort((s) => (s === 'B_FIRST' ? 'A_FIRST' : 'B_FIRST'))}
+                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#D8D4CA] bg-white px-3 py-1 text-xs font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                {stockSort === 'B_FIRST' ? '排序：B 字頭優先' : '排序：A 字頭優先'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
             {(
               [
                 { k: 'all', label: '全部工字' },
@@ -1360,6 +1638,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 QC 衝突 {stockComputed.conflictCount}
               </button>
             )}
+            </div>
           </div>
         )}
 
@@ -1522,7 +1801,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           ) : (
             displayedPiles.map((p) => {
               const isOpen = expandedId === p.id;
-              const isPilot = Boolean(p.pbCat?.includes('Pilot'));
+              const isN200 = isN200Category(p.pbCat);
               return (
                 <div key={p.id} className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
                   <button
@@ -1543,8 +1822,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-xs">
                           <div>
                             <div className="text-[10px] font-sans font-semibold text-slate-500">類別</div>
-                            <div className={`font-bold ${isPilot ? 'text-amber-700' : 'text-violet-700'}`}>
-                              {isPilot ? 'Pilot N-200' : 'Refusal'}
+                            <div className={`font-bold ${isN200 ? 'text-amber-700' : 'text-violet-700'}`}>
+                              {formatPbCatLabel(p.pbCat)}
                             </div>
                           </div>
                           <div>
@@ -1603,6 +1882,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       )}
 
                       {renderSourceBadges(p)}
+                      {subTab === 'asbuilt' && (
+                        <>
+                          {renderRecordLinkBadges(p.id, true)}
+                          {renderExpandedBadgeList(p.id)}
+                        </>
+                      )}
                     </div>
 
                     <div className="mt-1 shrink-0 rounded-lg bg-slate-100 p-1.5 text-slate-600">
@@ -1655,6 +1940,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       <th className="px-2.5 py-2.5 text-right">實鑽底 mPD</th>
                       <th className="px-2.5 py-2.5">節數 Serial</th>
                       <th className="px-2.5 py-2.5">Pre-Set / Final Set</th>
+                      <th className="px-2.5 py-2.5">紀錄連結</th>
                       <th className="px-2.5 py-2.5">最新 Daily</th>
                     </>
                   )}
@@ -1664,7 +1950,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <tbody>
                 {displayedPiles.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="px-4 py-10 text-center text-sm font-semibold text-slate-500">
+                    <td colSpan={13} className="px-4 py-10 text-center text-sm font-semibold text-slate-500">
                       找不到符合條件的樁號紀錄
                     </td>
                   </tr>
@@ -1693,7 +1979,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                           {subTab === 'prebore' && (
                             <>
                               <td className="px-2.5 py-2 font-bold text-slate-800">
-                                {p.pbCat?.includes('Pilot') ? 'Pilot N-200' : 'Refusal'}
+                                {formatPbCatLabel(p.pbCat)}
                               </td>
                               <td className="px-2.5 py-2 text-right font-mono">{fmtNum(p.dailyInfo?.measuredGl ?? p.gl)}</td>
                               <td className="px-2.5 py-2 text-right font-mono font-bold text-violet-900">{fmtNum(p.pbTent)}</td>
@@ -1710,7 +1996,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               <td className="px-2.5 py-2 text-right font-mono font-bold">{fmtNum(p.estLen)}</td>
                               <td className="px-2.5 py-2 font-mono">{p.shoe || 'N'}</td>
                               <td className="px-2.5 py-2 font-bold text-violet-800">
-                                {p.pbCat ? (p.pbCat.includes('Pilot') ? 'Pilot' : 'Refusal') : '-'}
+                                {p.pbCat ? formatPbCatLabel(p.pbCat) : '-'}
                               </td>
                             </>
                           )}
@@ -1747,6 +2033,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               <td className="px-2.5 py-2 text-right font-mono font-bold text-violet-800">{fmtNum(p.pbAct)}</td>
                               <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{secTxt}</td>
                               <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">{setTxt}</td>
+                              <td className="px-2.5 py-2">
+                                {renderRecordLinkBadges(p.id, true) || <span className="text-slate-400">-</span>}
+                                {renderExpandedBadgeList(p.id)}
+                              </td>
                               <td className="px-2.5 py-2 font-mono text-[11px] text-sky-800">
                                 {p.dailyInfo ? `${p.dailyInfo.date} ${p.dailyInfo.machine || ''}` : '-'}
                               </td>
@@ -1755,8 +2045,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                           <td className="px-2.5 py-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <a
                               href={getPileMapUrl(p.id)}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              onClick={openPileMapFromGas}
                               className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
                             >
                               地圖
@@ -1765,7 +2054,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         </tr>
                         {isOpen && (
                           <tr>
-                            <td colSpan={12} className="p-0">
+                            <td colSpan={13} className="p-0">
                               {renderExpandedDetails(p)}
                             </td>
                           </tr>

@@ -6,8 +6,12 @@ import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
 import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
 import { Cloud } from 'pulsoicon-react/icons/cloud';
 import { Copy } from 'pulsoicon-react/icons/copy';
+import { Eye } from 'pulsoicon-react/icons/eye';
+import { FileText } from 'pulsoicon-react/icons/file-text';
 import { Hammer } from 'pulsoicon-react/icons/hammer';
 import { Layers } from 'pulsoicon-react/icons/layers';
+import { LayoutGrid } from 'pulsoicon-react/icons/layout-grid';
+import { Map as MapIcon } from 'pulsoicon-react/icons/map';
 import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { RotateCcwClock } from 'pulsoicon-react/icons/rotate-ccw-clock';
@@ -18,9 +22,12 @@ import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
 import { Sparkles } from 'pulsoicon-react/icons/sparkles';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import { Upload } from 'pulsoicon-react/icons/upload';
+import { DocsLibraryPanel } from './components/DocsLibraryPanel';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { PlantCountCard } from './components/PlantCountCard';
+import { PortalHome } from './components/PortalHome';
+import { ReadOnlyDailyViewer } from './components/ReadOnlyDailyViewer';
 import { ScheduleHub } from './components/ScheduleHub';
 import type { ScheduleSubTab } from './components/ScheduleHub';
 import { HPileQcCutCard } from './components/HPileQcCutCard';
@@ -62,7 +69,8 @@ import {
   formatWhatsAppReport,
 } from './utils/formatter';
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
-import { apiFetch, openPileMapFromGas } from './utils/gasApi';
+import { loadDocsManifest, type SiteDocsManifest } from './utils/docsManifest';
+import { apiFetch, getPileMapUrl, isReadOnlyPortalHost, openPileMapFromGas } from './utils/gasApi';
 
 const DRAFT_KEY = 'p4030_s2_draft_v4';
 const LEGACY_DRAFT_KEYS = ['p4030_s2_draft_v3', 'p4030_s2_draft_v2'];
@@ -369,7 +377,9 @@ function renderWhatsAppFormattedText(raw: string): React.ReactNode {
 }
 
 export function App() {
+  const isReadOnly = useMemo(() => isReadOnlyPortalHost(), []);
   const [state, setState] = useState<DailyReportState>(() => {
+    if (isReadOnlyPortalHost()) return createEmptyState(DEFAULT_BASELINES);
     try {
       const saved = localStorage.getItem(DRAFT_KEY);
       if (saved) {
@@ -392,6 +402,7 @@ export function App() {
   });
 
   const [history, setHistory] = useState<HistoryRecord[]>(() => {
+    if (isReadOnlyPortalHost()) return [];
     try {
       const saved = localStorage.getItem(HISTORY_KEY);
       if (saved) return JSON.parse(saved) as HistoryRecord[];
@@ -424,14 +435,26 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyFocusSearch, setHistoryFocusSearch] = useState(false);
-  const [mainTab, setMainTab] = useState<'daily' | 'schedule'>(() => {
+  const [mainTab, setMainTab] = useState<'home' | 'daily' | 'schedule' | 'docs'>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('tab');
-      return p === 'schedule' ? 'schedule' : 'daily';
+      if (p === 'daily' || p === 'schedule' || p === 'docs' || p === 'home') return p;
     } catch {
-      return 'daily';
+      // ignore
     }
+    return 'home';
   });
+  const [docsManifest, setDocsManifest] = useState<SiteDocsManifest | null>(null);
+  const [docsLoading, setDocsLoading] = useState<boolean>(false);
+  const refreshDocs = useCallback(async (force = false) => {
+    setDocsLoading(true);
+    const data = await loadDocsManifest(force);
+    if (data) setDocsManifest(data);
+    setDocsLoading(false);
+  }, [isReadOnly]);
+  useEffect(() => {
+    void refreshDocs(false);
+  }, [refreshDocs]);
   const [scheduleSubTab, setScheduleSubTab] = useState<ScheduleSubTab>(() => {
     try {
       const s = new URLSearchParams(window.location.search).get('sub');
@@ -453,7 +476,7 @@ export function App() {
     void loadScheduleSectionsMap(false).then((secMap) => {
       if (Object.keys(secMap).length > 0) setScheduleSectionsMap(secMap);
     });
-  }, []);
+  }, [isReadOnly]);
   const [bcGeneratedAtHkt, setBcGeneratedAtHkt] = useState<string>('');
   const [loadingBcSuggestions, setLoadingBcSuggestions] = useState(false);
   const [handledBcIds, setHandledBcIds] = useState<string[]>(() => {
@@ -474,6 +497,9 @@ export function App() {
       if (mainTab === 'schedule') {
         url.searchParams.set('tab', 'schedule');
         url.searchParams.set('sub', scheduleSubTab);
+      } else if (mainTab === 'daily' || mainTab === 'docs') {
+        url.searchParams.set('tab', mainTab);
+        url.searchParams.delete('sub');
       } else {
         url.searchParams.delete('tab');
         url.searchParams.delete('sub');
@@ -506,7 +532,7 @@ export function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [isReadOnly]);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [fontScale, setFontScale] = useState<FontScaleMode>(() => {
@@ -557,43 +583,47 @@ export function App() {
   });
 
   useEffect(() => {
+    if (isReadOnly) return;
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
     } catch {
       // ignore storage quota errors
     }
-  }, [state]);
+  }, [isReadOnly, state]);
 
   useEffect(() => {
+    if (isReadOnly) return;
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
     } catch {
       // ignore storage quota errors
     }
-  }, [history]);
+  }, [history, isReadOnly]);
 
   useEffect(() => {
+    if (isReadOnly) return;
     try {
       localStorage.setItem(CUSTOM_MACHINES_KEY, JSON.stringify(customMachines));
     } catch {
       // ignore storage quota errors
     }
-  }, [customMachines]);
+  }, [customMachines, isReadOnly]);
 
   useEffect(() => {
+    if (isReadOnly) return;
     try {
       localStorage.setItem(CUSTOM_PLANT_CATALOG_KEY, JSON.stringify(customPlantCatalog));
     } catch {
       // ignore storage quota errors
     }
-  }, [customPlantCatalog]);
+  }, [customPlantCatalog, isReadOnly]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
     }, 3200);
-  }, []);
+  }, [isReadOnly]);
 
   const registerCustomMachine = useCallback(
     (section: SectionKey, rawMachine: string, silent = false) => {
@@ -699,7 +729,7 @@ export function App() {
         return changed ? next : prev;
       });
     }
-  }, []);
+  }, [isReadOnly]);
 
   const registerCustomPlantCategory = useCallback(
     (rawCategory: string) => {
@@ -760,7 +790,7 @@ export function App() {
       }
       return copy;
     });
-  }, []);
+  }, [isReadOnly]);
 
   const effectiveMachines = useMemo(() => {
     const merge = (sec: SectionKey) => Array.from(new Set([...MACHINE_PRESETS[sec], ...customMachines[sec]]));
@@ -803,17 +833,19 @@ export function App() {
         : undefined;
       const normalizedMachines =
         remote.customMachines !== undefined ? normalizeCustomMachines(remote.customMachines) : undefined;
-      try {
-        localStorage.setItem(UPDATED_AT_KEY, String(remote.updatedAt));
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(normalizedDraft));
-        if (normalizedHistory) {
-          localStorage.setItem(HISTORY_KEY, JSON.stringify(normalizedHistory));
+      if (!isReadOnly) {
+        try {
+          localStorage.setItem(UPDATED_AT_KEY, String(remote.updatedAt));
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(normalizedDraft));
+          if (normalizedHistory) {
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(normalizedHistory));
+          }
+          if (normalizedMachines) {
+            localStorage.setItem(CUSTOM_MACHINES_KEY, JSON.stringify(normalizedMachines));
+          }
+        } catch {
+          // ignore storage quota errors
         }
-        if (normalizedMachines) {
-          localStorage.setItem(CUSTOM_MACHINES_KEY, JSON.stringify(normalizedMachines));
-        }
-      } catch {
-        // ignore storage quota errors
       }
       setState(normalizedDraft);
       if (normalizedHistory) {
@@ -847,6 +879,7 @@ export function App() {
       customMachinesToSave: CustomMachinesMap,
       force = false
     ) => {
+      if (isReadOnly) return;
       pushingRef.current = true;
       setCloudStatus('syncing');
       const mutationTs = localUpdatedAtRef.current || Date.now();
@@ -901,7 +934,7 @@ export function App() {
         pushingRef.current = false;
       }
     },
-    [applyRemoteSnapshot, showToast]
+    [applyRemoteSnapshot, isReadOnly, showToast]
   );
 
   const hasReportData = useCallback((draft: DailyReportState, hist: HistoryRecord[]) => {
@@ -921,9 +954,10 @@ export function App() {
         String(draft.remarks || '').trim() ||
         String(draft.pipeBackfillPiles || '').trim()
     );
-  }, []);
+  }, [isReadOnly]);
 
   const fetchBlowcountSuggestions = useCallback(async () => {
+    if (isReadOnly) return;
     setLoadingBcSuggestions(true);
     try {
       const res = await apiFetch('/api/blowcount-suggestions', { cache: 'no-store' });
@@ -940,7 +974,7 @@ export function App() {
     } finally {
       setLoadingBcSuggestions(false);
     }
-  }, []);
+  }, [isReadOnly]);
 
   const markBcHandled = useCallback((ids: string[]) => {
     if (!ids.length) return;
@@ -953,7 +987,7 @@ export function App() {
       }
       return next;
     });
-  }, []);
+  }, [isReadOnly]);
 
   const handleImportBcSuggestions = useCallback(
     (items: BlowcountSuggestion[]) => {
@@ -1056,7 +1090,7 @@ export function App() {
         const remote = json.data;
         if (!remote) {
           cloudReadyRef.current = true;
-          if (hasReportData(state, history)) {
+          if (!isReadOnly && hasReportData(state, history)) {
             const initTs = localUpdatedAtRef.current || Date.now();
             localUpdatedAtRef.current = initTs;
             await pushToCloud(state, history, customMachines, true);
@@ -1068,6 +1102,11 @@ export function App() {
         }
 
         cloudReadyRef.current = true;
+        if (isReadOnly) {
+          applyRemoteSnapshot(remote);
+          if (manual) showToast('已重新載入最新雲端唯讀資料');
+          return;
+        }
         const remoteHistLen = Array.isArray(remote.history) ? remote.history.length : 0;
         const remoteHasData = hasReportData(remote.draft, remote.history || []);
         const localHasData = hasReportData(state, history);
@@ -1100,7 +1139,7 @@ export function App() {
         if (manual) showToast('無法連線雲端同步服務');
       }
     },
-    [applyRemoteSnapshot, customMachines, fetchBlowcountSuggestions, hasReportData, history, pushToCloud, showToast, state]
+    [applyRemoteSnapshot, customMachines, fetchBlowcountSuggestions, hasReportData, history, isReadOnly, pushToCloud, showToast, state]
   );
 
   const pullRef = useRef(pullFromCloud);
@@ -1128,9 +1167,10 @@ export function App() {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [isReadOnly]);
 
   useEffect(() => {
+    if (isReadOnly) return;
     if (mountSkipRef.current) {
       mountSkipRef.current = false;
       return;
@@ -1148,7 +1188,7 @@ export function App() {
       void pushToCloud(state, history, customMachines, false);
     }, 2000);
     return () => window.clearTimeout(timer);
-  }, [state, history, customMachines, pushToCloud]);
+  }, [isReadOnly, state, history, customMachines, pushToCloud]);
 
   const syncFromCmt = useCallback(
     async (silent = false) => {
@@ -1188,10 +1228,12 @@ export function App() {
             if (sumJson.data.pileZones && Object.keys(sumJson.data.pileZones).length > 0) {
               setLiveZones((prevZones) => {
                 const merged = { ...prevZones, ...sumJson.data!.pileZones };
-                try {
-                  localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(merged));
-                } catch {
-                  // ignore storage quota errors
+                if (!isReadOnly) {
+                  try {
+                    localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(merged));
+                  } catch {
+                    // ignore storage quota errors
+                  }
                 }
                 return merged;
               });
@@ -1233,10 +1275,12 @@ export function App() {
           if (data.pileZones && Object.keys(data.pileZones).length > 0) {
             setLiveZones((prevZones) => {
               const merged = { ...prevZones, ...data.pileZones };
-              try {
-                localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(merged));
-              } catch {
-                // ignore storage quota errors
+              if (!isReadOnly) {
+                try {
+                  localStorage.setItem(ZONES_CACHE_KEY, JSON.stringify(merged));
+                } catch {
+                  // ignore storage quota errors
+                }
               }
               return merged;
             });
@@ -1258,7 +1302,7 @@ export function App() {
         setSyncingCmt(false);
       }
     },
-    [fetchBlowcountSuggestions, showToast]
+    [fetchBlowcountSuggestions, isReadOnly, showToast]
   );
 
   useEffect(() => {
@@ -1509,57 +1553,103 @@ export function App() {
 
       {/* Sticky Top Header */}
       <header className="border-b border-[#E2DFD7] bg-[#F6F5F0]/95 backdrop-blur lg:sticky lg:top-0 lg:z-30">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3.5 py-3 lg:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-sm">
-              <Hammer className="h-5 w-5" />
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 lg:px-6 lg:py-3">
+          <button
+            type="button"
+            onClick={() => setMainTab('home')}
+            className="flex items-center gap-2.5 text-left cursor-pointer"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-sm lg:h-10 lg:w-10">
+              <Hammer className="h-4 w-4 lg:h-5 lg:w-5" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-extrabold tracking-wider text-amber-900 lg:text-[10px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-900">
                   P4030 SITE 2
                 </span>
-                <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
-                  地盤每日進度 WhatsApp 生成器
+                {isReadOnly && (
+                  <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                    <Eye className="h-3 w-3" />
+                    唯讀查閱版
+                  </span>
+                )}
+                <h1 className="text-base font-extrabold tracking-tight text-slate-900 lg:text-lg">
+                  {isReadOnly ? '樟木頭工程資料入口' : '地盤工程入口及日報系統'}
                 </h1>
               </div>
-              <p className="text-xs text-slate-500 lg:text-[11px]">
-                自動計算生產與累計支數 · 支援 2,002 支樁號防錯校驗 · PC 與手機雲端同步
+              <p className="hidden text-[11px] text-slate-500 sm:block">
+                {isReadOnly
+                  ? '查閱每日進度日報、互動樁位地圖、總表與最新正式圖紙 PDF'
+                  : '整合 WhatsApp 日報、互動樁位地圖、總表查詢與最新正式圖紙 PDF'}
               </p>
             </div>
-          </div>
+          </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-[#D8D4CA] bg-white p-0.5 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
+            <nav className="inline-flex flex-wrap rounded-xl border border-[#D8D4CA] bg-white p-0.5 shadow-2xs">
               <button
                 type="button"
-                onClick={() => setMainTab('daily')}
-                className={`rounded-lg px-3 py-1.5 text-sm font-extrabold transition cursor-pointer lg:text-xs ${
-                  mainTab === 'daily'
+                onClick={() => setMainTab('home')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                  mainTab === 'home'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
-                日報編輯
+                <LayoutGrid className="h-3.5 w-3.5" />
+                主頁
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('daily')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                  mainTab === 'daily'
+                    ? 'bg-emerald-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                {isReadOnly ? '進度日報' : '日報編輯'}
               </button>
               <button
                 type="button"
                 onClick={() => setMainTab('schedule')}
-                className={`rounded-lg px-3 py-1.5 text-sm font-extrabold transition cursor-pointer lg:text-xs ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   mainTab === 'schedule'
                     ? 'bg-violet-700 text-white shadow-2xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
+                <Layers className="h-3.5 w-3.5" />
                 總表查詢
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => setMainTab('docs')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                  mainTab === 'docs'
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                圖紙 PDF
+              </button>
+              <a
+                href={getPileMapUrl()}
+                onClick={openPileMapFromGas}
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-sky-900 transition hover:bg-sky-50"
+              >
+                <MapIcon className="h-3.5 w-3.5 text-sky-700" />
+                樁位地圖
+              </a>
+            </nav>
 
             <button
               type="button"
               onClick={() => void pullFromCloud(true)}
-              title="點擊立即與雲端雙向同步 PC / 手機最新進度"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-bold shadow-2xs transition cursor-pointer lg:text-xs ${
+              title={isReadOnly ? '重新載入最新雲端唯讀資料' : '點擊立即與雲端雙向同步 PC 與手機最新進度'}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer ${
                 cloudStatus === 'synced'
                   ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
                   : cloudStatus === 'syncing'
@@ -1567,130 +1657,190 @@ export function App() {
                     : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
-              <Cloud className={`h-4 w-4 lg:h-3.5 lg:w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
-              {cloudStatus === 'syncing'
-                ? '雲端同步中'
-                : cloudStatus === 'synced'
-                  ? `已雲端同步${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
-                  : cloudStatus === 'offline'
-                    ? '離線本機模式'
-                    : '連線雲端同步'}
-            </button>
-
-            <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs lg:py-1.5 lg:text-xs">
-              <Calendar className="h-4 w-4 text-slate-500" />
-              <input
-                type="date"
-                value={state.date}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="bg-transparent text-sm font-bold text-slate-900 outline-none lg:text-xs"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
-            >
-              <Upload className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-              匯入舊報表
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer lg:text-xs"
-            >
-              <Sparkles className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-              23/11 範例
-            </button>
-
-            <a
-              href={
-                typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')
-                  ? './pile-map.html'
-                  : 'https://p4030-site2-pile-map-public.vercel.app'
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={openPileMapFromGas}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm font-bold text-white shadow-2xs transition hover:bg-slate-800 lg:text-xs"
-            >
-              <Layers className="h-4 w-4 text-sky-300 lg:h-3.5 lg:w-3.5" />
-              樁位狀態地圖
-            </a>
-
-            <button
-              type="button"
-              onClick={() => setSuggestionsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer lg:text-xs"
-            >
-              <span>數錘建議</span>
-              <span
-                className={`tabular-nums rounded-full px-1.5 py-0.5 text-xs font-extrabold lg:text-[10px] ${
-                  pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
-                }`}
-              >
-                {pendingBcCount}
+              <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
+              <span className="hidden sm:inline">
+                {cloudStatus === 'syncing'
+                  ? '同步中'
+                  : cloudStatus === 'synced'
+                    ? `已同步${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                    : cloudStatus === 'offline'
+                      ? '離線'
+                      : '連線中'}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryFocusSearch(true);
-                setHistoryOpen(true);
-              }}
-              title="搜尋紀錄，快捷鍵 Ctrl+K"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100 cursor-pointer lg:text-xs"
-            >
-              <Search className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-              搜尋紀錄
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setHistoryFocusSearch(false);
-                setHistoryOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
-            >
-              <RotateCcwClock className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-              歷史 · {history.length}
-            </button>
-
-            <button
-              type="button"
-              disabled={syncingCmt}
-              onClick={() => void syncFromCmt(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer lg:text-xs"
-            >
-              <RefreshCw className={`h-4 w-4 lg:h-3.5 lg:w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
-              {syncingCmt ? '同步中...' : '同步總表基準'}
             </button>
 
             <button
               type="button"
               onClick={cycleFontScale}
               title="切換版面字體大小"
-              className="inline-flex items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer lg:text-xs"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
             >
               字體：{fontScale === 'auto' ? '自動' : fontScale === 'large' ? '大' : '特大'}
             </button>
+
+            {!isReadOnly && mainTab === 'daily' && (
+              <>
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
+                  <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                  <input
+                    type="date"
+                    value={state.date}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className="bg-transparent text-xs font-bold text-slate-900 outline-none"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  匯入舊報表
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLoadSample}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  23/11 範例
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSuggestionsOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
+                >
+                  <span>數錘建議</span>
+                  <span
+                    className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
+                    }`}
+                  >
+                    {pendingBcCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFocusSearch(true);
+                    setHistoryOpen(true);
+                  }}
+                  title="搜尋紀錄，快捷鍵 Ctrl+K"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100 cursor-pointer"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  搜尋紀錄
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFocusSearch(false);
+                    setHistoryOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+                >
+                  <RotateCcwClock className="h-3.5 w-3.5" />
+                  歷史 · {history.length}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={syncingCmt}
+                  onClick={() => void syncFromCmt(false)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
+                  {syncingCmt ? '同步中...' : '同步總表基準'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-3.5 pt-4 lg:px-6 lg:pt-5">
-        {mainTab === 'schedule' ? (
+        {mainTab === 'home' ? (
+          <PortalHome
+            isReadOnly={isReadOnly}
+            currentDateLabel={formatDisplayDate(state.date)}
+            historyCount={history.length}
+            stockCount={stockItems.length}
+            cloudStatus={cloudStatus}
+            cloudSyncedAt={cloudSyncedAt}
+            stats={{
+              drivenFinalSetCum: stats.drivenFinalSetCum,
+              drivenTotal: state.baselines.drivenTotal,
+              preboreCompletedCum: stats.preboreCompletedCum,
+              preboreTotal: state.baselines.preboreTotal,
+              pipeWorkedCum: stats.pipeWorkedCum,
+              pipeTotal: state.baselines.pipeTotal,
+              todayDrivenM: stats.drivenMeters,
+              todayPreboreM: stats.preboreMeters,
+              todayPipeM: stats.pipeMeters,
+              todayTotalM: stats.totalMeters,
+              todayEntryCount:
+                state.drivenRows.length +
+                state.preboreRows.length +
+                state.pipeRows.length +
+                (state.settingOutRows?.length || 0) +
+                (state.splicingNdtRows?.length || 0) +
+                (state.bitumenBevelRows?.length || 0) +
+                (state.pileShoeRows?.length || 0) +
+                (state.cutHPileRows?.length || 0),
+              hasTodayDraft: hasDailyEntries(state),
+            }}
+            docsManifest={docsManifest}
+            onRefresh={() => {
+              void pullFromCloud(true);
+              void refreshDocs(true);
+            }}
+            onOpenDaily={() => setMainTab('daily')}
+            onOpenHistory={() => {
+              if (isReadOnly) {
+                setMainTab('daily');
+              } else {
+                setMainTab('daily');
+                setHistoryFocusSearch(false);
+                setHistoryOpen(true);
+              }
+            }}
+            onOpenSchedule={(sub) => {
+              setScheduleSubTab(sub);
+              setMainTab('schedule');
+            }}
+            onOpenDocs={() => setMainTab('docs')}
+          />
+        ) : mainTab === 'docs' ? (
+          <DocsLibraryPanel
+            manifest={docsManifest}
+            loading={docsLoading}
+            onRefresh={() => void refreshDocs(true)}
+          />
+        ) : mainTab === 'schedule' ? (
           <ScheduleHub
             currentDraft={state}
             history={history}
             stockItems={stockItems}
+            docsManifest={docsManifest}
+            onOpenDocsLibrary={() => setMainTab('docs')}
             initialSubTab={scheduleSubTab}
             onSubTabChange={setScheduleSubTab}
             onShowToast={showToast}
+          />
+        ) : isReadOnly ? (
+          <ReadOnlyDailyViewer
+            currentDraft={state}
+            history={history}
+            liveZones={liveZones}
+            cloudSyncedAt={cloudSyncedAt}
+            onRefresh={() => void pullFromCloud(true)}
+            renderFormattedText={renderWhatsAppFormattedText}
+            onCopied={showToast}
           />
         ) : (
         <>
@@ -1819,7 +1969,7 @@ export function App() {
             <SectionCard
               section="prebore"
               title={`${editorPreboreSecNo}. Pre-boring 預鑽孔`}
-              subtitle={`優先核對 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單 — ${PREBORE_REFUSAL_PILES.length} Refusal + ${PREBORE_PILOT_PILES.length} Pilot · 於終點隔離點選「完成」自動計數`}
+              subtitle={`優先核對 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單 — ${PREBORE_REFUSAL_PILES.length} Refusal + ${PREBORE_PILOT_PILES.length} N200 · 於終點隔離點選「完成」自動計數`}
               accentColor="orange"
               machines={effectiveMachines.prebore}
               customMachines={customMachines.prebore}
@@ -2259,7 +2409,7 @@ export function App() {
       </main>
 
       {/* Mobile Sticky Bottom Action Bar */}
-      {mainTab === 'daily' && (
+      {!isReadOnly && mainTab === 'daily' && (
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#DFDCD3] bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-slate-500">今日總生產</div>
@@ -2303,38 +2453,42 @@ export function App() {
         </button>
       )}
 
-      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} />
+      {!isReadOnly && (
+        <>
+          <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} />
 
-      <HistoryDrawer
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        records={history}
-        currentDraft={state}
-        initialFocusSearch={historyFocusSearch}
-        onLoad={(rec) => {
-          setState({
-            ...rec.state,
-            baselines: normalizeBaselines(rec.state.baselines),
-          });
-          showToast(`已載入 ${formatDisplayDate(rec.date)} 日報`);
-        }}
-        onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
-        onCopyText={copyText}
-      />
+          <HistoryDrawer
+            open={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+            records={history}
+            currentDraft={state}
+            initialFocusSearch={historyFocusSearch}
+            onLoad={(rec) => {
+              setState({
+                ...rec.state,
+                baselines: normalizeBaselines(rec.state.baselines),
+              });
+              showToast(`已載入 ${formatDisplayDate(rec.date)} 日報`);
+            }}
+            onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
+            onCopyText={copyText}
+          />
 
-      <BlowcountSuggestionsModal
-        open={suggestionsOpen}
-        onClose={() => setSuggestionsOpen(false)}
-        suggestions={bcSuggestions}
-        handledIds={handledBcIds}
-        drivenRows={state.drivenRows}
-        generatedAtHkt={bcGeneratedAtHkt}
-        loading={loadingBcSuggestions}
-        onRefresh={() => void fetchBlowcountSuggestions()}
-        onImportNew={handleImportBcSuggestions}
-        onUpdateDepth={handleUpdateBcDepth}
-        onIgnore={handleIgnoreBcSuggestion}
-      />
+          <BlowcountSuggestionsModal
+            open={suggestionsOpen}
+            onClose={() => setSuggestionsOpen(false)}
+            suggestions={bcSuggestions}
+            handledIds={handledBcIds}
+            drivenRows={state.drivenRows}
+            generatedAtHkt={bcGeneratedAtHkt}
+            loading={loadingBcSuggestions}
+            onRefresh={() => void fetchBlowcountSuggestions()}
+            onImportNew={handleImportBcSuggestions}
+            onUpdateDepth={handleUpdateBcDepth}
+            onIgnore={handleIgnoreBcSuggestion}
+          />
+        </>
+      )}
     </div>
   );
 }

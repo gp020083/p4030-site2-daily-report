@@ -4,6 +4,7 @@ const BRIDGE_SECRET = 'p4030-gdrive-db-2026';
 const STATE_KEY = 'p4030-site2-daily-state.json';
 const SUGGESTIONS_KEY = 'p4030-site2-bc-suggestions.json';
 const BASELINE_KEY = 'p4030-site2-summary-baseline.json';
+const PILE_RECORDS_LINKS_KEY = 'p4030-site2-pile-records-links.json';
 const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
 const MACHINE_SECTIONS = ['driven', 'prebore', 'pipe', 'predrill'] as const;
 
@@ -29,10 +30,25 @@ export function isGasHosted(): boolean {
   return Boolean(g?.script?.run && typeof g.script.run.apiRequest === 'function');
 }
 
+/** Return true on public view-only hosts such as Vercel or explicit readonly builds. */
+export function isReadOnlyPortalHost(): boolean {
+  if (import.meta.env.VITE_READONLY_PORTAL === '1') return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    const host = window.location.hostname.toLowerCase();
+    if (host.includes('vercel.app')) return true;
+    if (new URLSearchParams(window.location.search).get('readonly') === '1') return true;
+  } catch {
+    // ignore restricted URL access
+  }
+  return false;
+}
+
 function hasServerApiHost(): boolean {
+  if (isReadOnlyPortalHost()) return false;
   if (typeof window === 'undefined') return true;
   const h = window.location.hostname;
-  return h === 'localhost' || h === '127.0.0.1' || h.endsWith('.vercel.app') || h.endsWith('.pages.dev');
+  return h === 'localhost' || h === '127.0.0.1' || h.endsWith('.pages.dev');
 }
 
 function makeJsonResponse(payload: unknown, status = 200): ApiFetchResponse {
@@ -120,6 +136,9 @@ async function directBridgeFetch(input: string, init?: RequestInit): Promise<Api
       : null;
 
   try {
+    if (isReadOnlyPortalHost() && method !== 'GET') {
+      return makeJsonResponse({ ok: false, error: 'Read-only portal mode blocks writes' }, 403);
+    }
     if (path === '/api/daily-sync') {
       if (method === 'GET') {
         const data = await readBridgeJson(STATE_KEY);
@@ -174,6 +193,11 @@ async function directBridgeFetch(input: string, init?: RequestInit): Promise<Api
       return makeJsonResponse({ ok: true, storage: 'gdrive', data: data ?? null });
     }
 
+    if (path === '/api/pile-records-links' && method === 'GET') {
+      const data = await readBridgeJson(PILE_RECORDS_LINKS_KEY);
+      return makeJsonResponse({ ok: true, storage: 'gdrive', data: data ?? null });
+    }
+
     if (path === '/api/cmt-sync') {
       return makeJsonResponse({ ok: false, error: '已使用 Google Drive 總表基準同步' }, 200);
     }
@@ -217,7 +241,24 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<ApiFe
   return fetch(input, init);
 }
 
-const PUBLIC_MAP_URL = 'https://p4030-site2-pile-map-public.vercel.app';
+const PUBLIC_MAP_URL = 'https://p4030-site2-pile-map-public.vercel.app/pile-map.html';
+const GH_PAGES_DOCS_BASE = 'https://gp020083.github.io/p4030-site2-daily-report/';
+
+export function getPileMapUrl(pileId?: string): string {
+  const cleanPile = pileId ? encodeURIComponent(pileId) : '';
+  if (isGasHosted()) {
+    return cleanPile ? `${PUBLIC_MAP_URL}?pile=${cleanPile}` : PUBLIC_MAP_URL;
+  }
+  return cleanPile ? `./pile-map.html?pile=${cleanPile}` : './pile-map.html';
+}
+
+export function resolveDocAssetUrl(relPath: string): string {
+  const clean = String(relPath || '').replace(/^\.?\//, '');
+  if (isGasHosted()) {
+    return `${GH_PAGES_DOCS_BASE}${clean}`;
+  }
+  return `./${clean}`;
+}
 
 /** Open pile-map.html from Apps Script Drive storage when hosted inside Google Apps Script. */
 export function openPileMapFromGas(e: { preventDefault: () => void }): void {

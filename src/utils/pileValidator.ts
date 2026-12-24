@@ -104,7 +104,7 @@ export function validatePileNo(raw: string, section: SectionKey): PileValidation
       const badge = PREBORE_REFUSAL_SET.has(norm)
         ? 'Refusal 預鑽樁'
         : PREBORE_PILOT_SET.has(norm)
-          ? 'Pilot Pre-bore'
+          ? 'N200 Pre-bore'
           : undefined;
       return { normalized: norm, isValid: true, severity: 'ok', suggestions: [], categoryBadge: badge };
     }
@@ -120,7 +120,7 @@ export function validatePileNo(raw: string, section: SectionKey): PileValidation
 
   if (section === 'prebore') {
     if (PREBORE_SET.has(norm)) {
-      const badge = PREBORE_REFUSAL_SET.has(norm) ? 'Refusal' : 'Pilot N>=200';
+      const badge = PREBORE_REFUSAL_SET.has(norm) ? 'Refusal' : 'N200';
       return { normalized: norm, isValid: true, severity: 'ok', suggestions: [], categoryBadge: badge };
     }
     if (DRIVEN_SET.has(norm)) {

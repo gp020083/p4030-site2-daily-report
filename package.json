@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "build:gas": "tsc && vite build --mode gas",
     "build:gh": "tsc && vite build --mode ghpages",
+    "build:vercel-public": "tsc && vite build --mode vercelpublic",
     "preview": "vite preview"
   },
   "dependencies": {

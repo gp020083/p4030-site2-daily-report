@@ -1,0 +1,233 @@
+{
+  "generatedAtHkt": "2026-12-24 10:07 HKT",
+  "pilingSchedules": [
+    {
+      "id": "piling-block-a",
+      "zone": "Block A",
+      "title": "Site 2 Block A Piling Schedule",
+      "issueNo": "Issue No. 35",
+      "rev": "Rev. C",
+      "date": "2026-12-01",
+      "pages": 8,
+      "sizeBytes": 8615336,
+      "url": "docs/piling/block-a/S2_BlockA_Piling_Schedule_Issue35_20261201_Merged.pdf",
+      "status": "Issued",
+      "skRange": "SK0121a - SK0128",
+      "sheets": [
+        {
+          "sheetNo": 1,
+          "drawingNo": "BLA_S_LS-021",
+          "rev": "Rev. C · SK0121a",
+          "sk": "SK0121a",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1422095,
+          "url": "docs/piling/block-a/BLA_S_LS-021_SK0121a_Sht1.pdf"
+        },
+        {
+          "sheetNo": 2,
+          "drawingNo": "BLA_S_LS-022",
+          "rev": "Rev. C · SK0122",
+          "sk": "SK0122",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1049860,
+          "url": "docs/piling/block-a/BLA_S_LS-022_SK0122_Sht2.pdf"
+        },
+        {
+          "sheetNo": 3,
+          "drawingNo": "BLA_S_LS-023",
+          "rev": "Rev. C · SK0123",
+          "sk": "SK0123",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1031758,
+          "url": "docs/piling/block-a/BLA_S_LS-023_SK0123_Sht3.pdf"
+        },
+        {
+          "sheetNo": 4,
+          "drawingNo": "BLA_S_LS-024",
+          "rev": "Rev. C · SK0124",
+          "sk": "SK0124",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1032744,
+          "url": "docs/piling/block-a/BLA_S_LS-024_SK0124_Sht4.pdf"
+        },
+        {
+          "sheetNo": 5,
+          "drawingNo": "BLA_S_LS-025",
+          "rev": "Rev. C · SK0125a",
+          "sk": "SK0125a",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1128823,
+          "url": "docs/piling/block-a/BLA_S_LS-025_SK0125a_Sht5.pdf"
+        },
+        {
+          "sheetNo": 6,
+          "drawingNo": "BLA_S_LS-026",
+          "rev": "Rev. C · SK0126",
+          "sk": "SK0126",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1030323,
+          "url": "docs/piling/block-a/BLA_S_LS-026_SK0126_Sht6.pdf"
+        },
+        {
+          "sheetNo": 7,
+          "drawingNo": "BLA_S_LS-027",
+          "rev": "Rev. C · SK0127",
+          "sk": "SK0127",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1032322,
+          "url": "docs/piling/block-a/BLA_S_LS-027_SK0127_Sht7.pdf"
+        },
+        {
+          "sheetNo": 8,
+          "drawingNo": "BLA_S_LS-028",
+          "rev": "Rev. C · SK0128",
+          "sk": "SK0128",
+          "date": "2026-12-01",
+          "pages": 1,
+          "sizeBytes": 1030390,
+          "url": "docs/piling/block-a/BLA_S_LS-028_SK0128_Sht8.pdf"
+        }
+      ]
+    },
+    {
+      "id": "piling-block-b",
+      "zone": "Block B & Podium",
+      "title": "Site 2 Block B incl. Podium Piling Schedule",
+      "issueNo": "Issue No. 40",
+      "rev": "Rev. C",
+      "date": "2026-12-22",
+      "pages": 8,
+      "sizeBytes": 5114026,
+      "url": "docs/piling/block-b/S2_BlockB_Piling_Schedule_Issue40_20261222_Merged.pdf",
+      "status": "Issued",
+      "skRange": "SK0129c - SK0136b",
+      "sheets": [
+        {
+          "sheetNo": 1,
+          "drawingNo": "BLB_S_LS-021",
+          "rev": "Rev. C · SK0129c",
+          "sk": "SK0129c",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 657031,
+          "url": "docs/piling/block-b/BLB_S_LS-021_SK0129c_Sht1.pdf"
+        },
+        {
+          "sheetNo": 2,
+          "drawingNo": "BLB_S_LS-022",
+          "rev": "Rev. C · SK0130a",
+          "sk": "SK0130a",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 679750,
+          "url": "docs/piling/block-b/BLB_S_LS-022_SK0130a_Sht2.pdf"
+        },
+        {
+          "sheetNo": 3,
+          "drawingNo": "BLB_S_LS-023",
+          "rev": "Rev. C · SK0131",
+          "sk": "SK0131",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 608786,
+          "url": "docs/piling/block-b/BLB_S_LS-023_SK0131_Sht3.pdf"
+        },
+        {
+          "sheetNo": 4,
+          "drawingNo": "BLB_S_LS-024",
+          "rev": "Rev. C · SK0132",
+          "sk": "SK0132",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 607022,
+          "url": "docs/piling/block-b/BLB_S_LS-024_SK0132_Sht4.pdf"
+        },
+        {
+          "sheetNo": 5,
+          "drawingNo": "BLB_S_LS-025",
+          "rev": "Rev. C · SK0133",
+          "sk": "SK0133",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 607266,
+          "url": "docs/piling/block-b/BLB_S_LS-025_SK0133_Sht5.pdf"
+        },
+        {
+          "sheetNo": 6,
+          "drawingNo": "BLB_S_LS-026",
+          "rev": "Rev. C · SK0134",
+          "sk": "SK0134",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 677042,
+          "url": "docs/piling/block-b/BLB_S_LS-026_SK0134_Sht6.pdf"
+        },
+        {
+          "sheetNo": 7,
+          "drawingNo": "BLB_S_LS-027",
+          "rev": "Rev. C · SK0135a",
+          "sk": "SK0135a",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 677015,
+          "url": "docs/piling/block-b/BLB_S_LS-027_SK0135a_Sht7.pdf"
+        },
+        {
+          "sheetNo": 8,
+          "drawingNo": "BLB_S_LS-028",
+          "rev": "Rev. C · SK0136b",
+          "sk": "SK0136b",
+          "date": "2026-12-22",
+          "pages": 1,
+          "sizeBytes": 667242,
+          "url": "docs/piling/block-b/BLB_S_LS-028_SK0136b_Sht8.pdf"
+        }
+      ]
+    }
+  ],
+  "preboreSchedules": [
+    {
+      "id": "prebore-block-a",
+      "zone": "Block A",
+      "title": "Site 2 Block A Proposed Pre-boring Schedule",
+      "rev": "Rev.7",
+      "date": "2026-12-12",
+      "pages": 12,
+      "sizeBytes": 1370325,
+      "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev7_20261212.pdf",
+      "status": "Submitted",
+      "note": "最新正式提交版，已包括平面圖與深度明細表"
+    },
+    {
+      "id": "prebore-block-b",
+      "zone": "Block B",
+      "title": "Site 2 Block B Proposed Pre-boring Schedule",
+      "rev": "Rev.2",
+      "date": "2026-12-11",
+      "pages": 11,
+      "sizeBytes": 1264902,
+      "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev2_20261211.pdf",
+      "status": "Submitted",
+      "note": "最新正式提交版，未公開草稿版不在此列"
+    },
+    {
+      "id": "prebore-podium",
+      "zone": "Podium",
+      "title": "Site 2 Podium Proposed Pre-boring Schedule",
+      "rev": "Rev.0",
+      "date": "2026-12-05",
+      "pages": 3,
+      "sizeBytes": 1989083,
+      "url": "docs/prebore/S2_Podium_Preboring_Schedule_Rev0_20261205.pdf",
+      "status": "Submitted",
+      "note": "正式提交更新版，含 Podium 區域平面及預鑽明細"
+    }
+  ]
+}
