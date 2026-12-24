@@ -10,6 +10,7 @@ import type {
   PileShoeEntry,
 } from '../types';
 import {
+  buildSerialToPileMap,
   filterSerialCandidates,
   findStockItem,
   getBitumenConflicts,
@@ -21,6 +22,7 @@ import {
   type KnownSectionRecord,
   type QcConflictSummary,
   type QcStatusRecord,
+  type SerialUsageRecord,
 } from '../utils/hpileStock';
 import { filterPileSuggestions, normalizePileId } from '../utils/pileValidator';
 import { formatCutEntryParts } from '../utils/formatter';
@@ -32,6 +34,7 @@ interface HPileQcCutCardProps {
   cutRows: CutHPileEntry[];
   stockItems: HPileStockItem[];
   pileKnownSections?: Record<string, KnownSectionRecord[]>;
+  serialUsageMap?: Map<string, SerialUsageRecord[]>;
   qcMap: Map<string, QcStatusRecord>;
   draftConflicts: QcConflictSummary[];
   onChangeBitumenRows: (next: BitumenBevelEntry[]) => void;
@@ -59,6 +62,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   cutRows,
   stockItems,
   pileKnownSections = {},
+  serialUsageMap,
   qcMap,
   draftConflicts,
   onChangeBitumenRows,
@@ -268,21 +272,47 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
     setFocusedSourcePileRowId(null);
   };
 
-  const selectParentSerial = (rowId: string, item: HPileStockItem) => {
-    const cur = cutRows.find((r) => r.id === rowId);
-    const origLenM = item.lenM !== null ? String(item.lenM) : cur?.origLenM || '';
-    const newSerial = suggestNextOffcutSerial(
-      item.serial,
-      stockItems,
-      cutRows.filter((r) => r.id !== rowId)
-    );
-    const remainLenM = cur?.cutLenM ? calcRemain(origLenM, cur.cutLenM) : cur?.remainLenM || '';
-    updateCutRow(rowId, {
-      parentSerial: item.serial,
+  const serialToPileMap = useMemo(
+    () => buildSerialToPileMap(pileKnownSections, stockItems, serialUsageMap),
+    [pileKnownSections, stockItems, serialUsageMap]
+  );
+
+  const buildParentSerialPatch = (
+    row: CutHPileEntry,
+    rawSerial: string,
+    stockItemOverride?: HPileStockItem
+  ): Partial<CutHPileEntry> => {
+    const norm = normalizeSerial(rawSerial);
+    const st = stockItemOverride ?? findStockItem(norm, stockItems);
+    const origLenM = st && st.lenM !== null ? String(st.lenM) : row.origLenM;
+    const shouldSuggestNew = Boolean(st) && (!row.newSerial.trim() || Boolean(stockItemOverride));
+    const newSerial = shouldSuggestNew
+      ? suggestNextOffcutSerial(
+          norm,
+          stockItems,
+          cutRows.filter((r) => r.id !== row.id)
+        )
+      : row.newSerial;
+    const remainLenM = row.cutLenM ? calcRemain(origLenM, row.cutLenM) : row.remainLenM;
+    const pileMatch = norm ? serialToPileMap.get(norm) : undefined;
+    const patch: Partial<CutHPileEntry> = {
+      parentSerial: stockItemOverride ? stockItemOverride.serial : norm,
       origLenM,
       newSerial,
       remainLenM,
-    });
+    };
+    if (pileMatch) {
+      patch.sourceType = 'pile';
+      patch.sourcePileNo = pileMatch.pileNo;
+      patch.sourceSection = pileMatch.section;
+    }
+    return patch;
+  };
+
+  const selectParentSerial = (rowId: string, item: HPileStockItem) => {
+    const cur = cutRows.find((r) => r.id === rowId);
+    if (!cur) return;
+    updateCutRow(rowId, buildParentSerialPatch(cur, item.serial, item));
     setFocusedCutId(null);
   };
 
@@ -647,7 +677,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
         <div className="mt-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-600">
-              選原支 Serial No. 自動帶入原長並建議 -A 或 -B 餘料編號
+              輸入或選原支 Serial No. 自動帶入來源樁號、節數、原長並建議 -A 或 -B 餘料編號
             </span>
             <button
               type="button"
@@ -670,6 +700,9 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
               const srcPileCands =
                 focusedSourcePileRowId === row.id ? getSourcePileCandidates(row.sourcePileNo || '') : [];
               const srcPileSections = fromPile && srcPileClean ? getSortedPileSections(srcPileClean) : [];
+              const parentPileMatch = row.parentSerial.trim()
+                ? serialToPileMap.get(normalizeSerial(row.parentSerial))
+                : undefined;
               const cands =
                 focusedCutId === row.id && stockItems.length > 0
                   ? filterSerialCandidates(row.parentSerial, stockItems, 10)
@@ -791,6 +824,11 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                               );
                             })}
                           </div>
+                        ) : srcPileClean && parentPileMatch && srcPileClean === parentPileMatch.pileNo ? (
+                          <div className="text-[11px] font-bold text-amber-900">
+                            已由今日打樁草稿自動帶入 {parentPileMatch.pileNo}
+                            {parentPileMatch.section ? ` ${parentPileMatch.section}` : ''}
+                          </div>
                         ) : srcPileClean ? (
                           <div className="text-[11px] font-medium text-amber-800">
                             此樁暫無已錄節數，請直接輸入原支 Serial No.
@@ -815,39 +853,45 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                           window.setTimeout(() => setFocusedCutId((cur) => (cur === row.id ? null : cur)), 160)
                         }
                         onChange={(e) => {
-                          const norm = normalizeSerial(e.target.value);
-                          const st = findStockItem(norm, stockItems);
-                          updateCutRow(row.id, {
-                            parentSerial: norm,
-                            origLenM: st && st.lenM !== null ? String(st.lenM) : row.origLenM,
-                          });
+                          updateCutRow(row.id, buildParentSerialPatch(row, e.target.value));
                         }}
                         placeholder="如 A0349"
                         className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 font-mono text-xs font-extrabold uppercase outline-none focus:border-slate-900"
                       />
                       {cands.length > 0 && row.parentSerial !== cands[0]?.serial && (
                         <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                          {cands.map((it) => (
-                            <button
-                              key={it.serial}
-                              type="button"
-                              onMouseDown={(ev) => {
-                                ev.preventDefault();
-                                selectParentSerial(row.id, it);
-                              }}
-                              className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
-                            >
-                              <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
-                              <span className="flex items-center gap-1 tabular-nums text-[10px] text-slate-600">
-                                {isSampleStockItem(it) && (
-                                  <span className="rounded bg-purple-100 px-1 py-0.5 font-extrabold text-purple-900">
-                                    Sample -2m
-                                  </span>
-                                )}
-                                {it.lenM !== null ? `${it.lenM}m` : '-'}
-                              </span>
-                            </button>
-                          ))}
+                          {cands.map((it) => {
+                            const match = serialToPileMap.get(normalizeSerial(it.serial));
+                            return (
+                              <button
+                                key={it.serial}
+                                type="button"
+                                onMouseDown={(ev) => {
+                                  ev.preventDefault();
+                                  selectParentSerial(row.id, it);
+                                }}
+                                className="flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left text-[11px] hover:bg-amber-50 cursor-pointer"
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span className="font-mono font-extrabold text-slate-900">{it.serial}</span>
+                                  {match && (
+                                    <span className="truncate rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-amber-900">
+                                      {match.pileNo}
+                                      {match.section ? ` ${match.section}` : ''}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1 tabular-nums text-[10px] text-slate-600">
+                                  {isSampleStockItem(it) && (
+                                    <span className="rounded bg-purple-100 px-1 py-0.5 font-extrabold text-purple-900">
+                                      Sample -2m
+                                    </span>
+                                  )}
+                                  {it.lenM !== null ? `${it.lenM}m` : '-'}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

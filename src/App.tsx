@@ -2085,6 +2085,7 @@ export function App() {
               cutRows={state.cutHPileRows || []}
               stockItems={stockItems}
               pileKnownSections={pileKnownSections}
+              serialUsageMap={serialUsageMap}
               qcMap={qcMap}
               draftConflicts={draftQcConflicts}
               onChangeBitumenRows={(bitumenBevelRows) => setState((prev) => ({ ...prev, bitumenBevelRows }))}

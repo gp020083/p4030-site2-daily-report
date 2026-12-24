@@ -923,3 +923,81 @@ export function parseBatchSerialList(raw: string): string[] {
     .filter((t) => /^[A-Z][A-Z0-9-]{2,15}$/.test(t));
   return Array.from(new Set(tokens));
 }
+
+export interface SerialPileMatch {
+  pileNo: string;
+  section: string;
+  source: string;
+}
+
+function normalizeSectionToken(raw: string | undefined): string {
+  const s = String(raw || '').trim().toUpperCase().replace(/^H([1-4])$/, 'S$1');
+  return /^S[1-4]$/.test(s) ? s : '';
+}
+
+export function parsePileSectionRef(raw: string | undefined): { pileNo: string; section: string } {
+  const cleaned = String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^[*#]+/, '')
+    .replace(/^S2-/, '');
+  if (!cleaned) return { pileNo: '', section: '' };
+  const m = /^([A-Z0-9-]+?)(?:\s+([SH][1-4]))?$/i.exec(cleaned);
+  if (m) {
+    const pileNo = normalizePileId(m[1]).replace(/^S2-/, '');
+    const section = normalizeSectionToken(m[2]);
+    return { pileNo, section };
+  }
+  return { pileNo: normalizePileId(cleaned).replace(/^S2-/, ''), section: '' };
+}
+
+export function buildSerialToPileMap(
+  pileKnownSections: Record<string, KnownSectionRecord[]>,
+  stockItems: HPileStockItem[],
+  serialUsageMap?: Map<string, SerialUsageRecord[]>
+): Map<string, SerialPileMatch> {
+  const map = new Map<string, SerialPileMatch>();
+
+  const upsert = (serialRaw: string | undefined, pileRaw: string | undefined, secRaw: string | undefined, source: string) => {
+    const ser = normalizeSerial(serialRaw);
+    if (!ser) return;
+    const parsed = parsePileSectionRef(pileRaw);
+    if (!parsed.pileNo) return;
+    const section = normalizeSectionToken(secRaw) || parsed.section;
+    const prev = map.get(ser);
+    if (!prev || (!prev.section && section)) {
+      map.set(ser, {
+        pileNo: prev ? prev.pileNo : parsed.pileNo,
+        section: section || prev?.section || '',
+        source: prev && !prev.section && section ? source : prev?.source || source,
+      });
+    }
+  };
+
+  // Pass 1: pileKnownSections (Summary + history + today's splicing)
+  for (const [pileNo, list] of Object.entries(pileKnownSections || {})) {
+    for (const rec of list || []) {
+      if (rec?.serial) {
+        upsert(rec.serial, pileNo, rec.sec, rec.source || 'Summary');
+      }
+    }
+  }
+
+  // Pass 2: serialUsageMap (also catches today's drivenRows draft)
+  if (serialUsageMap) {
+    for (const [ser, recs] of serialUsageMap.entries()) {
+      for (const rec of recs || []) {
+        upsert(ser, rec.pileNo, rec.section, rec.source || 'Daily');
+      }
+    }
+  }
+
+  // Pass 3: stockItems fallback
+  for (const it of stockItems || []) {
+    if (it?.pileNo) {
+      upsert(it.serial, it.pileNo, '', 'Summary');
+    }
+  }
+
+  return map;
+}
