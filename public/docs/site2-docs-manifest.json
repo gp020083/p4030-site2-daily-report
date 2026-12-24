@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-24 10:07 HKT",
+  "generatedAtHkt": "2026-12-24 11:04 HKT",
   "pilingSchedules": [
     {
       "id": "piling-block-a",
@@ -195,39 +195,27 @@
   "preboreSchedules": [
     {
       "id": "prebore-block-a",
-      "zone": "Block A",
-      "title": "Site 2 Block A Proposed Pre-boring Schedule",
+      "zone": "Block A & Podium",
+      "title": "Site 2 Block A incl. Podium Proposed Pre-boring Schedule",
       "rev": "Rev.7",
       "date": "2026-12-12",
       "pages": 12,
       "sizeBytes": 1370325,
       "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev7_20261212.pdf",
       "status": "Submitted",
-      "note": "最新正式提交版，已包括平面圖與深度明細表"
+      "note": "最新正式提交版，已併入 Block A 側 Podium 10 支預鑽樁及平面深度明細"
     },
     {
       "id": "prebore-block-b",
-      "zone": "Block B",
-      "title": "Site 2 Block B Proposed Pre-boring Schedule",
+      "zone": "Block B & Podium",
+      "title": "Site 2 Block B incl. Podium Proposed Pre-boring Schedule",
       "rev": "Rev.2",
       "date": "2026-12-11",
       "pages": 11,
       "sizeBytes": 1264902,
       "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev2_20261211.pdf",
       "status": "Submitted",
-      "note": "最新正式提交版，未公開草稿版不在此列"
-    },
-    {
-      "id": "prebore-podium",
-      "zone": "Podium",
-      "title": "Site 2 Podium Proposed Pre-boring Schedule",
-      "rev": "Rev.0",
-      "date": "2026-12-05",
-      "pages": 3,
-      "sizeBytes": 1989083,
-      "url": "docs/prebore/S2_Podium_Preboring_Schedule_Rev0_20261205.pdf",
-      "status": "Submitted",
-      "note": "正式提交更新版，含 Podium 區域平面及預鑽明細"
+      "note": "最新正式提交版，已併入 Block B 側 Podium 29 支預鑽樁，未公開草稿版不在此列"
     }
   ]
 }

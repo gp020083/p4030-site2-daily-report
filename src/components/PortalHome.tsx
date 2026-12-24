@@ -393,7 +393,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 <span className="tabular-nums font-semibold text-slate-500">
                   {pbDocs.length > 0
                     ? pbDocs.map((d) => `${d.zone.replace('Block ', 'Blk ')} ${d.rev}`).join(' · ')
-                    : 'Blk A Rev.7 · Blk B Rev.2 · Podium Rev.0'}
+                    : 'Blk A & Podium Rev.7 · Blk B & Podium Rev.2'}
                 </span>
               </div>
             </div>

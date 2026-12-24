@@ -184,11 +184,11 @@ export const DocsLibraryPanel: React.FC<DocsLibraryPanelProps> = ({
             <div className="flex items-center justify-between px-1">
               <h3 className="text-base font-extrabold text-slate-900">Proposed Pre-boring Schedule 正式提交版</h3>
               <span className="text-xs font-bold text-slate-500">
-                共 {manifest.preboreSchedules.length} 區 · 已排除未提交草稿
+                共 {manifest.preboreSchedules.length} 份 · Podium 已併入 Block A 與 Block B · 已排除未提交草稿
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {manifest.preboreSchedules.map((doc) => {
                 const fileUrl = resolveDocAssetUrl(doc.url);
                 return (
