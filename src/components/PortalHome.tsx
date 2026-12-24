@@ -8,6 +8,7 @@ import { FileText } from 'pulsoicon-react/icons/file-text';
 import { Layers } from 'pulsoicon-react/icons/layers';
 import { Map } from 'pulsoicon-react/icons/map';
 import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
+import { Mic } from 'pulsoicon-react/icons/mic';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { ShieldCheck } from 'pulsoicon-react/icons/shield-check';
 import type { SiteDocsManifest } from '../utils/docsManifest';
@@ -46,6 +47,7 @@ interface PortalHomeProps {
   onOpenSchedule: (sub: ScheduleSubTab) => void;
   onOpenDocs: () => void;
   onOpenPreboreCalc?: () => void;
+  onOpenBlowCount?: () => void;
 }
 
 function pct(done: number, total: number): number {
@@ -69,6 +71,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   onOpenSchedule,
   onOpenDocs,
   onOpenPreboreCalc,
+  onOpenBlowCount,
 }) => {
   const isEn = lang === 'en';
   const mapUrl = getPileMapUrl();
@@ -476,35 +479,73 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         </button>
       </section>
 
-      {!isReadOnly && onOpenPreboreCalc && (
-        <button
-          type="button"
-          onClick={onOpenPreboreCalc}
-          className="group flex w-full flex-col gap-3 rounded-2xl border border-[#1F3864]/25 bg-gradient-to-r from-[#1F3864] to-[#0F243D] p-5 text-left text-white shadow-sm transition hover:border-amber-300/70 sm:flex-row sm:items-center sm:justify-between cursor-pointer"
-        >
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
-                {isEn ? 'Private Only' : '私人版專屬'}
-              </span>
-              <span className="text-xs font-bold text-sky-200">
-                {isEn ? '8-Col PNG · WhatsApp · 14-Col Formula Excel' : '8 欄圖 2 圖片 · WhatsApp · 14 欄公式 Excel'}
-              </span>
-            </div>
-            <h3 className="mt-2 text-lg font-extrabold tracking-tight lg:text-xl">
-              {isEn ? 'Pre-bore Depth Batch Calculator' : '預鑽深度批量計數工具'}
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-300 lg:text-sm">
-              {isEn
-                ? 'Paste Pile No. + GL or pull today Setting Out GLs in one tap, flag unlisted piles safely, and export PNG or formula Excel.'
-                : '批量貼上樁名與 GL 或一鍵帶入今日 Setting Out 已收 GL，自動核對預鑽表並匯出高清圖片及 14 欄公式 Excel。'}
-            </p>
-          </div>
-          <div className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-extrabold text-amber-300 transition group-hover:bg-white/20">
-            <span>{isEn ? 'Open Calculator' : '開啟計數工具'}</span>
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-          </div>
-        </button>
+      {!isReadOnly && (onOpenBlowCount || onOpenPreboreCalc) && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {onOpenBlowCount && (
+            <button
+              type="button"
+              onClick={onOpenBlowCount}
+              className="group flex w-full flex-col justify-between gap-3 rounded-2xl border border-blue-800/30 bg-gradient-to-r from-[#0F2C59] to-[#1D4ED8] p-5 text-left text-white shadow-sm transition hover:border-amber-300/70 cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
+                    {isEn ? 'Private Only' : '私人版專屬'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-100">
+                    <Mic className="h-3.5 w-3.5" />
+                    {isEn ? 'Audio Counter · Bi-directional Daily Sync' : '聲音計數 · 雙向同步日報'}
+                  </span>
+                </div>
+                <h3 className="mt-2 text-lg font-extrabold tracking-tight lg:text-xl">
+                  {isEn ? 'Mobile Blow Count Tool' : '手機數錘 Blow Count 工具'}
+                </h3>
+                <p className="mt-0.5 text-xs text-blue-100 lg:text-sm">
+                  {isEn
+                    ? 'Auto-pulls 1,543 piles, stock lengths with Sample -2m & offcuts, measured GL, and syncs driving rows back to WhatsApp Daily.'
+                    : '即時帶入 1,543 支總表、工字長度含 Sample 減 2m 與斬工字餘料、實測 GL，一鍵雙向回寫至 WhatsApp 日報與 FORM H04 PDF。'}
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-2 text-sm font-extrabold text-amber-300">
+                <span>{isEn ? 'Open Blow Count' : '進入數錘工具'}</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </div>
+            </button>
+          )}
+
+          {onOpenPreboreCalc && (
+            <button
+              type="button"
+              onClick={onOpenPreboreCalc}
+              className={`group flex w-full flex-col justify-between gap-3 rounded-2xl border border-[#1F3864]/25 bg-gradient-to-r from-[#1F3864] to-[#0F243D] p-5 text-left text-white shadow-sm transition hover:border-amber-300/70 cursor-pointer ${
+                !onOpenBlowCount ? 'lg:col-span-2' : ''
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
+                    {isEn ? 'Private Only' : '私人版專屬'}
+                  </span>
+                  <span className="text-xs font-bold text-sky-200">
+                    {isEn ? '8-Col PNG · WhatsApp · 14-Col Formula Excel' : '8 欄圖 2 圖片 · WhatsApp · 14 欄公式 Excel'}
+                  </span>
+                </div>
+                <h3 className="mt-2 text-lg font-extrabold tracking-tight lg:text-xl">
+                  {isEn ? 'Pre-bore Depth Batch Calculator' : '預鑽深度批量計數工具'}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-300 lg:text-sm">
+                  {isEn
+                    ? 'Paste Pile No. + GL or pull today Setting Out GLs in one tap, flag unlisted piles safely, and export PNG or formula Excel.'
+                    : '批量貼上樁名與 GL 或一鍵帶入今日 Setting Out 已收 GL，自動核對預鑽表並匯出高清圖片及 14 欄公式 Excel。'}
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-2 text-sm font-extrabold text-amber-300">
+                <span>{isEn ? 'Open Calculator' : '開啟計數工具'}</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </div>
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

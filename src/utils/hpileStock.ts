@@ -24,12 +24,25 @@ let cachedPileElevationMap: Record<string, PileElevationMeta> | null = null;
 export interface PileElevationMeta {
   id: string;
   zone?: string;
+  status?: string;
+  size?: string;
   cutOff: number | null;
+  tfl?: number | null;
+  estLen?: number | null;
+  bedrockCat?: string;
+  shoe?: string;
   gl: number | null;
   actLen: number | null;
   pileTop: number | null;
   pileToe: number | null;
   drivenDepth: number | null;
+  pbCat?: string;
+  pbDone?: boolean;
+  pbTent?: number | null;
+  pbAct?: number | null;
+  settingOut?: string;
+  sections?: Array<{ sec: string; serial?: string; len?: number | null; date?: string }>;
+  remark?: string;
   pfs: { date?: string; top?: number | null; fl?: number | null } | null;
   fs: { date?: string; top?: number | null; fl?: number | null } | null;
 }
@@ -89,12 +102,24 @@ export async function loadScheduleMetaAndSections(
         piles?: Array<{
           id?: string;
           zone?: string;
+          status?: string;
+          size?: string;
           cutOff?: number | null;
+          tfl?: number | null;
+          estLen?: number | null;
+          bedrockCat?: string;
+          shoe?: string;
           gl?: number | null;
           actLen?: number | null;
           pileTop?: number | null;
           pileToe?: number | null;
           drivenDepth?: number | null;
+          pbCat?: string;
+          pbDone?: boolean;
+          pbTent?: number | null;
+          pbAct?: number | null;
+          settingOut?: string;
+          remark?: string;
           pfs?: { date?: string; top?: number | null; fl?: number | null } | null;
           fs?: { date?: string; top?: number | null; fl?: number | null } | null;
           sections?: Array<{ sec?: string; serial?: string; date?: string; len?: number }>;
@@ -106,15 +131,34 @@ export async function loadScheduleMetaAndSections(
         for (const p of json.piles) {
           const pid = normalizePileId(p.id || '').replace(/^S2-/, '');
           if (!pid) continue;
+          const rawSecs = Array.isArray(p.sections) ? p.sections : [];
           outElev[pid] = {
             id: pid,
             zone: p.zone ? String(p.zone).trim() : undefined,
+            status: p.status ? String(p.status).trim() : undefined,
+            size: p.size ? String(p.size).trim() : undefined,
             cutOff: toFiniteNum(p.cutOff),
+            tfl: toFiniteNum(p.tfl),
+            estLen: toFiniteNum(p.estLen),
+            bedrockCat: p.bedrockCat ? String(p.bedrockCat).trim() : undefined,
+            shoe: p.shoe ? String(p.shoe).trim() : undefined,
             gl: toFiniteNum(p.gl),
             actLen: toFiniteNum(p.actLen),
             pileTop: toFiniteNum(p.pileTop),
             pileToe: toFiniteNum(p.pileToe),
             drivenDepth: toFiniteNum(p.drivenDepth),
+            pbCat: p.pbCat ? String(p.pbCat).trim() : undefined,
+            pbDone: Boolean(p.pbDone),
+            pbTent: toFiniteNum(p.pbTent),
+            pbAct: toFiniteNum(p.pbAct),
+            settingOut: p.settingOut ? String(p.settingOut).trim() : undefined,
+            remark: p.remark ? String(p.remark).trim() : undefined,
+            sections: rawSecs.map((s) => ({
+              sec: String(s.sec || '').trim().toUpperCase().replace(/^H/, 'S'),
+              serial: normalizeSerial(s.serial),
+              len: typeof s.len === 'number' && Number.isFinite(s.len) && s.len > 0 ? s.len : null,
+              date: String(s.date || '').trim(),
+            })),
             pfs: p.pfs
               ? {
                   date: p.pfs.date ? String(p.pfs.date).trim() : undefined,
@@ -617,13 +661,15 @@ export function findSerialConflicts(
 ): SerialUsageRecord[] {
   if (!usageMap) return [];
   const serial = normalizeSerial(serialRaw);
-  const curPile = normalizePileId(currentPileRaw || '').replace(/^S2-/, '');
+  const curPile = parsePileSectionRef(currentPileRaw).pileNo;
   if (!serial) return [];
   const all = usageMap.get(serial) || [];
   const uniqueOther = new Map<string, SerialUsageRecord>();
   for (const rec of all) {
-    if (curPile && rec.pileNo === curPile) continue;
-    if (!uniqueOther.has(rec.pileNo)) uniqueOther.set(rec.pileNo, rec);
+    const recPile = parsePileSectionRef(rec.pileNo).pileNo;
+    if (!recPile) continue;
+    if (curPile && recPile === curPile) continue;
+    if (!uniqueOther.has(recPile)) uniqueOther.set(recPile, rec);
   }
   return Array.from(uniqueOther.values());
 }

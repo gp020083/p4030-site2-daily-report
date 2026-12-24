@@ -13,6 +13,7 @@ import { Layers } from 'pulsoicon-react/icons/layers';
 import { LayoutGrid } from 'pulsoicon-react/icons/layout-grid';
 import { Map as MapIcon } from 'pulsoicon-react/icons/map';
 import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
+import { Mic } from 'pulsoicon-react/icons/mic';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { RotateCcwClock } from 'pulsoicon-react/icons/rotate-ccw-clock';
 import { Save } from 'pulsoicon-react/icons/save';
@@ -22,6 +23,7 @@ import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
 import { Sparkles } from 'pulsoicon-react/icons/sparkles';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import { Upload } from 'pulsoicon-react/icons/upload';
+import { BlowCountPanel } from './components/BlowCountPanel';
 import { DocsLibraryPanel } from './components/DocsLibraryPanel';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
@@ -71,7 +73,9 @@ import {
   formatWhatsAppReport,
 } from './utils/formatter';
 import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
-import { loadDocsManifest, type SiteDocsManifest } from './utils/docsManifest';
+import { loadDocsManifest, loadPileRecordsLinks, type PileRecordsLinksPayload, type SiteDocsManifest } from './utils/docsManifest';
+import { mergeBlowcountSessionsIntoDrivenRows } from './utils/blowcountDailySync';
+import type { BcDailySyncSession } from './types/blowcount';
 import { apiFetch, getPileMapUrl, isReadOnlyPortalHost, openPileMapFromGas } from './utils/gasApi';
 import { loadInitialPortalLang, savePortalLang, type PortalLang } from './utils/portalLang';
 
@@ -446,16 +450,30 @@ export function App() {
     setLang(next);
     savePortalLang(next);
   }, []);
-  const [mainTab, setMainTab] = useState<'home' | 'daily' | 'schedule' | 'docs' | 'preborecalc'>(() => {
+  const [mainTab, setMainTab] = useState<'home' | 'daily' | 'blowcount' | 'schedule' | 'docs' | 'preborecalc'>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('tab');
       if (p === 'preborecalc' && !isReadOnlyPortalHost()) return 'preborecalc';
+      if (p === 'blowcount' && !isReadOnlyPortalHost()) return 'blowcount';
       if (p === 'daily' || p === 'schedule' || p === 'docs' || p === 'home') return p;
     } catch {
       // ignore
     }
     return 'home';
   });
+  const [blowcountInitialPile, setBlowcountInitialPile] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('pile') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [pileRecordsLinks, setPileRecordsLinks] = useState<PileRecordsLinksPayload | null>(null);
+  useEffect(() => {
+    void loadPileRecordsLinks(false).then((data) => {
+      if (data) setPileRecordsLinks(data);
+    });
+  }, []);
   const [docsManifest, setDocsManifest] = useState<SiteDocsManifest | null>(null);
   const [docsLoading, setDocsLoading] = useState<boolean>(false);
   const refreshDocs = useCallback(async (force = false) => {
@@ -511,7 +529,7 @@ export function App() {
       if (mainTab === 'schedule') {
         url.searchParams.set('tab', 'schedule');
         url.searchParams.set('sub', scheduleSubTab);
-      } else if (mainTab === 'daily' || mainTab === 'docs') {
+      } else if (mainTab === 'daily' || mainTab === 'docs' || (mainTab === 'blowcount' && !isReadOnly) || (mainTab === 'preborecalc' && !isReadOnly)) {
         url.searchParams.set('tab', mainTab);
         url.searchParams.delete('sub');
       } else {
@@ -1342,6 +1360,36 @@ export function App() {
     };
   }, [history, state.date]);
 
+  const handleSyncBlowcountSessionsToDaily = useCallback(
+    (sessions: BcDailySyncSession[], label: string) => {
+      let resultSummary = { addedCount: 0, updatedCount: 0, filledSectionsCount: 0, machinesToRegister: [] as string[] };
+      setState((prev) => {
+        const res = mergeBlowcountSessionsIntoDrivenRows(prev.drivenRows, sessions);
+        resultSummary = {
+          addedCount: res.addedCount,
+          updatedCount: res.updatedCount,
+          filledSectionsCount: res.filledSectionsCount,
+          machinesToRegister: res.machinesToRegister,
+        };
+        return {
+          ...prev,
+          drivenRows: res.nextRows,
+        };
+      });
+      window.setTimeout(() => {
+        for (const m of resultSummary.machinesToRegister) {
+          registerCustomMachine('driven', m, true);
+        }
+        const parts: string[] = [];
+        if (resultSummary.addedCount > 0) parts.push(`新增 ${resultSummary.addedCount} 列`);
+        if (resultSummary.updatedCount > 0) parts.push(`更新 ${resultSummary.updatedCount} 列`);
+        if (resultSummary.filledSectionsCount > 0) parts.push(`帶入節數 ${resultSummary.filledSectionsCount} 節`);
+        showToast(`已同步 ${label} 至今日日報：${parts.join('、') || '無新變動'}`);
+      }, 0);
+    },
+    [registerCustomMachine, showToast]
+  );
+
   const handleCarryOverPreviousPlants = () => {
     if (!previousPlantSource) return;
     setState((prev) => ({
@@ -1650,6 +1698,20 @@ export function App() {
                 <MessageCircle className="h-3.5 w-3.5" />
                 {isReadOnly ? (isEn ? 'Daily Reports' : '進度日報') : isEn ? 'Daily Editor' : '日報編輯'}
               </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setMainTab('blowcount')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                    mainTab === 'blowcount'
+                      ? 'bg-blue-700 text-white shadow-2xs'
+                      : 'text-blue-800 hover:bg-blue-50'
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  {isEn ? 'Blow Count' : '數錘'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setMainTab('schedule')}
@@ -1910,6 +1972,24 @@ export function App() {
             }}
             onOpenDocs={() => setMainTab('docs')}
             onOpenPreboreCalc={!isReadOnly ? () => setMainTab('preborecalc') : undefined}
+            onOpenBlowCount={!isReadOnly ? () => setMainTab('blowcount') : undefined}
+          />
+        ) : !isReadOnly && mainTab === 'blowcount' ? (
+          <BlowCountPanel
+            initialPileNo={blowcountInitialPile}
+            currentDraft={state}
+            history={history}
+            stockItems={stockItems}
+            pileElevationMap={pileElevationMap}
+            pileKnownSections={pileKnownSections}
+            serialUsageMap={serialUsageMap}
+            qcMap={qcMap}
+            pileRecordsLinks={pileRecordsLinks}
+            customDrivenMachines={customMachines.driven}
+            onSyncSessionsToDaily={handleSyncBlowcountSessionsToDaily}
+            onOpenDailyTab={() => setMainTab('daily')}
+            onRegisterCustomMachine={(m) => registerCustomMachine('driven', m)}
+            onShowToast={showToast}
           />
         ) : !isReadOnly && mainTab === 'preborecalc' ? (
           <PreboreCalcPanel
@@ -2035,6 +2115,23 @@ export function App() {
         <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
           {/* Left Editor Column */}
           <div className="space-y-4 lg:col-span-7">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-500">
+                現場手機數錘可直接寫入下方工字樁進度與節數
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const firstPile = state.drivenRows.find((r) => r.pileNo?.trim())?.pileNo || '';
+                  setBlowcountInitialPile(firstPile);
+                  setMainTab('blowcount');
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-900 transition hover:bg-blue-100 cursor-pointer"
+              >
+                <Mic className="h-3.5 w-3.5 text-blue-700" />
+                開啟數錘 Blow Count
+              </button>
+            </div>
             <SectionCard
               section="driven"
               title="1. Driven H-Pile 工字樁"
@@ -2593,7 +2690,7 @@ export function App() {
       )}
 
       {/* Floating Back to Top Button */}
-      {showBackToTop && (
+      {showBackToTop && mainTab !== 'blowcount' && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}

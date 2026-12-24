@@ -5,6 +5,9 @@ const STATE_KEY = 'p4030-site2-daily-state.json';
 const SUGGESTIONS_KEY = 'p4030-site2-bc-suggestions.json';
 const BASELINE_KEY = 'p4030-site2-summary-baseline.json';
 const PILE_RECORDS_LINKS_KEY = 'p4030-site2-pile-records-links.json';
+const BC_INDEX_KEY = 'blowcount/index.json';
+const BC_PILE_LIST_PREFIX = 'blowcount/piles';
+const BC_PILE_PREFIX = 'blowcount/piles/';
 const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
 const MACHINE_SECTIONS = ['driven', 'prebore', 'pipe', 'predrill'] as const;
 
@@ -80,6 +83,74 @@ async function writeBridgeJson(key: string, data: unknown): Promise<void> {
   if (!res.ok || !json?.ok) throw new Error(json?.error || `Drive write HTTP ${res.status}`);
 }
 
+async function listBridgeJson(prefix: string): Promise<Record<string, Record<string, unknown>>> {
+  const target = `${BRIDGE_URL}?action=listJson&prefix=${encodeURIComponent(prefix)}&secret=${encodeURIComponent(BRIDGE_SECRET)}&_t=${Date.now()}`;
+  const res = await fetch(target, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+  const json = (await res.json()) as { ok?: boolean; records?: Record<string, Record<string, unknown>>; error?: string };
+  if (!res.ok || !json?.ok) throw new Error(json?.error || `Drive list HTTP ${res.status}`);
+  return json.records && typeof json.records === 'object' ? json.records : {};
+}
+
+async function deleteBridgeJson(key: string): Promise<void> {
+  const res = await fetch(BRIDGE_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ secret: BRIDGE_SECRET, action: 'delete', key }),
+  });
+  const json = (await res.json()) as { ok?: boolean; error?: string };
+  if (!res.ok || !json?.ok) throw new Error(json?.error || `Drive delete HTTP ${res.status}`);
+}
+
+function sanitizeBcPileNo(raw: unknown): string {
+  return String(raw || '').trim().toUpperCase().replace(/^S2-/, '').replace(/[^A-Z0-9_-]/g, '');
+}
+
+function summarizeBcRecord(record: Record<string, unknown>): Record<string, unknown> {
+  const rowsObj = record.rows && typeof record.rows === 'object' ? (record.rows as Record<string, Record<string, unknown>>) : {};
+  let maxDepth = 0;
+  let totalBlows = 0;
+  let earliestDate = String(record.commencementDate || '');
+  let latestDate = String(record.completionDate || '');
+  const dateSet = new Set<string>();
+  if (record.commencementDate) dateSet.add(String(record.commencementDate).slice(0, 10));
+  if (record.completionDate) dateSet.add(String(record.completionDate).slice(0, 10));
+  const setMemo = record.setMemo as Record<string, unknown> | undefined;
+  if (setMemo?.date) dateSet.add(String(setMemo.date).slice(0, 10));
+
+  for (const r of Object.values(rowsObj)) {
+    if (!r) continue;
+    const d = parseFloat(String(r.depth ?? ''));
+    const hasActivity = (Number(r.blows) || 0) > 0 || r.mode === 'vibratory' || r.mode === 'prebore' || Boolean(r.date);
+    if (!hasActivity) continue;
+    if (Number.isFinite(d) && d > maxDepth) maxDepth = d;
+    totalBlows += Number(r.blows) || 0;
+    if (r.date) {
+      const dt = String(r.date).slice(0, 10);
+      dateSet.add(dt);
+      if (!earliestDate || String(r.date) < earliestDate) earliestDate = String(r.date);
+      if (!latestDate || String(r.date) > latestDate) latestDate = String(r.date);
+    }
+  }
+
+  const sections = Array.isArray(record.sections) ? (record.sections as Array<Record<string, unknown>>) : [];
+  const sectionsCount = sections.filter((s) => s && (s.serialNo || parseFloat(String(s.length ?? '0')) > 0)).length;
+
+  return {
+    pileNo: record.pileNo,
+    block: record.block || '',
+    updatedAt: Number(record.updatedAt) || Date.now(),
+    commencementDate: earliestDate,
+    latestDate,
+    maxDepth,
+    totalBlows,
+    sectionsCount,
+    hasSetMemo: Boolean(setMemo?.stage || setMemo?.set10Blows),
+    deviceLabel: record.deviceLabel || '',
+    activeDates: Array.from(dateSet).filter((dt) => /^\d{4}-\d{2}-\d{2}$/.test(dt)).sort(),
+  };
+}
+
 function hasDraftRows(draft: Record<string, unknown> | undefined): boolean {
   if (!draft || typeof draft !== 'object') return false;
   const hasPlantCounts =
@@ -128,7 +199,9 @@ function normalizeCustomMachines(raw: unknown): Record<string, string[]> {
 }
 
 async function directBridgeFetch(input: string, init?: RequestInit): Promise<ApiFetchResponse> {
-  const path = input.split('?')[0];
+  const qIdx = input.indexOf('?');
+  const path = qIdx >= 0 ? input.slice(0, qIdx) : input;
+  const params = new URLSearchParams(qIdx >= 0 ? input.slice(qIdx + 1) : '');
   const method = String(init?.method || 'GET').toUpperCase();
   const body =
     typeof init?.body === 'string' && init.body
@@ -196,6 +269,74 @@ async function directBridgeFetch(input: string, init?: RequestInit): Promise<Api
     if (path === '/api/pile-records-links' && method === 'GET') {
       const data = await readBridgeJson(PILE_RECORDS_LINKS_KEY);
       return makeJsonResponse({ ok: true, storage: 'gdrive', data: data ?? null });
+    }
+
+    if (path === '/api/piles') {
+      if (isReadOnlyPortalHost()) {
+        return makeJsonResponse({ ok: false, error: 'Read-only portal mode blocks blowcount access' }, 403);
+      }
+      if (method === 'GET') {
+        const pileParam = sanitizeBcPileNo(params.get('pile'));
+        const wantAll = params.get('all') === '1' || params.get('all') === 'true';
+        const since = Number(params.get('since') || 0);
+
+        if (pileParam) {
+          const record = await readBridgeJson(`${BC_PILE_PREFIX}${pileParam}.json`).catch(() => null);
+          return makeJsonResponse({ ok: true, storage: 'gdrive', record: record ?? null });
+        }
+        if (!wantAll) {
+          const index = (await readBridgeJson(BC_INDEX_KEY).catch(() => null)) || {};
+          return makeJsonResponse({ ok: true, storage: 'gdrive', index });
+        }
+
+        const [indexRaw, allRecords] = await Promise.all([
+          readBridgeJson(BC_INDEX_KEY).catch(() => null),
+          listBridgeJson(BC_PILE_LIST_PREFIX).catch(() => ({})),
+        ]);
+        const index = (indexRaw || {}) as Record<string, Record<string, unknown>>;
+        const records: Record<string, unknown> = {};
+        for (const [k, rec] of Object.entries(allRecords)) {
+          if (!rec) continue;
+          if (since > 0) {
+            const ts = Number(rec.updatedAt || index[k]?.updatedAt || 0);
+            if (ts <= since) continue;
+          }
+          records[k] = rec;
+        }
+        return makeJsonResponse({ ok: true, storage: 'gdrive', index, records });
+      }
+
+      if (method === 'PUT' || method === 'POST') {
+        const record = body?.record as Record<string, unknown> | undefined;
+        const pileNo = sanitizeBcPileNo(body?.pileNo || record?.pileNo);
+        const updatedAt = Number(body?.updatedAt || record?.updatedAt);
+        const force = Boolean(body?.force);
+        if (!pileNo || !record || !Number.isFinite(updatedAt)) {
+          return makeJsonResponse({ ok: false, error: 'Invalid payload' }, 400);
+        }
+        const cleanRecord = { ...record, pileNo, updatedAt };
+        const existing = (await readBridgeJson(`${BC_PILE_PREFIX}${pileNo}.json`).catch(() => null)) as Record<string, unknown> | null;
+        if (!force && existing && typeof existing.updatedAt === 'number' && existing.updatedAt > updatedAt) {
+          return makeJsonResponse({ ok: true, storage: 'gdrive', conflict: true, record: existing });
+        }
+        await writeBridgeJson(`${BC_PILE_PREFIX}${pileNo}.json`, cleanRecord);
+        const index = ((await readBridgeJson(BC_INDEX_KEY).catch(() => null)) || {}) as Record<string, unknown>;
+        index[pileNo] = summarizeBcRecord(cleanRecord);
+        await writeBridgeJson(BC_INDEX_KEY, index);
+        return makeJsonResponse({ ok: true, storage: 'gdrive', conflict: false, record: cleanRecord, summary: index[pileNo] });
+      }
+
+      if (method === 'DELETE') {
+        const pileNo = sanitizeBcPileNo(params.get('pile') || body?.pileNo);
+        if (!pileNo) return makeJsonResponse({ ok: false, error: 'Missing pile parameter' }, 400);
+        await deleteBridgeJson(`${BC_PILE_PREFIX}${pileNo}.json`).catch(() => undefined);
+        const index = ((await readBridgeJson(BC_INDEX_KEY).catch(() => null)) || {}) as Record<string, unknown>;
+        if (index[pileNo]) {
+          delete index[pileNo];
+          await writeBridgeJson(BC_INDEX_KEY, index);
+        }
+        return makeJsonResponse({ ok: true, storage: 'gdrive', deleted: pileNo });
+      }
     }
 
     if (path === '/api/cmt-sync') {
