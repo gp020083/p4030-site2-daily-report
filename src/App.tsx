@@ -27,6 +27,7 @@ import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { PlantCountCard } from './components/PlantCountCard';
 import { PortalHome } from './components/PortalHome';
+import { PreboreCalcPanel } from './components/PreboreCalcPanel';
 import { ReadOnlyDailyViewer } from './components/ReadOnlyDailyViewer';
 import { ScheduleHub } from './components/ScheduleHub';
 import type { ScheduleSubTab } from './components/ScheduleHub';
@@ -445,9 +446,10 @@ export function App() {
     setLang(next);
     savePortalLang(next);
   }, []);
-  const [mainTab, setMainTab] = useState<'home' | 'daily' | 'schedule' | 'docs'>(() => {
+  const [mainTab, setMainTab] = useState<'home' | 'daily' | 'schedule' | 'docs' | 'preborecalc'>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('tab');
+      if (p === 'preborecalc' && !isReadOnlyPortalHost()) return 'preborecalc';
       if (p === 'daily' || p === 'schedule' || p === 'docs' || p === 'home') return p;
     } catch {
       // ignore
@@ -1666,6 +1668,20 @@ export function App() {
                 <FileText className="h-3.5 w-3.5" />
                 {isEn ? 'Drawings PDF' : '圖紙 PDF'}
               </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setMainTab('preborecalc')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                    mainTab === 'preborecalc'
+                      ? 'bg-[#1F3864] text-white shadow-2xs'
+                      : 'text-[#1F3864] hover:bg-slate-100'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  {isEn ? 'Pre-bore Calc' : '預鑽計數'}
+                </button>
+              )}
               <a
                 href={getPileMapUrl()}
                 onClick={openPileMapFromGas}
@@ -1887,6 +1903,15 @@ export function App() {
               setMainTab('schedule');
             }}
             onOpenDocs={() => setMainTab('docs')}
+            onOpenPreboreCalc={!isReadOnly ? () => setMainTab('preborecalc') : undefined}
+          />
+        ) : !isReadOnly && mainTab === 'preborecalc' ? (
+          <PreboreCalcPanel
+            lang={lang}
+            currentDraft={state}
+            history={history}
+            docsManifest={docsManifest}
+            onShowToast={showToast}
           />
         ) : mainTab === 'docs' ? (
           <DocsLibraryPanel

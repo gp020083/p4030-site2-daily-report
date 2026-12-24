@@ -45,6 +45,7 @@ interface PortalHomeProps {
   onOpenHistory: () => void;
   onOpenSchedule: (sub: ScheduleSubTab) => void;
   onOpenDocs: () => void;
+  onOpenPreboreCalc?: () => void;
 }
 
 function pct(done: number, total: number): number {
@@ -67,6 +68,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   onOpenHistory,
   onOpenSchedule,
   onOpenDocs,
+  onOpenPreboreCalc,
 }) => {
   const isEn = lang === 'en';
   const mapUrl = getPileMapUrl();
@@ -473,6 +475,37 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
           </div>
         </button>
       </section>
+
+      {!isReadOnly && onOpenPreboreCalc && (
+        <button
+          type="button"
+          onClick={onOpenPreboreCalc}
+          className="group flex w-full flex-col gap-3 rounded-2xl border border-[#1F3864]/25 bg-gradient-to-r from-[#1F3864] to-[#0F243D] p-5 text-left text-white shadow-sm transition hover:border-amber-300/70 sm:flex-row sm:items-center sm:justify-between cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
+                {isEn ? 'Private Only' : '私人版專屬'}
+              </span>
+              <span className="text-xs font-bold text-sky-200">
+                {isEn ? '8-Col PNG · WhatsApp · 14-Col Formula Excel' : '8 欄圖 2 圖片 · WhatsApp · 14 欄公式 Excel'}
+              </span>
+            </div>
+            <h3 className="mt-2 text-lg font-extrabold tracking-tight lg:text-xl">
+              {isEn ? 'Pre-bore Depth Batch Calculator' : '預鑽深度批量計數工具'}
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-300 lg:text-sm">
+              {isEn
+                ? 'Paste Pile No. + GL or pull today Setting Out GLs in one tap, flag unlisted piles safely, and export PNG or formula Excel.'
+                : '批量貼上樁名與 GL 或一鍵帶入今日 Setting Out 已收 GL，自動核對預鑽表並匯出高清圖片及 14 欄公式 Excel。'}
+            </p>
+          </div>
+          <div className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-extrabold text-amber-300 transition group-hover:bg-white/20">
+            <span>{isEn ? 'Open Calculator' : '開啟計數工具'}</span>
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+          </div>
+        </button>
+      )}
     </div>
   );
 };
