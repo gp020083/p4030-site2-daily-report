@@ -16,6 +16,19 @@ if (typeof window !== 'undefined' && !isGasHosted()) {
   }
 }
 
+if (
+  typeof window !== 'undefined' &&
+  !isGasHosted() &&
+  window.location.protocol === 'https:' &&
+  'serviceWorker' in navigator
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // ignore service worker registration errors
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

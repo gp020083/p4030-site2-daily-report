@@ -10,7 +10,7 @@ export interface BaselineCounts {
 export const DEFAULT_BASELINES: BaselineCounts = {
   drivenFinalSet: 9,
   drivenTotal: 1543,
-  preboreCompleted: 81,
+  preboreCompleted: 90,
   preboreTotal: 1008,
   pipeWorked: 346,
   pipeTotal: 383,

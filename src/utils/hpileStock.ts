@@ -1198,6 +1198,12 @@ export function evaluateCutPileTopCutoff(
   let dailyMaxDrivenDepth: number | null = null;
   let otherDailyCutM = 0;
   const seenOtherCuts = new Set<string>();
+  const selfNormNew = normalizeSerial(row.newSerial);
+  const selfCutLen = parseEffectiveCutLenM(row);
+  if (selfNormNew && selfCutLen !== null && selfCutLen > 0) {
+    const selfDate = String(currentDraft.date || '').trim();
+    seenOtherCuts.add(`${selfDate}|${normalizeSerial(row.parentSerial)}|${selfNormNew}|${selfCutLen.toFixed(2)}`);
+  }
 
   const scanReport = (rep: DailyReportState | undefined, srcRank: number, isCurrent: boolean) => {
     if (!rep) return;

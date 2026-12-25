@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import kinWingLogoUrl from '../assets/kin-wing-logo.png';
 import { ALL_DEPTHS, type DepthRow, type PileRecord } from '../types/blowcount';
 import { getEffectiveDepthNum, getEffectiveDepthText, getRowStats } from './blowcountStorage';
+import { getTodayHkIso } from './parser';
 
 function getSortedActiveRows(
   record: PileRecord
@@ -43,7 +44,7 @@ function formatSignedMpd(val: string): string {
 
 export function buildStandardPdfFilename(record: PileRecord): string {
   const stats = getRowStats(record);
-  const baseDate = stats.earliestDate || record.commencementDate || new Date().toISOString().slice(0, 10);
+  const baseDate = stats.earliestDate || record.commencementDate || getTodayHkIso();
   const dotDate = baseDate.replace(/-/g, '.');
   const depthTag = stats.maxDepth > 0 ? stats.maxDepth.toFixed(1) : '0.0';
   return `S2-${record.pileNo} Blow Count [${dotDate}][${depthTag}m].pdf`;
@@ -116,7 +117,7 @@ export async function exportFormH04Pdf(record: PileRecord): Promise<string> {
     ['Pile Size :', record.pileSize || '305x305x223kg/m'],
   ];
 
-  const todayDmy = formatDmy(stats.latestDate || stats.earliestDate || new Date().toISOString().slice(0, 10));
+  const todayDmy = formatDmy(stats.latestDate || stats.earliestDate || getTodayHkIso());
   const glNum = parseFloat(record.groundLevel);
   const glText = Number.isFinite(glNum) ? `${glNum >= 0 ? '+' : ''}${glNum.toFixed(2)} mPD` : 'mPD';
   const colNum = parseFloat(record.cutOffLevel);

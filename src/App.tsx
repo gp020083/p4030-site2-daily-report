@@ -23,16 +23,32 @@ import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
 import { Sparkles } from 'pulsoicon-react/icons/sparkles';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import { Upload } from 'pulsoicon-react/icons/upload';
-import { BlowCountPanel } from './components/BlowCountPanel';
-import { DocsLibraryPanel } from './components/DocsLibraryPanel';
+import { CloudConflictModal, type CloudConflictBackupItem, type CloudConflictState } from './components/CloudConflictModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { PlantCountCard } from './components/PlantCountCard';
 import { PortalHome } from './components/PortalHome';
-import { PreboreCalcPanel } from './components/PreboreCalcPanel';
 import { ReadOnlyDailyViewer } from './components/ReadOnlyDailyViewer';
-import { ScheduleHub } from './components/ScheduleHub';
 import type { ScheduleSubTab } from './components/ScheduleHub';
+
+const BlowCountPanel = React.lazy(() =>
+  import('./components/BlowCountPanel').then((m) => ({ default: m.BlowCountPanel }))
+);
+const DocsLibraryPanel = React.lazy(() =>
+  import('./components/DocsLibraryPanel').then((m) => ({ default: m.DocsLibraryPanel }))
+);
+const PreboreCalcPanel = React.lazy(() =>
+  import('./components/PreboreCalcPanel').then((m) => ({ default: m.PreboreCalcPanel }))
+);
+const ScheduleHub = React.lazy(() =>
+  import('./components/ScheduleHub').then((m) => ({ default: m.ScheduleHub }))
+);
+
+const LazyTabFallback: React.FC<{ label?: string }> = ({ label = '載入模組中…' }) => (
+  <div className="flex min-h-[260px] items-center justify-center rounded-3xl border border-[#E2DFD7] bg-white p-8 text-sm font-semibold text-slate-500">
+    {label}
+  </div>
+);
 import { HPileQcCutCard } from './components/HPileQcCutCard';
 import { SectionCard } from './components/SectionCard';
 import { SettingOutCard } from './components/SettingOutCard';
@@ -89,7 +105,20 @@ const HANDLED_BC_SUGGESTIONS_KEY = 'p4030_s2_handled_bc_suggestions_v1';
 const CUSTOM_MACHINES_KEY = 'p4030_s2_custom_machines_v1';
 const CUSTOM_PLANT_CATALOG_KEY = 'p4030_s2_custom_plant_catalog_v1';
 const FONT_SCALE_KEY = 'p4030_s2_font_scale_v1';
+const CONFLICT_BACKUPS_KEY = 'p4030_s2_conflict_backups_v1';
+const MAX_CONFLICT_BACKUPS = 5;
 type FontScaleMode = 'auto' | 'large' | 'xlarge';
+
+function readStoredConflictBackups(): CloudConflictBackupItem[] {
+  try {
+    const raw = localStorage.getItem(CONFLICT_BACKUPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CloudConflictBackupItem[]).slice(0, MAX_CONFLICT_BACKUPS) : [];
+  } catch {
+    return [];
+  }
+}
 
 const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
 const EMPTY_CUSTOM_MACHINES: CustomMachinesMap = {
@@ -597,6 +626,14 @@ export function App() {
   const [cmtSyncedAt, setCmtSyncedAt] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [conflictBackups, setConflictBackups] = useState<CloudConflictBackupItem[]>(() =>
+    readStoredConflictBackups()
+  );
+  const [activeConflict, setActiveConflict] = useState<CloudConflictState | null>(null);
   const deviceIdRef = useRef<string>(getOrCreateDeviceId());
   const localUpdatedAtRef = useRef<number>(readStoredUpdatedAt());
   const cloudReadyRef = useRef<boolean>(false);
@@ -904,6 +941,47 @@ export function App() {
     []
   );
 
+  const saveConflictBackup = useCallback(
+    (
+      localDraft: DailyReportState,
+      localHistory: HistoryRecord[],
+      localUpdatedAt: number,
+      remoteUpdatedAt: number,
+      reason: string
+    ): string => {
+      const id = `bk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const backedUpAt = new Date().toLocaleString('zh-HK', {
+        timeZone: 'Asia/Hong_Kong',
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const entry: CloudConflictBackupItem = {
+        id,
+        backedUpAt,
+        reason,
+        localUpdatedAt,
+        remoteUpdatedAt,
+        draft: localDraft,
+        history: localHistory,
+      };
+      setConflictBackups((prev) => {
+        const next = [entry, ...prev].slice(0, MAX_CONFLICT_BACKUPS);
+        try {
+          localStorage.setItem(CONFLICT_BACKUPS_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+      return id;
+    },
+    []
+  );
+
   const pushToCloud = useCallback(
     async (
       draftToSave: DailyReportState,
@@ -912,6 +990,13 @@ export function App() {
       force = false
     ) => {
       if (isReadOnly) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        dirtyRef.current = true;
+        setIsOffline(true);
+        setPendingSyncCount((c) => Math.max(1, c));
+        setCloudStatus('offline');
+        return;
+      }
       pushingRef.current = true;
       setCloudStatus('syncing');
       const mutationTs = localUpdatedAtRef.current || Date.now();
@@ -938,6 +1023,7 @@ export function App() {
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           conflict?: boolean;
+          protectedEmptyOverwrite?: boolean;
           data?: {
             draft: DailyReportState;
             history?: HistoryRecord[];
@@ -949,24 +1035,49 @@ export function App() {
         } | null;
 
         if (res.ok && json?.ok && json.data) {
-          dirtyRef.current = false;
-          if (json.conflict && json.data.updatedAt > mutationTs) {
+          if (json.conflict && json.data.updatedAt > mutationTs && !json.protectedEmptyOverwrite) {
+            const backupId = saveConflictBackup(
+              draftToSave,
+              historyToSave,
+              mutationTs,
+              json.data.updatedAt,
+              '跨裝置版本衝突自動備份'
+            );
+            setActiveConflict({
+              backupId,
+              localDraft: draftToSave,
+              localHistory: historyToSave,
+              localUpdatedAt: mutationTs,
+              remote: json.data,
+            });
+            setCloudStatus('offline');
+            setPendingSyncCount((c) => Math.max(1, c));
+          } else if (json.conflict && json.protectedEmptyOverwrite) {
+            dirtyRef.current = false;
+            setPendingSyncCount(0);
             applyRemoteSnapshot(json.data);
-            showToast('已自動同步另一裝置的最新日報紀錄');
+            showToast('偵測到空草稿覆寫風險，已自動恢復雲端最新紀錄');
           } else {
+            dirtyRef.current = false;
+            setIsOffline(false);
+            setPendingSyncCount(0);
             setCloudStatus('synced');
             setCloudSyncedAt(json.data.savedAt || new Date().toISOString());
           }
         } else {
+          dirtyRef.current = true;
+          setPendingSyncCount((c) => Math.max(1, c));
           setCloudStatus('offline');
         }
       } catch {
+        dirtyRef.current = true;
+        setPendingSyncCount((c) => Math.max(1, c));
         setCloudStatus('offline');
       } finally {
         pushingRef.current = false;
       }
     },
-    [applyRemoteSnapshot, isReadOnly, showToast]
+    [applyRemoteSnapshot, isReadOnly, saveConflictBackup, showToast]
   );
 
   const hasReportData = useCallback((draft: DailyReportState, hist: HistoryRecord[]) => {
@@ -1187,8 +1298,26 @@ export function App() {
     const onFocus = () => {
       void pullRef.current(false);
     };
+    let reconnectTimer: number | undefined;
+    const onOnline = () => {
+      setIsOffline(false);
+      if (isReadOnly) return;
+      if (dirtyRef.current) {
+        reconnectTimer = window.setTimeout(() => {
+          void pushToCloud(state, history, customMachines, false);
+        }, 800);
+      } else {
+        void pullRef.current(false);
+      }
+    };
+    const onOffline = () => {
+      setIsOffline(true);
+      setCloudStatus('offline');
+    };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     const timer = window.setInterval(() => {
       if (!document.hidden && !dirtyRef.current && !pushingRef.current) {
         void pullRef.current(false);
@@ -1197,9 +1326,12 @@ export function App() {
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       window.clearInterval(timer);
     };
-  }, [isReadOnly]);
+  }, [customMachines, history, isReadOnly, pushToCloud, state]);
 
   useEffect(() => {
     if (isReadOnly) return;
@@ -1773,11 +1905,13 @@ export function App() {
                     : '點擊立即與雲端雙向同步 PC 與手機最新進度'
               }
               className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer ${
-                cloudStatus === 'synced'
-                  ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
-                  : cloudStatus === 'syncing'
-                    ? 'border-amber-200 bg-amber-50 text-amber-900'
-                    : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-50'
+                isOffline || pendingSyncCount > 0
+                  ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  : cloudStatus === 'synced'
+                    ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                    : cloudStatus === 'syncing'
+                      ? 'border-amber-200 bg-amber-50 text-amber-900'
+                      : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
               <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
@@ -1786,16 +1920,25 @@ export function App() {
                   ? isEn
                     ? 'Syncing'
                     : '同步中'
-                  : cloudStatus === 'synced'
-                    ? `${isEn ? 'Synced' : '已同步'}${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString(isEn ? 'en-GB' : 'zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
-                    : cloudStatus === 'offline'
-                      ? isEn
-                        ? 'Offline'
-                        : '離線'
-                      : isEn
-                        ? 'Connecting'
-                        : '連線中'}
+                  : isOffline || pendingSyncCount > 0
+                    ? isEn
+                      ? 'Offline Pending'
+                      : '離線待同步'
+                    : cloudStatus === 'synced'
+                      ? `${isEn ? 'Synced' : '已同步'}${cloudSyncedAt ? ` ${new Date(cloudSyncedAt).toLocaleTimeString(isEn ? 'en-GB' : 'zh-HK', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                      : cloudStatus === 'offline'
+                        ? isEn
+                          ? 'Offline'
+                          : '離線'
+                        : isEn
+                          ? 'Connecting'
+                          : '連線中'}
               </span>
+              {(isOffline || pendingSyncCount > 0) && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-extrabold text-white sm:hidden">
+                  !
+                </span>
+              )}
             </button>
 
             <button
@@ -1975,49 +2118,57 @@ export function App() {
             onOpenBlowCount={!isReadOnly ? () => setMainTab('blowcount') : undefined}
           />
         ) : !isReadOnly && mainTab === 'blowcount' ? (
-          <BlowCountPanel
-            initialPileNo={blowcountInitialPile}
-            currentDraft={state}
-            history={history}
-            stockItems={stockItems}
-            pileElevationMap={pileElevationMap}
-            pileKnownSections={pileKnownSections}
-            serialUsageMap={serialUsageMap}
-            qcMap={qcMap}
-            pileRecordsLinks={pileRecordsLinks}
-            customDrivenMachines={customMachines.driven}
-            onSyncSessionsToDaily={handleSyncBlowcountSessionsToDaily}
-            onOpenDailyTab={() => setMainTab('daily')}
-            onRegisterCustomMachine={(m) => registerCustomMachine('driven', m)}
-            onShowToast={showToast}
-          />
+          <React.Suspense fallback={<LazyTabFallback label="載入數錘工具中…" />}>
+            <BlowCountPanel
+              initialPileNo={blowcountInitialPile}
+              currentDraft={state}
+              history={history}
+              stockItems={stockItems}
+              pileElevationMap={pileElevationMap}
+              pileKnownSections={pileKnownSections}
+              serialUsageMap={serialUsageMap}
+              qcMap={qcMap}
+              pileRecordsLinks={pileRecordsLinks}
+              customDrivenMachines={customMachines.driven}
+              onSyncSessionsToDaily={handleSyncBlowcountSessionsToDaily}
+              onOpenDailyTab={() => setMainTab('daily')}
+              onRegisterCustomMachine={(m) => registerCustomMachine('driven', m)}
+              onShowToast={showToast}
+            />
+          </React.Suspense>
         ) : !isReadOnly && mainTab === 'preborecalc' ? (
-          <PreboreCalcPanel
-            lang={lang}
-            currentDraft={state}
-            history={history}
-            docsManifest={docsManifest}
-            onShowToast={showToast}
-          />
+          <React.Suspense fallback={<LazyTabFallback label="載入預鑽深度計算器中…" />}>
+            <PreboreCalcPanel
+              lang={lang}
+              currentDraft={state}
+              history={history}
+              docsManifest={docsManifest}
+              onShowToast={showToast}
+            />
+          </React.Suspense>
         ) : mainTab === 'docs' ? (
-          <DocsLibraryPanel
-            lang={lang}
-            manifest={docsManifest}
-            loading={docsLoading}
-            onRefresh={() => void refreshDocs(true)}
-          />
+          <React.Suspense fallback={<LazyTabFallback label="載入圖紙與文件庫中…" />}>
+            <DocsLibraryPanel
+              lang={lang}
+              manifest={docsManifest}
+              loading={docsLoading}
+              onRefresh={() => void refreshDocs(true)}
+            />
+          </React.Suspense>
         ) : mainTab === 'schedule' ? (
-          <ScheduleHub
-            lang={lang}
-            currentDraft={state}
-            history={history}
-            stockItems={stockItems}
-            docsManifest={docsManifest}
-            onOpenDocsLibrary={() => setMainTab('docs')}
-            initialSubTab={scheduleSubTab}
-            onSubTabChange={setScheduleSubTab}
-            onShowToast={showToast}
-          />
+          <React.Suspense fallback={<LazyTabFallback label="載入總表查詢中心中…" />}>
+            <ScheduleHub
+              lang={lang}
+              currentDraft={state}
+              history={history}
+              stockItems={stockItems}
+              docsManifest={docsManifest}
+              onOpenDocsLibrary={() => setMainTab('docs')}
+              initialSubTab={scheduleSubTab}
+              onSubTabChange={setScheduleSubTab}
+              onShowToast={showToast}
+            />
+          </React.Suspense>
         ) : isReadOnly ? (
           <ReadOnlyDailyViewer
             lang={lang}
@@ -2715,6 +2866,19 @@ export function App() {
             records={history}
             currentDraft={state}
             initialFocusSearch={historyFocusSearch}
+            conflictBackups={conflictBackups}
+            onRestoreConflictBackup={(bk) => {
+              setState({
+                ...bk.draft,
+                baselines: normalizeBaselines(bk.draft.baselines),
+              });
+              if (Array.isArray(bk.history) && bk.history.length > 0) {
+                setHistory(bk.history);
+              }
+              dirtyRef.current = true;
+              setPendingSyncCount((c) => Math.max(1, c));
+              showToast(`已還原衝突備份 ${bk.draft?.date ? formatDisplayDate(bk.draft.date) : ''}`);
+            }}
             onLoad={(rec) => {
               setState({
                 ...rec.state,
@@ -2724,6 +2888,29 @@ export function App() {
             }}
             onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
             onCopyText={copyText}
+          />
+
+          <CloudConflictModal
+            conflict={activeConflict}
+            onClose={() => setActiveConflict(null)}
+            onUseRemote={() => {
+              if (!activeConflict) return;
+              applyRemoteSnapshot(activeConflict.remote);
+              dirtyRef.current = false;
+              setPendingSyncCount(0);
+              setActiveConflict(null);
+              showToast('已套用雲端最新版日報，本機快照仍保留於歷史抽屜');
+            }}
+            onKeepLocal={() => {
+              if (!activeConflict) return;
+              const nextTs = Math.max(Date.now(), activeConflict.remote.updatedAt + 1);
+              localUpdatedAtRef.current = nextTs;
+              const localDraft = activeConflict.localDraft;
+              const localHist = activeConflict.localHistory;
+              setActiveConflict(null);
+              void pushToCloud(localDraft, localHist, customMachines, true);
+              showToast('已保留本機草稿並覆寫雲端');
+            }}
           />
 
           <BlowcountSuggestionsModal

@@ -9,10 +9,11 @@
     "build:gas": "tsc && vite build --mode gas",
     "build:gh": "tsc && vite build --mode ghpages",
     "build:vercel-public": "tsc && vite build --mode vercelpublic",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@vercel/blob": "^2.9.0",
     "jspdf": "^4.2.1",
     "motion": "^12.0.0",
     "pulsoicon-react": "latest",
@@ -27,6 +28,7 @@
     "terser": "^5.51.4",
     "typescript": "^5.7.2",
     "vite": "^6.0.0",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
   }
 }

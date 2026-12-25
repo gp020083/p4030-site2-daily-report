@@ -1,9 +1,9 @@
 node_modules
 dist
+dist-gas
+dist-gh
+dist-vercel-public
 .vercel
 .env
 .env.*
 *.local
-
-.vercel
-.env*

@@ -176,7 +176,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
               title={`帶入 ${formatDisplayDate(previousPlantSource.date)} 的機械配置`}
             >
               <RotateCcwClock className="h-3.5 w-3.5" />
-              沿用上日機械（{formatDisplayDate(previousPlantSource.date)}）
+              沿用上日機械 · {formatDisplayDate(previousPlantSource.date)}
             </button>
           )}
           <button

@@ -4,6 +4,7 @@ import { Search } from 'pulsoicon-react/icons/search';
 import { Trash } from 'pulsoicon-react/icons/trash';
 import { X } from 'pulsoicon-react/icons/x';
 import type { DailyReportState, HistoryRecord, PileStatus } from '../types';
+import type { CloudConflictBackupItem } from './CloudConflictModal';
 import { formatCutEntryParts, formatDisplayDate } from '../utils/formatter';
 import { getRowDrivenSections } from '../utils/hpileStock';
 
@@ -13,6 +14,8 @@ interface HistoryDrawerProps {
   records: HistoryRecord[];
   currentDraft: DailyReportState;
   initialFocusSearch?: boolean;
+  conflictBackups?: CloudConflictBackupItem[];
+  onRestoreConflictBackup?: (item: CloudConflictBackupItem) => void;
   onLoad: (rec: HistoryRecord) => void;
   onDelete: (savedAt: string) => void;
   onCopyText: (text: string) => void;
@@ -343,6 +346,8 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   records,
   currentDraft,
   initialFocusSearch = false,
+  conflictBackups = [],
+  onRestoreConflictBackup,
   onLoad,
   onDelete,
   onCopyText,
@@ -502,6 +507,43 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {!isSearching && conflictBackups.length > 0 && onRestoreConflictBackup && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3">
+              <div className="text-xs font-extrabold text-amber-950">
+                本機衝突備份還原 · 共 {conflictBackups.length} 份
+              </div>
+              <p className="mt-0.5 text-[11px] text-amber-900">
+                跨裝置衝突時自動保留的本機草稿快照，可隨時一鍵載回編輯。
+              </p>
+              <div className="mt-2 space-y-1.5">
+                {conflictBackups.map((bk) => (
+                  <div
+                    key={bk.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-2.5 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-slate-900">
+                        {bk.draft?.date ? formatDisplayDate(bk.draft.date) : '未指定日期'}
+                      </div>
+                      <div className="truncate text-[10px] text-slate-500 tabular-nums">
+                        {bk.backedUpAt} · {bk.reason}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRestoreConflictBackup(bk);
+                        onClose();
+                      }}
+                      className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 cursor-pointer"
+                    >
+                      還原此備份
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {isSearching ? (
             <>
               <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">

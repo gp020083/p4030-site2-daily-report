@@ -10,6 +10,10 @@ const PILE_MAP_FILE_ID = '1uCNUeso9Zp-2MjunYFcCYo-xNPNQDgcX';
 const STATE_KEY = 'p4030-site2-daily-state.json';
 const SUGGESTIONS_KEY = 'p4030-site2-bc-suggestions.json';
 const BASELINE_KEY = 'p4030-site2-summary-baseline.json';
+const PILE_RECORDS_LINKS_KEY = 'p4030-site2-pile-records-links.json';
+const BC_INDEX_KEY = 'blowcount/index.json';
+const BC_PILE_LIST_PREFIX = 'blowcount/piles';
+const BC_PILE_PREFIX = 'blowcount/piles/';
 const DEFAULT_BRIDGE_SECRET = 'p4030-gdrive-db-2026';
 
 function getScriptProp(key, fallbackVal) {
@@ -67,6 +71,123 @@ function writeDriveJson(key, data) {
   }
 }
 
+function getSubFolderByPrefix(prefix) {
+  const parts = String(prefix || '').split('/').filter(Boolean);
+  let folder = DriveApp.getFolderById(DB_FOLDER_ID);
+  for (let i = 0; i < parts.length; i++) {
+    const subIter = folder.getFoldersByName(parts[i]);
+    if (!subIter.hasNext()) return null;
+    folder = subIter.next();
+  }
+  return folder;
+}
+
+function listDriveJsonByPrefix(prefix) {
+  const folder = getSubFolderByPrefix(prefix);
+  if (!folder) return {};
+  const out = {};
+  const files = folder.getFiles();
+  while (files.hasNext()) {
+    const f = files.next();
+    const name = f.getName();
+    if (!/\.json$/i.test(name)) continue;
+    const key = name.replace(/\.json$/i, '');
+    try {
+      const raw = f.getBlob().getDataAsString('UTF-8');
+      if (!raw || raw.trim() === '' || raw.trim() === 'null') continue;
+      out[key] = JSON.parse(raw);
+    } catch (e) {
+      // skip unreadable JSON file
+    }
+  }
+  return out;
+}
+
+function deleteDriveJson(key) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const file = getOrCreateSubPathFile(key, false);
+    if (!file) return false;
+    file.setTrashed(true);
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sanitizeBcPileNo(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/^S2-/, '').replace(/[^A-Z0-9_-]/g, '');
+}
+
+function summarizeBcRecord(record) {
+  const rowsObj = record && record.rows && typeof record.rows === 'object' ? record.rows : {};
+  let maxDepth = 0;
+  let totalBlows = 0;
+  let earliestDate = String((record && record.commencementDate) || '');
+  let latestDate = String((record && record.completionDate) || '');
+  const dateSet = {};
+  if (record && record.commencementDate) dateSet[String(record.commencementDate).slice(0, 10)] = true;
+  if (record && record.completionDate) dateSet[String(record.completionDate).slice(0, 10)] = true;
+  const setMemo = record && record.setMemo;
+  if (setMemo && setMemo.date) dateSet[String(setMemo.date).slice(0, 10)] = true;
+
+  Object.keys(rowsObj).forEach(function (k) {
+    const r = rowsObj[k];
+    if (!r) return;
+    const d = parseFloat(String(r.depth !== undefined ? r.depth : ''));
+    const hasActivity = (Number(r.blows) || 0) > 0 || r.mode === 'vibratory' || r.mode === 'prebore' || Boolean(r.date);
+    if (!hasActivity) return;
+    if (isFinite(d) && d > maxDepth) maxDepth = d;
+    totalBlows += Number(r.blows) || 0;
+    if (r.date) {
+      const dt = String(r.date).slice(0, 10);
+      dateSet[dt] = true;
+      if (!earliestDate || String(r.date) < earliestDate) earliestDate = String(r.date);
+      if (!latestDate || String(r.date) > latestDate) latestDate = String(r.date);
+    }
+  });
+
+  const sections = record && Array.isArray(record.sections) ? record.sections : [];
+  const sectionsCount = sections.filter(function (s) {
+    return s && (s.serialNo || parseFloat(String(s.length !== undefined ? s.length : '0')) > 0);
+  }).length;
+  const activeDates = Object.keys(dateSet).filter(function (dt) { return /^\d{4}-\d{2}-\d{2}$/.test(dt); }).sort();
+
+  return {
+    pileNo: record.pileNo,
+    block: record.block || '',
+    updatedAt: Number(record.updatedAt) || Date.now(),
+    commencementDate: earliestDate,
+    latestDate: latestDate,
+    maxDepth: maxDepth,
+    totalBlows: totalBlows,
+    sectionsCount: sectionsCount,
+    hasSetMemo: Boolean(setMemo && (setMemo.stage || setMemo.set10Blows)),
+    deviceLabel: record.deviceLabel || '',
+    activeDates: activeDates,
+  };
+}
+
+function parseQueryParams(route) {
+  const qIdx = String(route || '').indexOf('?');
+  const out = {};
+  if (qIdx < 0) return out;
+  const qs = String(route).slice(qIdx + 1);
+  qs.split('&').forEach(function (pair) {
+    if (!pair) return;
+    const eqIdx = pair.indexOf('=');
+    const k = eqIdx >= 0 ? pair.slice(0, eqIdx) : pair;
+    const v = eqIdx >= 0 ? pair.slice(eqIdx + 1) : '';
+    try {
+      out[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+    } catch (e) {
+      out[k] = v;
+    }
+  });
+  return out;
+}
+
 function getPileMapHtml() {
   return DriveApp.getFileById(PILE_MAP_FILE_ID).getBlob().getDataAsString('UTF-8');
 }
@@ -80,6 +201,9 @@ function doGet(e) {
     }
     if (params.action === 'read' && params.key) {
       return jsonResponse({ ok: true, data: readDriveJson(params.key) });
+    }
+    if ((params.action === 'listJson' || params.action === 'list') && params.prefix) {
+      return jsonResponse({ ok: true, records: listDriveJsonByPrefix(params.prefix) });
     }
     if (params.action === 'api' && params.route) {
       const res = apiRequest(params.route, 'GET', null);
@@ -109,6 +233,10 @@ function doPost(e) {
       writeDriveJson(body.key, body.data);
       return jsonResponse({ ok: true, savedAt: new Date().toISOString() });
     }
+    if (body.action === 'delete' && body.key) {
+      const deleted = deleteDriveJson(body.key);
+      return jsonResponse({ ok: true, deleted: deleted });
+    }
     if (body.action === 'api' && body.route) {
       const res = apiRequest(body.route, body.method || 'POST', JSON.stringify(body.payload || {}));
       return jsonResponse(res.body);
@@ -133,6 +261,11 @@ function hasDraftRows(draft) {
       (Array.isArray(draft.preboreRows) && draft.preboreRows.length > 0) ||
       (Array.isArray(draft.pipeRows) && draft.pipeRows.length > 0) ||
       (Array.isArray(draft.predrillRows) && draft.predrillRows.length > 0) ||
+      (Array.isArray(draft.settingOutRows) && draft.settingOutRows.length > 0) ||
+      (Array.isArray(draft.splicingNdtRows) && draft.splicingNdtRows.length > 0) ||
+      (Array.isArray(draft.bitumenBevelRows) && draft.bitumenBevelRows.length > 0) ||
+      (Array.isArray(draft.pileShoeRows) && draft.pileShoeRows.length > 0) ||
+      (Array.isArray(draft.cutHPileRows) && draft.cutHPileRows.length > 0) ||
       (Array.isArray(draft.machineNotes) && draft.machineNotes.length > 0) ||
       hasPlantCounts ||
       String(draft.remarks || '').trim() ||
@@ -280,6 +413,7 @@ function handleCmtSync() {
 function apiRequest(route, method, bodyJson) {
   try {
     const cleanRoute = String(route || '').split('?')[0];
+    const params = parseQueryParams(route);
     const m = String(method || 'GET').toUpperCase();
     const body = bodyJson ? JSON.parse(bodyJson) : null;
 
@@ -315,6 +449,75 @@ function apiRequest(route, method, bodyJson) {
         };
         writeDriveJson(BASELINE_KEY, payload);
         return { status: 200, body: { ok: true, storage: 'gdrive', data: payload } };
+      }
+    }
+    if (cleanRoute === '/api/pile-records-links' && m === 'GET') {
+      return { status: 200, body: { ok: true, storage: 'gdrive', data: readDriveJson(PILE_RECORDS_LINKS_KEY) } };
+    }
+    if (cleanRoute === '/api/piles') {
+      if (m === 'GET') {
+        const pileParam = sanitizeBcPileNo(params.pile);
+        const wantAll = params.all === '1' || params.all === 'true';
+        const since = Number(params.since || 0);
+        if (pileParam) {
+          let rec = null;
+          try { rec = readDriveJson(BC_PILE_PREFIX + pileParam + '.json'); } catch (e) { rec = null; }
+          return { status: 200, body: { ok: true, storage: 'gdrive', record: rec } };
+        }
+        if (!wantAll) {
+          let idx = null;
+          try { idx = readDriveJson(BC_INDEX_KEY); } catch (e) { idx = null; }
+          return { status: 200, body: { ok: true, storage: 'gdrive', index: idx || {} } };
+        }
+        let indexObj = {};
+        try { indexObj = readDriveJson(BC_INDEX_KEY) || {}; } catch (e) { indexObj = {}; }
+        const allRecords = listDriveJsonByPrefix(BC_PILE_LIST_PREFIX);
+        const records = {};
+        Object.keys(allRecords).forEach(function (k) {
+          const rec = allRecords[k];
+          if (!rec) return;
+          if (since > 0) {
+            const ts = Number(rec.updatedAt || (indexObj[k] && indexObj[k].updatedAt) || 0);
+            if (ts <= since) return;
+          }
+          records[k] = rec;
+        });
+        return { status: 200, body: { ok: true, storage: 'gdrive', index: indexObj, records: records } };
+      }
+      if (m === 'PUT' || m === 'POST') {
+        const record = body && body.record;
+        const pileNo = sanitizeBcPileNo((body && body.pileNo) || (record && record.pileNo));
+        const updatedAt = Number((body && body.updatedAt) || (record && record.updatedAt));
+        const force = Boolean(body && body.force);
+        if (!pileNo || !record || !isFinite(updatedAt)) {
+          return { status: 400, body: { ok: false, error: 'Invalid payload' } };
+        }
+        const cleanRecord = Object.assign({}, record, { pileNo: pileNo, updatedAt: updatedAt });
+        let existing = null;
+        try { existing = readDriveJson(BC_PILE_PREFIX + pileNo + '.json'); } catch (e) { existing = null; }
+        if (!force && existing && typeof existing.updatedAt === 'number' && existing.updatedAt > updatedAt) {
+          return { status: 200, body: { ok: true, storage: 'gdrive', conflict: true, record: existing } };
+        }
+        writeDriveJson(BC_PILE_PREFIX + pileNo + '.json', cleanRecord);
+        let indexObj = {};
+        try { indexObj = readDriveJson(BC_INDEX_KEY) || {}; } catch (e) { indexObj = {}; }
+        indexObj[pileNo] = summarizeBcRecord(cleanRecord);
+        writeDriveJson(BC_INDEX_KEY, indexObj);
+        return { status: 200, body: { ok: true, storage: 'gdrive', conflict: false, record: cleanRecord, summary: indexObj[pileNo] } };
+      }
+      if (m === 'DELETE') {
+        const pileNo = sanitizeBcPileNo(params.pile || (body && body.pileNo));
+        if (!pileNo) {
+          return { status: 400, body: { ok: false, error: 'Missing pile parameter' } };
+        }
+        deleteDriveJson(BC_PILE_PREFIX + pileNo + '.json');
+        let indexObj = {};
+        try { indexObj = readDriveJson(BC_INDEX_KEY) || {}; } catch (e) { indexObj = {}; }
+        if (indexObj[pileNo]) {
+          delete indexObj[pileNo];
+          writeDriveJson(BC_INDEX_KEY, indexObj);
+        }
+        return { status: 200, body: { ok: true, storage: 'gdrive', deleted: pileNo } };
       }
     }
     if (cleanRoute === '/api/cmt-sync') {
