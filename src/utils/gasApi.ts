@@ -51,6 +51,9 @@ function hasServerApiHost(): boolean {
   if (isReadOnlyPortalHost()) return false;
   if (typeof window === 'undefined') return true;
   const h = window.location.hostname;
+  const port = window.location.port;
+  const pathname = window.location.pathname || '';
+  if (port === '8788' || pathname.startsWith('/p4030-site2-daily-report')) return false;
   return h === 'localhost' || h === '127.0.0.1' || h.endsWith('.pages.dev');
 }
 
@@ -379,7 +382,11 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<ApiFe
     return directBridgeFetch(input, init);
   }
 
-  return fetch(input, init);
+  const res = await fetch(input, init);
+  if (res.status === 404 && input.startsWith('/api/')) {
+    return directBridgeFetch(input, init);
+  }
+  return res;
 }
 
 const PUBLIC_MAP_URL = 'https://p4030-site2-pile-map-public.vercel.app/pile-map.html';
