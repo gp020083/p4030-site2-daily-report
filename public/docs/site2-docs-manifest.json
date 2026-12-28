@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-28 12:53 HKT",
+  "generatedAtHkt": "2026-12-28 13:29 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -267,7 +267,7 @@
       "rev": "Rev.3",
       "date": "2026-12-28",
       "pages": 11,
-      "sizeBytes": 1430187,
+      "sizeBytes": 1430351,
       "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev3_20261228.pdf",
       "status": "Submitted",
       "note": "最新正式版，共 446 支，依 Issue 40 更新 11 支 B4 樁並保留已預鑽樁原數不動"
