@@ -8,6 +8,9 @@ const PILE_RECORDS_LINKS_KEY = 'p4030-site2-pile-records-links.json';
 const BC_INDEX_KEY = 'blowcount/index.json';
 const BC_PILE_LIST_PREFIX = 'blowcount/piles';
 const BC_PILE_PREFIX = 'blowcount/piles/';
+const COLLEAGUE_INDEX_KEY = 'colleague-daily/index.json';
+const COLLEAGUE_SUB_PREFIX = 'colleague-daily/submissions/';
+const MAX_COLLEAGUE_SUBMISSIONS = 80;
 const MACHINE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,15}$/;
 const MACHINE_SECTIONS = ['driven', 'prebore', 'pipe', 'predrill'] as const;
 
@@ -33,8 +36,23 @@ export function isGasHosted(): boolean {
   return Boolean(g?.script?.run && typeof g.script.run.apiRequest === 'function');
 }
 
+/** Return true on the isolated colleague draft submission portal. */
+export function isColleagueDraftHost(): boolean {
+  if (import.meta.env.VITE_COLLEAGUE_DRAFT === '1') return true;
+  if (typeof window === 'undefined') return false;
+  try {
+    const host = window.location.hostname.toLowerCase();
+    if (host.includes('daily-colleague')) return true;
+    if (new URLSearchParams(window.location.search).get('mode') === 'colleague') return true;
+  } catch {
+    // ignore restricted URL access
+  }
+  return false;
+}
+
 /** Return true on public view-only hosts such as Vercel or explicit readonly builds. */
 export function isReadOnlyPortalHost(): boolean {
+  if (isColleagueDraftHost()) return false;
   if (import.meta.env.VITE_READONLY_PORTAL === '1') return true;
   if (typeof window === 'undefined') return false;
   try {
@@ -48,7 +66,7 @@ export function isReadOnlyPortalHost(): boolean {
 }
 
 function hasServerApiHost(): boolean {
-  if (isReadOnlyPortalHost()) return false;
+  if (isReadOnlyPortalHost() || isColleagueDraftHost()) return false;
   if (typeof window === 'undefined') return true;
   const h = window.location.hostname;
   const port = window.location.port;
@@ -214,6 +232,148 @@ async function directBridgeFetch(input: string, init?: RequestInit): Promise<Api
   try {
     if (isReadOnlyPortalHost() && method !== 'GET') {
       return makeJsonResponse({ ok: false, error: 'Read-only portal mode blocks writes' }, 403);
+    }
+    if (isColleagueDraftHost() && method !== 'GET' && path !== '/api/colleague-submissions') {
+      return makeJsonResponse({ ok: false, error: 'Colleague draft mode blocks main database writes' }, 403);
+    }
+    if (path === '/api/colleague-submissions') {
+      if (method === 'GET') {
+        const subId = String(params.get('id') || '').trim();
+        if (subId) {
+          if (subId.includes('/') || subId.includes('..')) {
+            return makeJsonResponse({ ok: false, error: 'Invalid submission id' }, 400);
+          }
+          const detail = await readBridgeJson(`${COLLEAGUE_SUB_PREFIX}${subId}.json`).catch(() => null);
+          if (!detail) return makeJsonResponse({ ok: false, error: 'Submission not found' }, 404);
+          return makeJsonResponse({ ok: true, storage: 'gdrive', submission: detail });
+        }
+        const rawIdx = (await readBridgeJson(COLLEAGUE_INDEX_KEY).catch(() => null)) as {
+          updatedAtHkt?: string;
+          submissions?: unknown[];
+        } | null;
+        const submissions = Array.isArray(rawIdx?.submissions) ? rawIdx!.submissions : [];
+        return makeJsonResponse({
+          ok: true,
+          storage: 'gdrive',
+          updatedAtHkt: rawIdx?.updatedAtHkt || '',
+          submissions,
+        });
+      }
+      if (method === 'POST') {
+        if (!body || !body.draft || typeof body.draft !== 'object') {
+          return makeJsonResponse({ ok: false, error: 'Invalid submission payload' }, 400);
+        }
+        const author = String(body.author || '').trim().slice(0, 40) || '同事';
+        const note = String(body.note || '').trim().slice(0, 300);
+        const draftObj = body.draft as Record<string, unknown>;
+        const dateStr = String(draftObj.date || '').slice(0, 10);
+        const ts = Date.now();
+        const rand = Math.random().toString(36).slice(2, 8);
+        const subId = `sub_${dateStr.replace(/-/g, '') || 'nodate'}_${ts}_${rand}`;
+        const submittedAtHkt = new Date(ts).toLocaleString('zh-HK', {
+          timeZone: 'Asia/Hong_Kong',
+          hour12: false,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        const fullSub = {
+          id: subId,
+          status: 'pending',
+          author,
+          note,
+          date: dateStr,
+          submittedAt: ts,
+          submittedAtHkt,
+          summary: body.summary || {},
+          preview: String(body.preview || ''),
+          draft: draftObj,
+        };
+        await writeBridgeJson(`${COLLEAGUE_SUB_PREFIX}${subId}.json`, fullSub);
+        const rawIdx = ((await readBridgeJson(COLLEAGUE_INDEX_KEY).catch(() => null)) || {}) as {
+          submissions?: Array<Record<string, unknown>>;
+        };
+        const list = Array.isArray(rawIdx.submissions)
+          ? rawIdx.submissions.filter((x) => x && x.id !== subId)
+          : [];
+        list.unshift({
+          id: subId,
+          status: 'pending',
+          author,
+          note,
+          date: dateStr,
+          submittedAt: ts,
+          submittedAtHkt,
+          summary: body.summary || {},
+        });
+        await writeBridgeJson(COLLEAGUE_INDEX_KEY, {
+          updatedAtHkt: submittedAtHkt,
+          submissions: list.slice(0, MAX_COLLEAGUE_SUBMISSIONS),
+        });
+        return makeJsonResponse({ ok: true, storage: 'gdrive', submission: fullSub });
+      }
+      if (isColleagueDraftHost()) {
+        return makeJsonResponse({ ok: false, error: 'Colleague draft mode cannot review or delete submissions' }, 403);
+      }
+      if (method === 'PUT') {
+        const subId = String(body?.id || '').trim();
+        const nextStatus = String(body?.status || '').trim();
+        if (!subId || !['pending', 'adopted', 'dismissed'].includes(nextStatus)) {
+          return makeJsonResponse({ ok: false, error: 'Invalid status update' }, 400);
+        }
+        const reviewedAtHkt = new Date().toLocaleString('zh-HK', {
+          timeZone: 'Asia/Hong_Kong',
+          hour12: false,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        const rawIdx = ((await readBridgeJson(COLLEAGUE_INDEX_KEY).catch(() => null)) || {}) as {
+          submissions?: Array<Record<string, unknown>>;
+        };
+        const list = Array.isArray(rawIdx.submissions) ? rawIdx.submissions : [];
+        const updatedList = list.map((it) =>
+          it && it.id === subId ? { ...it, status: nextStatus, reviewedAtHkt } : it
+        );
+        await writeBridgeJson(COLLEAGUE_INDEX_KEY, {
+          updatedAtHkt: reviewedAtHkt,
+          submissions: updatedList,
+        });
+        const detail = (await readBridgeJson(`${COLLEAGUE_SUB_PREFIX}${subId}.json`).catch(() => null)) as Record<
+          string,
+          unknown
+        > | null;
+        if (detail) {
+          await writeBridgeJson(`${COLLEAGUE_SUB_PREFIX}${subId}.json`, {
+            ...detail,
+            status: nextStatus,
+            reviewedAtHkt,
+          });
+        }
+        return makeJsonResponse({ ok: true, storage: 'gdrive', id: subId, status: nextStatus, submissions: updatedList });
+      }
+      if (method === 'DELETE') {
+        const subId = String(params.get('id') || body?.id || '').trim();
+        if (!subId || subId.includes('/') || subId.includes('..')) {
+          return makeJsonResponse({ ok: false, error: 'Missing submission id' }, 400);
+        }
+        await deleteBridgeJson(`${COLLEAGUE_SUB_PREFIX}${subId}.json`).catch(() => undefined);
+        const rawIdx = ((await readBridgeJson(COLLEAGUE_INDEX_KEY).catch(() => null)) || {}) as {
+          submissions?: Array<Record<string, unknown>>;
+        };
+        const list = Array.isArray(rawIdx.submissions)
+          ? rawIdx.submissions.filter((it) => it && it.id !== subId)
+          : [];
+        await writeBridgeJson(COLLEAGUE_INDEX_KEY, {
+          updatedAtHkt: new Date().toLocaleString('zh-HK', { timeZone: 'Asia/Hong_Kong', hour12: false }),
+          submissions: list,
+        });
+        return makeJsonResponse({ ok: true, storage: 'gdrive', deleted: subId, submissions: list });
+      }
     }
     if (path === '/api/daily-sync') {
       if (method === 'GET') {

@@ -11,6 +11,8 @@ import {
 import { mergeBlowcountSessionsIntoDrivenRows, toDailyMachineCode } from '../blowcountDailySync';
 import { buildStandardPdfFilename } from '../blowcountExport';
 import { computeReportStats, formatWhatsAppReport } from '../formatter';
+import { mergeColleagueSubmissionIntoDraft } from '../colleagueMerge';
+import { apiFetch } from '../gasApi';
 
 function makeBaseDraft(overrides: Partial<DailyReportState> = {}): DailyReportState {
   return {
@@ -232,6 +234,46 @@ describe('blowcountExport HKT timezone safety', () => {
       updatedAt: Date.now(),
     } as never);
     expect(filename).toContain('[2026.12.25]');
+  });
+});
+
+describe('colleague draft isolation and merge rules', () => {
+  it('merges colleague entries without dropping existing rows and deduplicates repeats', () => {
+    const base = makeBaseDraft({
+      drivenRows: [
+        { id: 'd1', machine: 'EX05', pileNo: 'AP10', fromDepth: '0', toDepth: '6', status: 'progress' },
+      ],
+      pipeBackfillPiles: 'PPA1001',
+      remarks: '原有備註',
+    });
+    const incoming = makeBaseDraft({
+      drivenRows: [
+        { id: 'd2', machine: 'EX05', pileNo: 'AP10', fromDepth: '0', toDepth: '6', status: 'progress' },
+        { id: 'd3', machine: 'PR06', pileNo: 'BP20', fromDepth: '0', toDepth: '12', status: 'pre_final_set' },
+      ],
+      pipeBackfillPiles: 'PPA1001, PPA1002',
+      remarks: '同事備註',
+    });
+    const merged = mergeColleagueSubmissionIntoDraft(base, incoming);
+    expect(merged.nextDraft.drivenRows).toHaveLength(2);
+    expect(merged.nextDraft.pipeBackfillPiles).toContain('PPA1002');
+    expect(merged.nextDraft.remarks).toContain('原有備註');
+    expect(merged.nextDraft.remarks).toContain('同事備註');
+    expect(merged.addedTotal).toBe(2);
+  });
+
+  it('blocks colleague mode writes to main daily database endpoint', async () => {
+    vi.stubEnv('VITE_COLLEAGUE_DRAFT', '1');
+    try {
+      const res = await apiFetch('/api/daily-sync', {
+        method: 'PUT',
+        body: JSON.stringify({ draft: makeBaseDraft(), updatedAt: Date.now() }),
+      });
+      expect(res.status).toBe(403);
+      expect(res.ok).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

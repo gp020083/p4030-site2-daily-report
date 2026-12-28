@@ -14,6 +14,9 @@ const PILE_RECORDS_LINKS_KEY = 'p4030-site2-pile-records-links.json';
 const BC_INDEX_KEY = 'blowcount/index.json';
 const BC_PILE_LIST_PREFIX = 'blowcount/piles';
 const BC_PILE_PREFIX = 'blowcount/piles/';
+const COLLEAGUE_INDEX_KEY = 'colleague-daily/index.json';
+const COLLEAGUE_SUB_PREFIX = 'colleague-daily/submissions/';
+const MAX_COLLEAGUE_SUBMISSIONS = 80;
 const DEFAULT_BRIDGE_SECRET = 'p4030-gdrive-db-2026';
 
 function getScriptProp(key, fallbackVal) {
@@ -518,6 +521,110 @@ function apiRequest(route, method, bodyJson) {
           writeDriveJson(BC_INDEX_KEY, indexObj);
         }
         return { status: 200, body: { ok: true, storage: 'gdrive', deleted: pileNo } };
+      }
+    }
+    if (cleanRoute === '/api/colleague-submissions') {
+      if (m === 'GET') {
+        const subId = String(params.id || '').trim();
+        if (subId) {
+          if (subId.indexOf('/') >= 0 || subId.indexOf('..') >= 0) {
+            return { status: 400, body: { ok: false, error: 'Invalid submission id' } };
+          }
+          let detail = null;
+          try { detail = readDriveJson(COLLEAGUE_SUB_PREFIX + subId + '.json'); } catch (e) { detail = null; }
+          if (!detail) return { status: 404, body: { ok: false, error: 'Submission not found' } };
+          return { status: 200, body: { ok: true, storage: 'gdrive', submission: detail } };
+        }
+        let idx = null;
+        try { idx = readDriveJson(COLLEAGUE_INDEX_KEY); } catch (e) { idx = null; }
+        const list = idx && Array.isArray(idx.submissions) ? idx.submissions : [];
+        return {
+          status: 200,
+          body: { ok: true, storage: 'gdrive', updatedAtHkt: (idx && idx.updatedAtHkt) || '', submissions: list },
+        };
+      }
+      if (m === 'POST') {
+        if (!body || !body.draft || typeof body.draft !== 'object') {
+          return { status: 400, body: { ok: false, error: 'Invalid submission payload' } };
+        }
+        const author = String(body.author || '').trim().slice(0, 40) || '同事';
+        const note = String(body.note || '').trim().slice(0, 300);
+        const dateStr = String(body.draft.date || '').slice(0, 10);
+        const ts = Date.now();
+        const rand = Math.random().toString(36).slice(2, 8);
+        const subId = 'sub_' + (dateStr.replace(/-/g, '') || 'nodate') + '_' + ts + '_' + rand;
+        const submittedAtHkt = Utilities.formatDate(new Date(ts), 'Asia/Hong_Kong', 'yyyy/MM/dd HH:mm');
+        const fullSub = {
+          id: subId,
+          status: 'pending',
+          author: author,
+          note: note,
+          date: dateStr,
+          submittedAt: ts,
+          submittedAtHkt: submittedAtHkt,
+          summary: body.summary || {},
+          preview: String(body.preview || ''),
+          draft: body.draft,
+        };
+        writeDriveJson(COLLEAGUE_SUB_PREFIX + subId + '.json', fullSub);
+        let idx = null;
+        try { idx = readDriveJson(COLLEAGUE_INDEX_KEY); } catch (e) { idx = null; }
+        const list = idx && Array.isArray(idx.submissions)
+          ? idx.submissions.filter(function (x) { return x && x.id !== subId; })
+          : [];
+        list.unshift({
+          id: subId,
+          status: 'pending',
+          author: author,
+          note: note,
+          date: dateStr,
+          submittedAt: ts,
+          submittedAtHkt: submittedAtHkt,
+          summary: body.summary || {},
+        });
+        writeDriveJson(COLLEAGUE_INDEX_KEY, {
+          updatedAtHkt: submittedAtHkt,
+          submissions: list.slice(0, MAX_COLLEAGUE_SUBMISSIONS),
+        });
+        return { status: 200, body: { ok: true, storage: 'gdrive', submission: fullSub } };
+      }
+      if (m === 'PUT') {
+        const subId = String((body && body.id) || '').trim();
+        const nextStatus = String((body && body.status) || '').trim();
+        if (!subId || ['pending', 'adopted', 'dismissed'].indexOf(nextStatus) < 0) {
+          return { status: 400, body: { ok: false, error: 'Invalid status update' } };
+        }
+        const reviewedAtHkt = Utilities.formatDate(new Date(), 'Asia/Hong_Kong', 'yyyy/MM/dd HH:mm');
+        let idx = null;
+        try { idx = readDriveJson(COLLEAGUE_INDEX_KEY); } catch (e) { idx = null; }
+        const list = idx && Array.isArray(idx.submissions) ? idx.submissions : [];
+        const updatedList = list.map(function (it) {
+          return it && it.id === subId ? Object.assign({}, it, { status: nextStatus, reviewedAtHkt: reviewedAtHkt }) : it;
+        });
+        writeDriveJson(COLLEAGUE_INDEX_KEY, { updatedAtHkt: reviewedAtHkt, submissions: updatedList });
+        let detail = null;
+        try { detail = readDriveJson(COLLEAGUE_SUB_PREFIX + subId + '.json'); } catch (e) { detail = null; }
+        if (detail) {
+          writeDriveJson(COLLEAGUE_SUB_PREFIX + subId + '.json', Object.assign({}, detail, { status: nextStatus, reviewedAtHkt: reviewedAtHkt }));
+        }
+        return { status: 200, body: { ok: true, storage: 'gdrive', id: subId, status: nextStatus, submissions: updatedList } };
+      }
+      if (m === 'DELETE') {
+        const subId = String(params.id || (body && body.id) || '').trim();
+        if (!subId || subId.indexOf('/') >= 0 || subId.indexOf('..') >= 0) {
+          return { status: 400, body: { ok: false, error: 'Missing submission id' } };
+        }
+        deleteDriveJson(COLLEAGUE_SUB_PREFIX + subId + '.json');
+        let idx = null;
+        try { idx = readDriveJson(COLLEAGUE_INDEX_KEY); } catch (e) { idx = null; }
+        const list = idx && Array.isArray(idx.submissions)
+          ? idx.submissions.filter(function (it) { return it && it.id !== subId; })
+          : [];
+        writeDriveJson(COLLEAGUE_INDEX_KEY, {
+          updatedAtHkt: Utilities.formatDate(new Date(), 'Asia/Hong_Kong', 'yyyy/MM/dd HH:mm'),
+          submissions: list,
+        });
+        return { status: 200, body: { ok: true, storage: 'gdrive', deleted: subId, submissions: list } };
       }
     }
     if (cleanRoute === '/api/cmt-sync') {

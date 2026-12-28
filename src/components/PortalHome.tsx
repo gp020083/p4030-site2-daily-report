@@ -34,6 +34,7 @@ export interface PortalStatsSummary {
 interface PortalHomeProps {
   lang?: PortalLang;
   isReadOnly: boolean;
+  isColleagueMode?: boolean;
   currentDateLabel: string;
   historyCount: number;
   stockCount: number;
@@ -58,6 +59,7 @@ function pct(done: number, total: number): number {
 export const PortalHome: React.FC<PortalHomeProps> = ({
   lang = 'zh',
   isReadOnly,
+  isColleagueMode = false,
   currentDateLabel,
   historyCount,
   stockCount,
@@ -80,8 +82,11 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const layoutA = docsManifest?.layoutPlans?.find((d) => d.id === 'layout-block-a');
   const layoutB = docsManifest?.layoutPlans?.find((d) => d.id === 'layout-block-b');
   const pbDocs = docsManifest?.preboreSchedules || [];
-  const syncLabel =
-    cloudStatus === 'syncing'
+  const syncLabel = isColleagueMode
+    ? isEn
+      ? 'Draft Only · Safe Mode'
+      : '同事投稿版 · 不寫主庫'
+    : cloudStatus === 'syncing'
       ? isEn
         ? 'Syncing'
         : '同步中'
@@ -161,7 +166,12 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-extrabold tracking-wide text-amber-300">
                 P4030 · Site 2
               </span>
-              {isReadOnly ? (
+              {isColleagueMode ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-900">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {isEn ? 'Colleague Draft · Isolated' : '同事投稿版 · 不寫入正式主庫'}
+                </span>
+              ) : isReadOnly ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900">
                   <Eye className="h-3.5 w-3.5" />
                   {isEn ? 'View-Only' : '唯讀查閱版'}
@@ -285,9 +295,13 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 {isEn ? 'WhatsApp Daily Report Generator' : 'WhatsApp 日報生成器'}
               </h3>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-300">
-                {isEn
-                  ? 'Log daily pre-boring, driven H-pile sections, serial numbers, splicing NDT, bitumen bevel, pile shoes, and cut H-piles to generate WhatsApp reports and sync the map.'
-                  : '輸入當日預鑽、打樁節數、Serial No.、駁樁驗焊、黑油斜口、樁咀與斬工字紀錄，自動生成 WhatsApp 報表並雲端同步地圖。'}
+                {isColleagueMode
+                  ? isEn
+                    ? 'Draft daily progress, copy WhatsApp reports, and submit to Ben review inbox without touching the main database.'
+                    : '唯讀帶入最新底數與上日深度，完整填表並複製 WhatsApp 報表；按提交審核後會傳去獨立隔離區，絕不污染正式資料庫。'
+                  : isEn
+                    ? 'Log daily pre-boring, driven H-pile sections, serial numbers, splicing NDT, bitumen bevel, pile shoes, and cut H-piles to generate WhatsApp reports and sync the map.'
+                    : '輸入當日預鑽、打樁節數、Serial No.、駁樁驗焊、黑油斜口、樁咀與斬工字紀錄，自動生成 WhatsApp 報表並雲端同步地圖。'}
               </p>
               <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold tabular-nums">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-slate-200">
@@ -304,7 +318,15 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 onClick={onOpenDaily}
                 className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300 cursor-pointer"
               >
-                <span>{isEn ? 'Open Daily Editor' : '進入日報編輯'}</span>
+                <span>
+                  {isColleagueMode
+                    ? isEn
+                      ? 'Draft & Submit Report'
+                      : '進入日報填寫與投稿'
+                    : isEn
+                      ? 'Open Daily Editor'
+                      : '進入日報編輯'}
+                </span>
                 <ArrowRight className="h-4 w-4" />
               </button>
               <button
@@ -366,16 +388,26 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   <Map className="h-5 w-5" />
                 </div>
                 <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-900">
-                  {isEn ? 'Editable Sync' : '可編輯同步版'}
+                  {isColleagueMode
+                    ? isEn
+                      ? 'View-Only · No Aerial'
+                      : '唯讀 · 不含航拍底圖'
+                    : isEn
+                      ? 'Editable Sync'
+                      : '可編輯同步版'}
                 </span>
               </div>
               <h3 className="mt-4 text-lg font-extrabold tracking-tight text-slate-900 lg:text-xl">
                 {isEn ? 'Interactive Pile Progress Map' : '互動樁位進度地圖'}
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                {isEn
-                  ? 'Inspect 1,543 H-piles and 383 pipe piles by zone, measure from 135 control points or open map spots, aerial overlay, and cloud status overrides.'
-                  : '檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態、135 個控制點與空白位拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。'}
+                {isColleagueMode
+                  ? isEn
+                    ? 'View live status of 1,543 H-piles and 383 pipe piles, distance measurement with 135 control points, without aerial imagery or database writes.'
+                    : '唯讀檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態及 135 個控制點量距，不含航拍底圖亦不會寫入正式資料庫。'
+                  : isEn
+                    ? 'Inspect 1,543 H-piles and 383 pipe piles by zone, measure from 135 control points or open map spots, aerial overlay, and cloud status overrides.'
+                    : '檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態、135 個控制點與空白位拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。'}
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-[#ECE8DF] pt-3.5 text-sm font-extrabold text-sky-800">
@@ -479,7 +511,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
         </button>
       </section>
 
-      {!isReadOnly && (onOpenBlowCount || onOpenPreboreCalc) && (
+      {!isReadOnly && !isColleagueMode && (onOpenBlowCount || onOpenPreboreCalc) && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {onOpenBlowCount && (
             <button

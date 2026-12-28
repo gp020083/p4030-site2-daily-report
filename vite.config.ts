@@ -25,16 +25,26 @@ export default defineConfig(({ mode }) => {
   const isGas = mode === 'gas';
   const isGh = mode === 'ghpages';
   const isVercelPublic = mode === 'vercelpublic';
-  const outDir = isGas ? 'dist-gas' : isGh ? 'dist-gh' : isVercelPublic ? 'dist-vercel-public' : 'dist';
+  const isColleague = mode === 'colleague';
+  const isRestricted = isVercelPublic || isColleague;
+  const outDir = isGas
+    ? 'dist-gas'
+    : isGh
+      ? 'dist-gh'
+      : isVercelPublic
+        ? 'dist-vercel-public'
+        : isColleague
+          ? 'dist-vercel-colleague'
+          : 'dist';
   return {
     base: isGh ? '/p4030-site2-daily-report/' : '/',
     plugins: [
       react(),
       tailwindcss(),
       ...(isGas ? [viteSingleFile()] : []),
-      ...(isVercelPublic ? [stripAerialForPublicBuild(outDir)] : []),
+      ...(isRestricted ? [stripAerialForPublicBuild(outDir)] : []),
     ],
-    resolve: isVercelPublic
+    resolve: isRestricted
       ? {
           alias: [
             { find: /^\.\/components\/BlowCountPanel$/, replacement: stubPath },
@@ -50,7 +60,9 @@ export default defineConfig(({ mode }) => {
       : undefined,
     define: isVercelPublic
       ? { 'import.meta.env.VITE_READONLY_PORTAL': JSON.stringify('1') }
-      : undefined,
+      : isColleague
+        ? { 'import.meta.env.VITE_COLLEAGUE_DRAFT': JSON.stringify('1') }
+        : undefined,
     build: {
       outDir,
       copyPublicDir: !isGas,

@@ -9,6 +9,7 @@
     "build:gas": "tsc && vite build --mode gas",
     "build:gh": "tsc && vite build --mode ghpages",
     "build:vercel-public": "tsc && vite build --mode vercelpublic",
+    "build:vercel-colleague": "tsc && vite build --mode colleague",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

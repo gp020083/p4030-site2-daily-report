@@ -19,11 +19,14 @@ import { RotateCcwClock } from 'pulsoicon-react/icons/rotate-ccw-clock';
 import { Save } from 'pulsoicon-react/icons/save';
 import { Search } from 'pulsoicon-react/icons/search';
 import { Send } from 'pulsoicon-react/icons/send';
+import { ShieldCheck } from 'pulsoicon-react/icons/shield-check';
 import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
 import { Sparkles } from 'pulsoicon-react/icons/sparkles';
 import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
 import { Upload } from 'pulsoicon-react/icons/upload';
 import { CloudConflictModal, type CloudConflictBackupItem, type CloudConflictState } from './components/CloudConflictModal';
+import { ColleagueInboxModal } from './components/ColleagueInboxModal';
+import { ColleagueSubmitModal } from './components/ColleagueSubmitModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ImportModal } from './components/ImportModal';
 import { PlantCountCard } from './components/PlantCountCard';
@@ -92,10 +95,17 @@ import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/par
 import { loadDocsManifest, loadPileRecordsLinks, type PileRecordsLinksPayload, type SiteDocsManifest } from './utils/docsManifest';
 import { mergeBlowcountSessionsIntoDrivenRows } from './utils/blowcountDailySync';
 import type { BcDailySyncSession } from './types/blowcount';
-import { apiFetch, getPileMapUrl, isReadOnlyPortalHost, openPileMapFromGas } from './utils/gasApi';
+import { apiFetch, getPileMapUrl, isColleagueDraftHost, isReadOnlyPortalHost, openPileMapFromGas } from './utils/gasApi';
+import {
+  mergeColleagueSubmissionIntoDraft,
+  type ColleagueSubmissionDetail,
+  type ColleagueSubmissionIndexItem,
+  type ColleagueSubmissionSummary,
+} from './utils/colleagueMerge';
 import { loadInitialPortalLang, savePortalLang, type PortalLang } from './utils/portalLang';
 
 const DRAFT_KEY = 'p4030_s2_draft_v4';
+const COLLEAGUE_DRAFT_KEY = 'p4030_s2_colleague_draft_v4';
 const LEGACY_DRAFT_KEYS = ['p4030_s2_draft_v3', 'p4030_s2_draft_v2'];
 const HISTORY_KEY = 'p4030_s2_history_v1';
 const ZONES_CACHE_KEY = 'p4030_s2_zones_v1';
@@ -415,21 +425,26 @@ function renderWhatsAppFormattedText(raw: string): React.ReactNode {
 }
 
 export function App() {
+  const isColleagueMode = useMemo(() => isColleagueDraftHost(), []);
   const isReadOnly = useMemo(() => isReadOnlyPortalHost(), []);
+  const activeDraftKey = isColleagueMode ? COLLEAGUE_DRAFT_KEY : DRAFT_KEY;
   const [state, setState] = useState<DailyReportState>(() => {
     if (isReadOnlyPortalHost()) return createEmptyState(DEFAULT_BASELINES);
+    const initKey = isColleagueDraftHost() ? COLLEAGUE_DRAFT_KEY : DRAFT_KEY;
     try {
-      const saved = localStorage.getItem(DRAFT_KEY);
+      const saved = localStorage.getItem(initKey);
       if (saved) {
         const parsed = JSON.parse(saved) as DailyReportState;
         if (parsed && typeof parsed.date === 'string') return parsed;
       }
-      for (const oldKey of LEGACY_DRAFT_KEYS) {
-        const legacySaved = localStorage.getItem(oldKey);
-        if (legacySaved) {
-          const parsed = JSON.parse(legacySaved) as DailyReportState;
-          if (parsed && typeof parsed.date === 'string') {
-            return { ...parsed, baselines: { ...DEFAULT_BASELINES } };
+      if (!isColleagueDraftHost()) {
+        for (const oldKey of LEGACY_DRAFT_KEYS) {
+          const legacySaved = localStorage.getItem(oldKey);
+          if (legacySaved) {
+            const parsed = JSON.parse(legacySaved) as DailyReportState;
+            if (parsed && typeof parsed.date === 'string') {
+              return { ...parsed, baselines: { ...DEFAULT_BASELINES } };
+            }
           }
         }
       }
@@ -634,6 +649,10 @@ export function App() {
     readStoredConflictBackups()
   );
   const [activeConflict, setActiveConflict] = useState<CloudConflictState | null>(null);
+  const [colleagueSubmitOpen, setColleagueSubmitOpen] = useState(false);
+  const [colleagueInboxOpen, setColleagueInboxOpen] = useState(false);
+  const [colleagueSubs, setColleagueSubs] = useState<ColleagueSubmissionIndexItem[]>([]);
+  const [colleagueSubsLoading, setColleagueSubsLoading] = useState(false);
   const deviceIdRef = useRef<string>(getOrCreateDeviceId());
   const localUpdatedAtRef = useRef<number>(readStoredUpdatedAt());
   const cloudReadyRef = useRef<boolean>(false);
@@ -654,20 +673,20 @@ export function App() {
   useEffect(() => {
     if (isReadOnly) return;
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
+      localStorage.setItem(activeDraftKey, JSON.stringify(state));
     } catch {
       // ignore storage quota errors
     }
-  }, [isReadOnly, state]);
+  }, [activeDraftKey, isReadOnly, state]);
 
   useEffect(() => {
-    if (isReadOnly) return;
+    if (isReadOnly || isColleagueMode) return;
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
     } catch {
       // ignore storage quota errors
     }
-  }, [history, isReadOnly]);
+  }, [history, isColleagueMode, isReadOnly]);
 
   useEffect(() => {
     if (isReadOnly) return;
@@ -989,7 +1008,7 @@ export function App() {
       customMachinesToSave: CustomMachinesMap,
       force = false
     ) => {
-      if (isReadOnly) return;
+      if (isReadOnly || isColleagueMode) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         dirtyRef.current = true;
         setIsOffline(true);
@@ -1077,7 +1096,101 @@ export function App() {
         pushingRef.current = false;
       }
     },
-    [applyRemoteSnapshot, isReadOnly, saveConflictBackup, showToast]
+    [applyRemoteSnapshot, isColleagueMode, isReadOnly, saveConflictBackup, showToast]
+  );
+
+  const fetchColleagueSubmissions = useCallback(async () => {
+    if (isReadOnly || isColleagueMode) return;
+    setColleagueSubsLoading(true);
+    try {
+      const res = await apiFetch('/api/colleague-submissions', { cache: 'no-store' });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        submissions?: ColleagueSubmissionIndexItem[];
+      } | null;
+      if (res.ok && json?.ok && Array.isArray(json.submissions)) {
+        setColleagueSubs(json.submissions);
+      }
+    } catch {
+      // ignore transient cloud error
+    } finally {
+      setColleagueSubsLoading(false);
+    }
+  }, [isColleagueMode, isReadOnly]);
+
+  const pendingColleagueCount = useMemo(
+    () => colleagueSubs.filter((s) => s.status === 'pending').length,
+    [colleagueSubs]
+  );
+
+  useEffect(() => {
+    if (isReadOnly || isColleagueMode) return;
+    void fetchColleagueSubmissions();
+  }, [fetchColleagueSubmissions, isColleagueMode, isReadOnly]);
+
+  const updateColleagueSubmissionStatus = useCallback(
+    async (id: string, status: 'adopted' | 'dismissed') => {
+      try {
+        const res = await apiFetch('/api/colleague-submissions', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, status }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          submissions?: ColleagueSubmissionIndexItem[];
+        } | null;
+        if (res.ok && json?.ok && Array.isArray(json.submissions)) {
+          setColleagueSubs(json.submissions);
+        } else {
+          setColleagueSubs((prev) => prev.map((it) => (it.id === id ? { ...it, status } : it)));
+        }
+      } catch {
+        setColleagueSubs((prev) => prev.map((it) => (it.id === id ? { ...it, status } : it)));
+      }
+    },
+    []
+  );
+
+  const handleMergeColleagueDraft = useCallback(
+    (sub: ColleagueSubmissionDetail) => {
+      const { nextDraft, addedTotal } = mergeColleagueSubmissionIntoDraft(state, sub.draft);
+      setState(nextDraft);
+      setMainTab('daily');
+      setColleagueInboxOpen(false);
+      void updateColleagueSubmissionStatus(sub.id, 'adopted');
+      showToast(`已合併 ${sub.author} 投稿共 ${addedTotal} 項新紀錄至今日草稿`);
+    },
+    [showToast, state, updateColleagueSubmissionStatus]
+  );
+
+  const handleReplaceColleagueDraft = useCallback(
+    (sub: ColleagueSubmissionDetail) => {
+      saveConflictBackup(
+        state,
+        history,
+        localUpdatedAtRef.current || Date.now(),
+        sub.submittedAt || Date.now(),
+        `採納 ${sub.author} 投稿前自動備份`
+      );
+      setState({
+        ...sub.draft,
+        baselines: normalizeBaselines(sub.draft.baselines),
+      });
+      setMainTab('daily');
+      setColleagueInboxOpen(false);
+      void updateColleagueSubmissionStatus(sub.id, 'adopted');
+      showToast(`已載入 ${sub.author} 投稿，原草稿已存於歷史抽屜備份`);
+    },
+    [history, saveConflictBackup, showToast, state, updateColleagueSubmissionStatus]
+  );
+
+  const handleDismissColleagueSub = useCallback(
+    (id: string) => {
+      void updateColleagueSubmissionStatus(id, 'dismissed');
+      showToast('已略過此筆同事投稿');
+    },
+    [showToast, updateColleagueSubmissionStatus]
   );
 
   const hasReportData = useCallback((draft: DailyReportState, hist: HistoryRecord[]) => {
@@ -1207,8 +1320,8 @@ export function App() {
 
   const pullFromCloud = useCallback(
     async (manual = false) => {
-      if (manual) void fetchBlowcountSuggestions();
-      if (!manual && (dirtyRef.current || pushingRef.current)) return;
+      if (manual && !isColleagueMode) void fetchBlowcountSuggestions();
+      if (!manual && !isColleagueMode && (dirtyRef.current || pushingRef.current)) return;
       if (manual) setCloudStatus('syncing');
       try {
         const res = await apiFetch('/api/daily-sync', { cache: 'no-store' });
@@ -1233,7 +1346,7 @@ export function App() {
         const remote = json.data;
         if (!remote) {
           cloudReadyRef.current = true;
-          if (!isReadOnly && hasReportData(state, history)) {
+          if (!isReadOnly && !isColleagueMode && hasReportData(state, history)) {
             const initTs = localUpdatedAtRef.current || Date.now();
             localUpdatedAtRef.current = initTs;
             await pushToCloud(state, history, customMachines, true);
@@ -1245,6 +1358,37 @@ export function App() {
         }
 
         cloudReadyRef.current = true;
+        if (isColleagueMode) {
+          if (Array.isArray(remote.history)) {
+            setHistory(
+              remote.history.map((h) => ({
+                ...h,
+                state: { ...h.state, baselines: normalizeBaselines(h.state.baselines) },
+              }))
+            );
+          }
+          if (remote.customMachines !== undefined) {
+            setCustomMachines(normalizeCustomMachines(remote.customMachines));
+          }
+          if (remote.draft?.baselines) {
+            const freshBaselines = normalizeBaselines(remote.draft.baselines);
+            setState((prev) => ({
+              ...prev,
+              baselines: hasDailyEntries(prev)
+                ? {
+                    ...prev.baselines,
+                    drivenTotal: freshBaselines.drivenTotal,
+                    preboreTotal: freshBaselines.preboreTotal,
+                    pipeTotal: freshBaselines.pipeTotal,
+                  }
+                : freshBaselines,
+            }));
+          }
+          setCloudStatus('synced');
+          setCloudSyncedAt(remote.savedAt || new Date(remote.updatedAt).toISOString());
+          if (manual) showToast('已唯讀更新最新正式底數與歷史紀錄，不會寫入主庫');
+          return;
+        }
         if (isReadOnly) {
           applyRemoteSnapshot(remote);
           if (manual) showToast('已重新載入最新雲端唯讀資料');
@@ -1282,7 +1426,7 @@ export function App() {
         if (manual) showToast('無法連線雲端同步服務');
       }
     },
-    [applyRemoteSnapshot, customMachines, fetchBlowcountSuggestions, hasReportData, history, isReadOnly, pushToCloud, showToast, state]
+    [applyRemoteSnapshot, customMachines, fetchBlowcountSuggestions, hasReportData, history, isColleagueMode, isReadOnly, pushToCloud, showToast, state]
   );
 
   const pullRef = useRef(pullFromCloud);
@@ -1301,7 +1445,7 @@ export function App() {
     let reconnectTimer: number | undefined;
     const onOnline = () => {
       setIsOffline(false);
-      if (isReadOnly) return;
+      if (isReadOnly || isColleagueMode) return;
       if (dirtyRef.current) {
         reconnectTimer = window.setTimeout(() => {
           void pushToCloud(state, history, customMachines, false);
@@ -1331,10 +1475,10 @@ export function App() {
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       window.clearInterval(timer);
     };
-  }, [customMachines, history, isReadOnly, pushToCloud, state]);
+  }, [customMachines, history, isColleagueMode, isReadOnly, pushToCloud, state]);
 
   useEffect(() => {
-    if (isReadOnly) return;
+    if (isReadOnly || isColleagueMode) return;
     if (mountSkipRef.current) {
       mountSkipRef.current = false;
       return;
@@ -1657,6 +1801,15 @@ export function App() {
   };
 
   const handleSaveReport = () => {
+    if (isColleagueMode) {
+      try {
+        localStorage.setItem(COLLEAGUE_DRAFT_KEY, JSON.stringify(state));
+      } catch {
+        // ignore storage quota errors
+      }
+      showToast('已存本機草稿，確認無誤請按提交至 Ben 審核箱');
+      return;
+    }
     const prevRec = history.find((h) => h.date === state.date);
     const wasSaved = Boolean(prevRec);
     registerMachinesFromState(state);
@@ -1776,7 +1929,12 @@ export function App() {
                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-900">
                   P4030 SITE 2
                 </span>
-                {isReadOnly && (
+                {isColleagueMode ? (
+                  <span className="inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-extrabold text-teal-900">
+                    <ShieldCheck className="h-3 w-3" />
+                    {isEn ? 'Colleague Draft' : '同事投稿版 · 不寫主庫'}
+                  </span>
+                ) : isReadOnly && (
                   <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
                     <Eye className="h-3 w-3" />
                     {isEn ? 'View-Only' : '唯讀查閱版'}
@@ -1830,7 +1988,7 @@ export function App() {
                 <MessageCircle className="h-3.5 w-3.5" />
                 {isReadOnly ? (isEn ? 'Daily Reports' : '進度日報') : isEn ? 'Daily Editor' : '日報編輯'}
               </button>
-              {!isReadOnly && (
+              {!isReadOnly && !isColleagueMode && (
                 <button
                   type="button"
                   onClick={() => setMainTab('blowcount')}
@@ -1868,7 +2026,7 @@ export function App() {
                 <FileText className="h-3.5 w-3.5" />
                 {isEn ? 'Drawings PDF' : '圖紙 PDF'}
               </button>
-              {!isReadOnly && (
+              {!isReadOnly && !isColleagueMode && (
                 <button
                   type="button"
                   onClick={() => setMainTab('preborecalc')}
@@ -1896,8 +2054,12 @@ export function App() {
               type="button"
               onClick={() => void pullFromCloud(true)}
               title={
-                isReadOnly
+                isColleagueMode
                   ? isEn
+                    ? 'Reload latest baselines without modifying main DB'
+                    : '重新載入正式底數與歷史紀錄，不會寫入主庫'
+                  : isReadOnly
+                    ? isEn
                     ? 'Reload latest read-only cloud data'
                     : '重新載入最新雲端唯讀資料'
                   : isEn
@@ -1940,6 +2102,27 @@ export function App() {
                 </span>
               )}
             </button>
+
+            {!isReadOnly && !isColleagueMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setColleagueInboxOpen(true);
+                  void fetchColleagueSubmissions();
+                }}
+                title={isEn ? 'Review colleague draft submissions' : '審核同事提交的日報草稿'}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-2.5 py-1.5 text-xs font-extrabold text-teal-900 shadow-2xs transition hover:bg-teal-100 cursor-pointer"
+              >
+                <span>{isEn ? 'Submissions' : '同事投稿'}</span>
+                <span
+                  className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    pendingColleagueCount > 0 ? 'bg-rose-600 text-white' : 'bg-teal-200/80 text-teal-900'
+                  }`}
+                >
+                  {pendingColleagueCount}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -2007,20 +2190,31 @@ export function App() {
                   {isEn ? '23/11 Sample' : '23/11 範例'}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSuggestionsOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
-                >
-                  <span>{isEn ? 'Blow Count' : '數錘建議'}</span>
-                  <span
-                    className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
-                    }`}
+                {isColleagueMode ? (
+                  <button
+                    type="button"
+                    onClick={() => setColleagueSubmitOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-teal-800 cursor-pointer"
                   >
-                    {pendingBcCount}
-                  </span>
-                </button>
+                    <Send className="h-3.5 w-3.5" />
+                    提交至 Ben 審核箱
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSuggestionsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
+                  >
+                    <span>{isEn ? 'Blow Count' : '數錘建議'}</span>
+                    <span
+                      className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
+                      }`}
+                    >
+                      {pendingBcCount}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -2067,6 +2261,7 @@ export function App() {
           <PortalHome
             lang={lang}
             isReadOnly={isReadOnly}
+            isColleagueMode={isColleagueMode}
             currentDateLabel={formatDisplayDate(state.date)}
             historyCount={history.length}
             stockCount={stockItems.length}
@@ -2114,10 +2309,10 @@ export function App() {
               setMainTab('schedule');
             }}
             onOpenDocs={() => setMainTab('docs')}
-            onOpenPreboreCalc={!isReadOnly ? () => setMainTab('preborecalc') : undefined}
-            onOpenBlowCount={!isReadOnly ? () => setMainTab('blowcount') : undefined}
+            onOpenPreboreCalc={!isReadOnly && !isColleagueMode ? () => setMainTab('preborecalc') : undefined}
+            onOpenBlowCount={!isReadOnly && !isColleagueMode ? () => setMainTab('blowcount') : undefined}
           />
-        ) : !isReadOnly && mainTab === 'blowcount' ? (
+        ) : !isReadOnly && !isColleagueMode && mainTab === 'blowcount' ? (
           <React.Suspense fallback={<LazyTabFallback label="載入數錘工具中…" />}>
             <BlowCountPanel
               initialPileNo={blowcountInitialPile}
@@ -2136,7 +2331,7 @@ export function App() {
               onShowToast={showToast}
             />
           </React.Suspense>
-        ) : !isReadOnly && mainTab === 'preborecalc' ? (
+        ) : !isReadOnly && !isColleagueMode && mainTab === 'preborecalc' ? (
           <React.Suspense fallback={<LazyTabFallback label="載入預鑽深度計算器中…" />}>
             <PreboreCalcPanel
               lang={lang}
@@ -2760,6 +2955,16 @@ export function App() {
 
               {/* Action Buttons */}
               <div className="space-y-2.5 border-t border-[#EFECE6] bg-white p-4">
+                {isColleagueMode && (
+                  <button
+                    type="button"
+                    onClick={() => setColleagueSubmitOpen(true)}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-800 cursor-pointer"
+                  >
+                    <Send className="h-4 w-4" />
+                    提交至 Ben 審核箱 · 不寫入正式主庫
+                  </button>
+                )}
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -2913,19 +3118,57 @@ export function App() {
             }}
           />
 
-          <BlowcountSuggestionsModal
-            open={suggestionsOpen}
-            onClose={() => setSuggestionsOpen(false)}
-            suggestions={bcSuggestions}
-            handledIds={handledBcIds}
-            drivenRows={state.drivenRows}
-            generatedAtHkt={bcGeneratedAtHkt}
-            loading={loadingBcSuggestions}
-            onRefresh={() => void fetchBlowcountSuggestions()}
-            onImportNew={handleImportBcSuggestions}
-            onUpdateDepth={handleUpdateBcDepth}
-            onIgnore={handleIgnoreBcSuggestion}
-          />
+          {isColleagueMode ? (
+            <ColleagueSubmitModal
+              open={colleagueSubmitOpen}
+              onClose={() => setColleagueSubmitOpen(false)}
+              draft={state}
+              previewText={previewText}
+              summary={{
+                drivenM: stats.drivenMeters,
+                preboreM: stats.preboreMeters,
+                pipeM: stats.pipeMeters,
+                totalM: stats.totalMeters,
+                drivenRows: state.drivenRows.length,
+                preboreRows: state.preboreRows.length,
+                pipeRows: state.pipeRows.length,
+                predrillRows: state.predrillRows.length,
+                settingOutRows: state.settingOutRows?.length || 0,
+                splicingNdtRows: state.splicingNdtRows?.length || 0,
+                qcRows: (state.bitumenBevelRows?.length || 0) + (state.pileShoeRows?.length || 0),
+                cutRows: state.cutHPileRows?.length || 0,
+              } satisfies ColleagueSubmissionSummary}
+              onSubmitted={() => showToast('已提交至 Ben 審核箱，正式主庫未被改動')}
+            />
+          ) : (
+            <>
+              <ColleagueInboxModal
+                open={colleagueInboxOpen}
+                onClose={() => setColleagueInboxOpen(false)}
+                currentDraft={state}
+                submissions={colleagueSubs}
+                loading={colleagueSubsLoading}
+                onRefresh={() => void fetchColleagueSubmissions()}
+                onMergeDraft={handleMergeColleagueDraft}
+                onReplaceDraft={handleReplaceColleagueDraft}
+                onDismiss={handleDismissColleagueSub}
+              />
+
+              <BlowcountSuggestionsModal
+                open={suggestionsOpen}
+                onClose={() => setSuggestionsOpen(false)}
+                suggestions={bcSuggestions}
+                handledIds={handledBcIds}
+                drivenRows={state.drivenRows}
+                generatedAtHkt={bcGeneratedAtHkt}
+                loading={loadingBcSuggestions}
+                onRefresh={() => void fetchBlowcountSuggestions()}
+                onImportNew={handleImportBcSuggestions}
+                onUpdateDepth={handleUpdateBcDepth}
+                onIgnore={handleIgnoreBcSuggestion}
+              />
+            </>
+          )}
         </>
       )}
     </div>
