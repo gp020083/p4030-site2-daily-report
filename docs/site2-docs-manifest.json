@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-24 11:22 HKT",
+  "generatedAtHkt": "2026-12-28 12:28 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -252,25 +252,25 @@
       "id": "prebore-block-a",
       "zone": "Block A & Podium",
       "title": "Site 2 Block A incl. Podium Proposed Pre-boring Schedule",
-      "rev": "Rev.7",
-      "date": "2026-12-12",
-      "pages": 12,
-      "sizeBytes": 1370325,
-      "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev7_20261212.pdf",
+      "rev": "Rev.8",
+      "date": "2026-12-28",
+      "pages": 13,
+      "sizeBytes": 1375810,
+      "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev8_20261228.pdf",
       "status": "Submitted",
-      "note": "最新正式提交版，已併入 Block A 側 Podium 10 支預鑽樁及平面深度明細"
+      "note": "最新正式版，共 576 支，含 Block A 側 Podium 14 支預鑽樁與新增 10 支 Zone A5 樁"
     },
     {
       "id": "prebore-block-b",
       "zone": "Block B & Podium",
       "title": "Site 2 Block B incl. Podium Proposed Pre-boring Schedule",
-      "rev": "Rev.2",
-      "date": "2026-12-11",
+      "rev": "Rev.3",
+      "date": "2026-12-28",
       "pages": 11,
-      "sizeBytes": 1264902,
-      "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev2_20261211.pdf",
+      "sizeBytes": 1430187,
+      "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev3_20261228.pdf",
       "status": "Submitted",
-      "note": "最新正式提交版，已併入 Block B 側 Podium 29 支預鑽樁，未公開草稿版不在此列"
+      "note": "最新正式版，共 446 支，依 Issue 40 更新 11 支 B4 樁並保留已預鑽樁原數不動"
     }
   ]
 }
