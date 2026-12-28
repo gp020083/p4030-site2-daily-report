@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-28 13:29 HKT",
+  "generatedAtHkt": "2026-12-28 13:45 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -255,10 +255,10 @@
       "rev": "Rev.8",
       "date": "2026-12-28",
       "pages": 13,
-      "sizeBytes": 1471680,
+      "sizeBytes": 1471535,
       "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev8_20261228.pdf",
       "status": "Submitted",
-      "note": "最新正式版，共 576 支，含 Block A 側 Podium 14 支預鑽樁與新增 10 支 Zone A5 樁"
+      "note": "最新正式版，共 574 支，含 Block A 側 Podium 14 支預鑽樁與新增 10 支 Zone A5 樁，已剔除已完成試樁並於圖面獨立標示"
     },
     {
       "id": "prebore-block-b",
@@ -267,10 +267,10 @@
       "rev": "Rev.3",
       "date": "2026-12-28",
       "pages": 11,
-      "sizeBytes": 1430351,
+      "sizeBytes": 1430096,
       "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev3_20261228.pdf",
       "status": "Submitted",
-      "note": "最新正式版，共 446 支，依 Issue 40 更新 11 支 B4 樁並保留已預鑽樁原數不動"
+      "note": "最新正式版，共 443 支，依 Issue 40 更新 11 支 B4 樁並保留已預鑽樁原數不動，已剔除已完成試樁並於圖面獨立標示"
     }
   ]
 }
