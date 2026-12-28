@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-28 09:27 HKT",
+  "generatedAtHkt": "2026-12-28 12:28 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -27,7 +27,7 @@
       "drawingNo": "TP15/1/BLB/S/EF-011 & EF-012",
       "skRange": "SK0091d · SK0092i",
       "pages": 2,
-      "sizeBytes": 1466929,
+      "sizeBytes": 1466930,
       "url": "docs/layout/S2_BlockB_Piling_Layout_Plan_Issue40_20261222_Merged.pdf",
       "status": "Issued",
       "note": "最新正式施工版，Sht 1 與 Sht 2 均已包含全區 Block B 及 Podium 樁位",
@@ -255,7 +255,7 @@
       "rev": "Rev.8",
       "date": "2026-12-28",
       "pages": 13,
-      "sizeBytes": 1378786,
+      "sizeBytes": 1375810,
       "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev8_20261228.pdf",
       "status": "Submitted",
       "note": "最新正式版，共 576 支，含 Block A 側 Podium 14 支預鑽樁與新增 10 支 Zone A5 樁"
@@ -267,7 +267,7 @@
       "rev": "Rev.3",
       "date": "2026-12-28",
       "pages": 11,
-      "sizeBytes": 1432859,
+      "sizeBytes": 1430187,
       "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev3_20261228.pdf",
       "status": "Submitted",
       "note": "最新正式版，共 446 支，依 Issue 40 更新 11 支 B4 樁並保留已預鑽樁原數不動"
