@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'p4030-s2-v20261225';
+const CACHE_VERSION = 'p4030-s2-v20261228';
 const CORE_CACHE = `${CACHE_VERSION}-core`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const MAX_MEDIA_ITEMS = 15;
