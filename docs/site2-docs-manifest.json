@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-28 12:28 HKT",
+  "generatedAtHkt": "2026-12-28 12:53 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -255,7 +255,7 @@
       "rev": "Rev.8",
       "date": "2026-12-28",
       "pages": 13,
-      "sizeBytes": 1375810,
+      "sizeBytes": 1471680,
       "url": "docs/prebore/S2_BlockA_Preboring_Schedule_Rev8_20261228.pdf",
       "status": "Submitted",
       "note": "最新正式版，共 576 支，含 Block A 側 Podium 14 支預鑽樁與新增 10 支 Zone A5 樁"
