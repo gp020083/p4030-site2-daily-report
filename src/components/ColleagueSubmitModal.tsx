@@ -51,7 +51,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
   const handleSubmit = async () => {
     const cleanAuthor = author.trim();
     if (!cleanAuthor) {
-      setErrorMsg('請先輸入你的名稱方便 Ben 核對');
+      setErrorMsg('請先輸入你的名稱');
       return;
     }
     setSubmitting(true);
@@ -79,7 +79,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
         submission?: { author?: string; submittedAtHkt?: string };
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || '提交失敗，請檢查網絡後重試');
+        setErrorMsg(json?.error || '同步失敗，請檢查網絡後重試');
         return;
       }
       const info = {
@@ -90,7 +90,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
       setNote('');
       onSubmitted?.(info);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '提交失敗，請檢查網絡後重試');
+      setErrorMsg(err instanceof Error ? err.message : '同步失敗，請檢查網絡後重試');
     } finally {
       setSubmitting(false);
     }
@@ -105,9 +105,9 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">提交日報至 Ben 審核箱</h2>
+              <h2 className="text-base font-extrabold text-slate-900">同步日報</h2>
               <p className="mt-0.5 text-xs text-teal-900">
-                同事草稿投稿 · 唔會改動正式資料庫，需經 Ben 覆核確認後先會寫入主庫。
+                輸入名稱後按同步，即可上傳並同步今日日報紀錄。
               </p>
             </div>
           </div>
@@ -126,10 +126,10 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
             <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-950">
               <div className="flex items-center gap-2 font-extrabold text-emerald-800">
                 <Check className="h-5 w-5" />
-                <span>已成功提交至 Ben 審核箱</span>
+                <span>已同步</span>
               </div>
               <p className="mt-1.5 text-xs text-emerald-900 tabular-nums">
-                填報人 {doneInfo.author} · 提交時間 {doneInfo.submittedAtHkt} HKT · 正式主庫未被改動
+                填報人 {doneInfo.author} · 同步時間 {doneInfo.submittedAtHkt} HKT
               </p>
             </div>
           ) : null}
@@ -147,7 +147,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
               />
             </label>
             <label className="block">
-              <span className="text-xs font-bold text-slate-700">給 Ben 的備註 · 選填</span>
+              <span className="text-xs font-bold text-slate-700">備註 · 選填</span>
               <input
                 type="text"
                 value={note}
@@ -185,7 +185,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
           </div>
 
           <div>
-            <div className="mb-1 text-xs font-bold text-slate-700">即將提交的 WhatsApp 報表預覽</div>
+            <div className="mb-1 text-xs font-bold text-slate-700">即將同步的 WhatsApp 報表預覽</div>
             <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[#E2DFD7] bg-white p-3 font-sans text-xs leading-relaxed text-slate-700">
               {previewText}
             </pre>
@@ -213,7 +213,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
           >
             <Send className="h-3.5 w-3.5" />
-            {submitting ? '正在提交中…' : '確認提交至 Ben 審核箱'}
+            {submitting ? '正在同步中…' : '同步'}
           </button>
         </div>
       </div>

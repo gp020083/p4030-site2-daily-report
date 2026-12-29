@@ -1807,7 +1807,7 @@ export function App() {
       } catch {
         // ignore storage quota errors
       }
-      showToast('已存本機草稿，確認無誤請按提交至 Ben 審核箱');
+      showToast('已存本機草稿，確認無誤請按同步');
       return;
     }
     const prevRec = history.find((h) => h.date === state.date);
@@ -1932,7 +1932,7 @@ export function App() {
                 {isColleagueMode ? (
                   <span className="inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-extrabold text-teal-900">
                     <ShieldCheck className="h-3 w-3" />
-                    {isEn ? 'Colleague Draft' : '同事投稿版 · 不寫主庫'}
+                    {isEn ? 'Colleague Sync' : '外網協作版'}
                   </span>
                 ) : isReadOnly && (
                   <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
@@ -2056,8 +2056,8 @@ export function App() {
               title={
                 isColleagueMode
                   ? isEn
-                    ? 'Reload latest baselines without modifying main DB'
-                    : '重新載入正式底數與歷史紀錄，不會寫入主庫'
+                    ? 'Reload latest cloud data'
+                    : '重新載入最新雲端紀錄'
                   : isReadOnly
                     ? isEn
                     ? 'Reload latest read-only cloud data'
@@ -2197,7 +2197,7 @@ export function App() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-teal-800 cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    提交至 Ben 審核箱
+                    {isEn ? 'Sync' : '同步'}
                   </button>
                 ) : (
                   <button
@@ -2962,7 +2962,7 @@ export function App() {
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-800 cursor-pointer"
                   >
                     <Send className="h-4 w-4" />
-                    提交至 Ben 審核箱 · 不寫入正式主庫
+                    {isEn ? 'Sync' : '同步'}
                   </button>
                 )}
                 <div className="grid grid-cols-2 gap-2.5">
@@ -3138,7 +3138,7 @@ export function App() {
                 qcRows: (state.bitumenBevelRows?.length || 0) + (state.pileShoeRows?.length || 0),
                 cutRows: state.cutHPileRows?.length || 0,
               } satisfies ColleagueSubmissionSummary}
-              onSubmitted={() => showToast('已提交至 Ben 審核箱，正式主庫未被改動')}
+              onSubmitted={() => showToast('已同步')}
             />
           ) : (
             <>

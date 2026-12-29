@@ -84,8 +84,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   const pbDocs = docsManifest?.preboreSchedules || [];
   const syncLabel = isColleagueMode
     ? isEn
-      ? 'Draft Only · Safe Mode'
-      : '同事投稿版 · 不寫主庫'
+      ? 'Colleague Sync'
+      : '外網協作同步'
     : cloudStatus === 'syncing'
       ? isEn
         ? 'Syncing'
@@ -169,7 +169,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               {isColleagueMode ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-xs font-bold text-teal-900">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  {isEn ? 'Colleague Draft · Isolated' : '同事投稿版 · 不寫入正式主庫'}
+                  {isEn ? 'Colleague Sync' : '外網協作版'}
                 </span>
               ) : isReadOnly ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-900">
@@ -297,8 +297,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-300">
                 {isColleagueMode
                   ? isEn
-                    ? 'Draft daily progress, copy WhatsApp reports, and submit to Ben review inbox without touching the main database.'
-                    : '唯讀帶入最新底數與上日深度，完整填表並複製 WhatsApp 報表；按提交審核後會傳去獨立隔離區，絕不污染正式資料庫。'
+                    ? 'Draft daily progress, copy WhatsApp reports, and sync your entries online.'
+                    : '自動帶入最新底數與上日深度，填寫並複製 WhatsApp 報表，完成後一鍵同步。'
                   : isEn
                     ? 'Log daily pre-boring, driven H-pile sections, serial numbers, splicing NDT, bitumen bevel, pile shoes, and cut H-piles to generate WhatsApp reports and sync the map.'
                     : '輸入當日預鑽、打樁節數、Serial No.、駁樁驗焊、黑油斜口、樁咀與斬工字紀錄，自動生成 WhatsApp 報表並雲端同步地圖。'}
@@ -321,8 +321,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                 <span>
                   {isColleagueMode
                     ? isEn
-                      ? 'Draft & Submit Report'
-                      : '進入日報填寫與投稿'
+                      ? 'Open Daily Editor'
+                      : '進入日報編輯'
                     : isEn
                       ? 'Open Daily Editor'
                       : '進入日報編輯'}
@@ -403,8 +403,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
                 {isColleagueMode
                   ? isEn
-                    ? 'View live status of 1,543 H-piles and 383 pipe piles, distance measurement with 135 control points, without aerial imagery or database writes.'
-                    : '唯讀檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態及 135 個控制點量距，不含航拍底圖亦不會寫入正式資料庫。'
+                    ? 'View live status of 1,543 H-piles and 383 pipe piles, plus distance measurement with 135 control points.'
+                    : '檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態及 135 個控制點拉尺量距。'
                   : isEn
                     ? 'Inspect 1,543 H-piles and 383 pipe piles by zone, measure from 135 control points or open map spots, aerial overlay, and cloud status overrides.'
                     : '檢視 1,543 支工字樁與 383 支 Pipe Pile 分區狀態、135 個控制點與空白位拉尺量距、航拍底圖疊合及雲端手動覆寫樁位狀態。'}
