@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-28 13:45 HKT",
+  "generatedAtHkt": "2026-12-29 17:02 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -264,13 +264,13 @@
       "id": "prebore-block-b",
       "zone": "Block B & Podium",
       "title": "Site 2 Block B incl. Podium Proposed Pre-boring Schedule",
-      "rev": "Rev.3",
-      "date": "2026-12-28",
-      "pages": 11,
-      "sizeBytes": 1430096,
-      "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev3_20261228.pdf",
+      "rev": "Rev.4",
+      "date": "2026-12-29",
+      "pages": 17,
+      "sizeBytes": 1493541,
+      "url": "docs/prebore/S2_BlockB_Preboring_Schedule_Rev4_20261229.pdf",
       "status": "Submitted",
-      "note": "最新正式版，共 443 支，依 Issue 40 更新 11 支 B4 樁並保留已預鑽樁原數不動，已剔除已完成試樁並於圖面獨立標示"
+      "note": "最新正式版，共 791 支，涵蓋 439 支 Refusal 及 352 支 N-200 預鑽樁含 319 支 Block B 及 33 支東面 Podium，已保留已預鑽樁原數並剔除已完成試樁"
     }
   ]
 }
