@@ -53,6 +53,7 @@ const LazyTabFallback: React.FC<{ label?: string }> = ({ label = '載入模組�
   </div>
 );
 import { HPileQcCutCard } from './components/HPileQcCutCard';
+import { PileTopLevelSection } from './components/PileTopLevelSection';
 import { SectionCard } from './components/SectionCard';
 import { SettingOutCard } from './components/SettingOutCard';
 import { SplicingNdtCard } from './components/SplicingNdtCard';
@@ -86,6 +87,7 @@ import type {
 } from './types';
 import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftCutCutoffIssues, listDraftQcConflicts, listDraftShoeComplianceIssues, loadHPileStock, loadScheduleMetaAndSections, type KnownSectionRecord, type PileElevationMeta } from './utils/hpileStock';
 import { buildHistoricalDepthMap } from './utils/depthCarryover';
+import { collectPileTopLevelHistory } from './utils/pileTopLevelParser';
 import {
   computeReportStats,
   formatDisplayDate,
@@ -258,6 +260,7 @@ function hasDailyEntries(s: DailyReportState): boolean {
     (s.bitumenBevelRows?.length || 0) > 0 ||
     (s.pileShoeRows?.length || 0) > 0 ||
     (s.cutHPileRows?.length || 0) > 0 ||
+    (s.pileTopLevelRows?.length || 0) > 0 ||
     s.machineNotes.length > 0 ||
     hasActivePlantCounts(s.plantCounts) ||
     s.remarks.trim().length > 0
@@ -362,11 +365,13 @@ function createEmptyState(baselines = DEFAULT_BASELINES): DailyReportState {
     formatMode: 'optimized',
     showZone: true,
     showQcInWhatsApp: true,
+    showTopLevelInWhatsApp: false,
     baselines: normalizeBaselines(baselines),
     drivenRows: [],
     preboreRows: [],
     pipeRows: [],
     pipeBackfillPiles: '',
+    pileTopLevelRows: [],
     settingOutRows: [],
     splicingNdtRows: [],
     bitumenBevelRows: [],
@@ -904,6 +909,8 @@ export function App() {
       localUpdatedAtRef.current = remote.updatedAt;
       const normalizedDraft: DailyReportState = {
         ...remote.draft,
+        showTopLevelInWhatsApp: Boolean(remote.draft.showTopLevelInWhatsApp),
+        pileTopLevelRows: Array.isArray(remote.draft.pileTopLevelRows) ? remote.draft.pileTopLevelRows : [],
         settingOutRows: Array.isArray(remote.draft.settingOutRows) ? remote.draft.settingOutRows : [],
         splicingNdtRows: Array.isArray(remote.draft.splicingNdtRows) ? remote.draft.splicingNdtRows : [],
         bitumenBevelRows: Array.isArray(remote.draft.bitumenBevelRows) ? remote.draft.bitumenBevelRows : [],
@@ -1205,6 +1212,7 @@ export function App() {
         draft.bitumenBevelRows?.length ||
         draft.pileShoeRows?.length ||
         draft.cutHPileRows?.length ||
+        draft.pileTopLevelRows?.length ||
         draft.machineNotes?.length ||
         hasActivePlantCounts(draft.plantCounts) ||
         String(draft.remarks || '').trim() ||
@@ -1685,6 +1693,10 @@ export function App() {
   const serialUsageMap = useMemo(
     () => buildSerialUsageMap(stockItems, history, state),
     [stockItems, history, state]
+  );
+  const pileTopLevelHistoryMap = useMemo(
+    () => collectPileTopLevelHistory(state, history),
+    [state, history]
   );
   const qcMap = useMemo(
     () => buildQcMutualExclusionMap(stockItems, history, state),
@@ -2286,7 +2298,8 @@ export function App() {
                 (state.splicingNdtRows?.length || 0) +
                 (state.bitumenBevelRows?.length || 0) +
                 (state.pileShoeRows?.length || 0) +
-                (state.cutHPileRows?.length || 0),
+                (state.cutHPileRows?.length || 0) +
+                (state.pileTopLevelRows?.length || 0),
               hasTodayDraft: hasDailyEntries(state),
             }}
             docsManifest={docsManifest}
@@ -2510,6 +2523,24 @@ export function App() {
                   machineNotes: prev.machineNotes.filter((n) => n.id !== id),
                 }))
               }
+              extraFooter={
+                <PileTopLevelSection
+                  type="driven"
+                  currentDate={state.date}
+                  entries={(state.pileTopLevelRows || []).filter((r) => r.type !== 'pipe')}
+                  allHistoryMap={pileTopLevelHistoryMap}
+                  onChangeEntries={(drivenEntries) =>
+                    setState((prev) => ({
+                      ...prev,
+                      pileTopLevelRows: [
+                        ...drivenEntries.map((r) => ({ ...r, type: 'driven' as const })),
+                        ...(prev.pileTopLevelRows || []).filter((r) => r.type === 'pipe'),
+                      ],
+                    }))
+                  }
+                  onShowToast={showToast}
+                />
+              }
             />
 
             <SplicingNdtCard
@@ -2580,6 +2611,24 @@ export function App() {
                   ...prev,
                   machineNotes: prev.machineNotes.filter((n) => n.id !== id),
                 }))
+              }
+              extraFooter={
+                <PileTopLevelSection
+                  type="pipe"
+                  currentDate={state.date}
+                  entries={(state.pileTopLevelRows || []).filter((r) => r.type === 'pipe')}
+                  allHistoryMap={pileTopLevelHistoryMap}
+                  onChangeEntries={(pipeEntries) =>
+                    setState((prev) => ({
+                      ...prev,
+                      pileTopLevelRows: [
+                        ...(prev.pileTopLevelRows || []).filter((r) => r.type !== 'pipe'),
+                        ...pipeEntries.map((r) => ({ ...r, type: 'pipe' as const })),
+                      ],
+                    }))
+                  }
+                  onShowToast={showToast}
+                />
               }
             />
 
@@ -2866,6 +2915,18 @@ export function App() {
 
                   <button
                     type="button"
+                    onClick={() => setState((prev) => ({ ...prev, showTopLevelInWhatsApp: prev.showTopLevelInWhatsApp !== true }))}
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      state.showTopLevelInWhatsApp === true
+                        ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    {state.showTopLevelInWhatsApp === true ? '顯示 Top Level ✓' : '隱藏 Top Level'}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setRawView((v) => !v)}
                     className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
                   >
@@ -3137,6 +3198,7 @@ export function App() {
                 splicingNdtRows: state.splicingNdtRows?.length || 0,
                 qcRows: (state.bitumenBevelRows?.length || 0) + (state.pileShoeRows?.length || 0),
                 cutRows: state.cutHPileRows?.length || 0,
+                topLevelRows: state.pileTopLevelRows?.length || 0,
               } satisfies ColleagueSubmissionSummary}
               onSubmitted={() => showToast('已同步')}
             />

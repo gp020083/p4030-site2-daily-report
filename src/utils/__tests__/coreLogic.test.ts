@@ -13,6 +13,7 @@ import { buildStandardPdfFilename } from '../blowcountExport';
 import { computeReportStats, formatWhatsAppReport } from '../formatter';
 import { mergeColleagueSubmissionIntoDraft } from '../colleagueMerge';
 import { apiFetch } from '../gasApi';
+import { collectPileTopLevelHistory, parseBatchPileTopLevel } from '../pileTopLevelParser';
 
 function makeBaseDraft(overrides: Partial<DailyReportState> = {}): DailyReportState {
   return {
@@ -305,5 +306,97 @@ describe('formatter pipe backfill and zero-parentheses output', () => {
     expect(stats.pipeBackfillToday).toBeGreaterThanOrEqual(2);
     const text = formatWhatsAppReport(draft);
     expect(text).not.toMatch(/[()（）]/);
+  });
+});
+
+describe('pileTopLevelParser history and toggle rules', () => {
+  it('parses mixed formats, keeps multiple dates or levels per pile, and deduplicates exact repeats', () => {
+    const raw = [
+      'AP185 Top：+25.420',
+      'AP185 +24.900 2026-12-28 斬樁頭後',
+      'AP185 Top：+25.420',
+      'PPA2027 26.150 29/12/2026',
+    ].join('\n');
+    const res = parseBatchPileTopLevel(raw, 'driven', '2026-12-30');
+    expect(res.invalidLines).toHaveLength(0);
+    expect(res.duplicateCount).toBe(1);
+    expect(res.entries).toHaveLength(3);
+    expect(res.entries.filter((e) => e.pileNo === 'AP185')).toHaveLength(2);
+    expect(res.entries[2].date).toBe('2026-12-29');
+    expect(res.warnings).toHaveLength(1);
+  });
+
+  it('retains all older Top Level records across history and draft sorted newest first', () => {
+    const hist = [
+      {
+        savedAt: '2026-12-20T09:00:00Z',
+        date: '2026-12-20',
+        preview: '',
+        summary: { drivenM: 0, preboreM: 0, pipeM: 0, totalM: 0 },
+        state: makeBaseDraft({
+          date: '2026-12-20',
+          pileTopLevelRows: [
+            { id: 't1', type: 'driven', pileNo: 'AP185', topLevel: '+26.100', date: '2026-12-20' },
+          ],
+        }),
+      },
+      {
+        savedAt: '2026-12-25T09:00:00Z',
+        date: '2026-12-25',
+        preview: '',
+        summary: { drivenM: 0, preboreM: 0, pipeM: 0, totalM: 0 },
+        state: makeBaseDraft({
+          date: '2026-12-25',
+          pileTopLevelRows: [
+            { id: 't2', type: 'driven', pileNo: 'AP185', topLevel: '+25.420', date: '2026-12-25' },
+          ],
+        }),
+      },
+    ];
+    const draft = makeBaseDraft({
+      date: '2026-12-25',
+      pileTopLevelRows: [
+        { id: 't3', type: 'driven', pileNo: 'AP185', topLevel: '+25.420', date: '2026-12-25' },
+        { id: 't4', type: 'driven', pileNo: 'AP185', topLevel: '+24.800', date: '2026-12-30', remark: '斬頭後' },
+      ],
+    });
+    const map = collectPileTopLevelHistory(draft, hist);
+    expect(map.AP185).toHaveLength(3);
+    expect(map.AP185[0].topLevelText).toBe('+24.800');
+    expect(map.AP185[1].topLevelText).toBe('+25.420');
+    expect(map.AP185[2].topLevelText).toBe('+26.100');
+  });
+
+  it('omits Pile Top Level from WhatsApp report by default and emits zero-parentheses text when enabled', () => {
+    const draft = makeBaseDraft({
+      showTopLevelInWhatsApp: false,
+      pileTopLevelRows: [
+        { id: 'tl1', type: 'driven', pileNo: 'AP185', topLevel: '+25.420', date: '2026-12-30', remark: '覆測' },
+        { id: 'tl2', type: 'pipe', pileNo: 'PPA2027', topLevel: '+26.150', date: '2026-12-30' },
+      ],
+    });
+    expect(formatWhatsAppReport(draft)).not.toContain('Pile Top Level');
+    const enabledText = formatWhatsAppReport({ ...draft, showTopLevelInWhatsApp: true });
+    expect(enabledText).toContain('Pile Top Level');
+    expect(enabledText).toContain('+25.420 mPD');
+    expect(enabledText).toContain('+26.150 mPD');
+    expect(enabledText).not.toMatch(/[()（）]/);
+  });
+
+  it('merges colleague Pile Top Level entries while preserving older dates', () => {
+    const base = makeBaseDraft({
+      pileTopLevelRows: [
+        { id: 'b1', type: 'driven', pileNo: 'AP185', topLevel: '+26.000', date: '2026-12-20' },
+      ],
+    });
+    const inc = makeBaseDraft({
+      pileTopLevelRows: [
+        { id: 'i1', type: 'driven', pileNo: 'AP185', topLevel: '+26.000', date: '2026-12-20' },
+        { id: 'i2', type: 'driven', pileNo: 'AP185', topLevel: '+25.300', date: '2026-12-30' },
+      ],
+    });
+    const res = mergeColleagueSubmissionIntoDraft(base, inc);
+    expect(res.nextDraft.pileTopLevelRows).toHaveLength(2);
+    expect(res.addedTotal).toBe(1);
   });
 });

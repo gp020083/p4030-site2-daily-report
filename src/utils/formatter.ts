@@ -571,6 +571,34 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       out.push(`收樁咀 — ${validShoesClassic.length}支：${validShoesClassic.map((r) => r.serialNo.trim().toUpperCase()).join('、')}`);
       out.push('');
     }
+    const validTopLevelsClassic =
+      state.showTopLevelInWhatsApp === true
+        ? (state.pileTopLevelRows || []).filter((r) => r.pileNo.trim() && r.topLevel.trim())
+        : [];
+    if (validTopLevelsClassic.length > 0) {
+      const drvTl = validTopLevelsClassic.filter((r) => r.type !== 'pipe');
+      const ppTl = validTopLevelsClassic.filter((r) => r.type === 'pipe');
+      out.push('Pile Top Level 樁頂標高：');
+      if (drvTl.length > 0) {
+        out.push('Driven H-Pile：');
+        for (const r of drvTl) {
+          const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
+          const dtLbl = r.date ? ` · ${formatDisplayDate(r.date)}` : '';
+          const rmLbl = r.remark?.trim() ? ` · ${r.remark.trim()}` : '';
+          out.push(`- ${pid}：${r.topLevel.trim()} mPD${dtLbl}${rmLbl}`);
+        }
+      }
+      if (ppTl.length > 0) {
+        out.push('Pipe Pile：');
+        for (const r of ppTl) {
+          const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
+          const dtLbl = r.date ? ` · ${formatDisplayDate(r.date)}` : '';
+          const rmLbl = r.remark?.trim() ? ` · ${r.remark.trim()}` : '';
+          out.push(`- ${pid}：${r.topLevel.trim()} mPD${dtLbl}${rmLbl}`);
+        }
+      }
+      out.push('');
+    }
     const activePlantsClassic = (state.plantCounts || [])
       .map((p) => {
         const cleanCodes = (p.codes || []).map((c) => c.trim()).filter(Boolean);
@@ -717,6 +745,37 @@ export function formatWhatsAppReport(state: DailyReportState, liveZones?: Record
       lines.push('');
       nextSec += 1;
     }
+  }
+
+  const validTopLevels =
+    state.showTopLevelInWhatsApp === true
+      ? (state.pileTopLevelRows || []).filter((r) => r.pileNo.trim() && r.topLevel.trim())
+      : [];
+  if (validTopLevels.length > 0) {
+    const drvTl = validTopLevels.filter((r) => r.type !== 'pipe');
+    const ppTl = validTopLevels.filter((r) => r.type === 'pipe');
+    lines.push(`*${nextSec}. Pile Top Level 樁頂標高*`);
+    if (drvTl.length > 0) {
+      lines.push('*Driven H-Pile*');
+      for (const r of drvTl) {
+        const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
+        const dtLbl = r.date ? ` · ${formatDisplayDate(r.date)}` : '';
+        const rmLbl = r.remark?.trim() ? ` · ${r.remark.trim()}` : '';
+        lines.push(`• ${pid}：${r.topLevel.trim()} mPD${dtLbl}${rmLbl}`);
+      }
+    }
+    if (ppTl.length > 0) {
+      if (drvTl.length > 0) lines.push('');
+      lines.push('*Pipe Pile*');
+      for (const r of ppTl) {
+        const pid = normalizePileId(r.pileNo).replace(/^S2-/, '');
+        const dtLbl = r.date ? ` · ${formatDisplayDate(r.date)}` : '';
+        const rmLbl = r.remark?.trim() ? ` · ${r.remark.trim()}` : '';
+        lines.push(`• ${pid}：${r.topLevel.trim()} mPD${dtLbl}${rmLbl}`);
+      }
+    }
+    lines.push('');
+    nextSec += 1;
   }
 
   // Plant counts (only emitted when at least one category has >0 count or codes)

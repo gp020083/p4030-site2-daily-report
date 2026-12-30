@@ -17,6 +17,17 @@ export interface SettingOutEntry {
   gl: string;
 }
 
+export type PileTopLevelType = 'driven' | 'pipe';
+
+export interface PileTopLevelEntry {
+  id: string;
+  type: PileTopLevelType;
+  pileNo: string;
+  topLevel: string;
+  date: string;
+  remark?: string;
+}
+
 export interface DrivenSectionEntry {
   id: string;
   sectionNo: 'S1' | 'S2' | 'S3' | 'S4' | '';
@@ -115,11 +126,13 @@ export interface DailyReportState {
   formatMode: FormatMode;
   showZone?: boolean;
   showQcInWhatsApp?: boolean;
+  showTopLevelInWhatsApp?: boolean;
   baselines: BaselineCounts;
   drivenRows: PileEntryRow[];
   preboreRows: PileEntryRow[];
   pipeRows: PileEntryRow[];
   pipeBackfillPiles: string;
+  pileTopLevelRows?: PileTopLevelEntry[];
   settingOutRows?: SettingOutEntry[];
   splicingNdtRows?: SplicingNdtEntry[];
   bitumenBevelRows?: BitumenBevelEntry[];

@@ -18,6 +18,11 @@ import {
 } from '../utils/docsManifest';
 import { formatCutEntryParts } from '../utils/formatter';
 import { getPileMapUrl, openPileMapFromGas, resolveDocAssetUrl } from '../utils/gasApi';
+import {
+  buildPileTopLevelCsv,
+  collectPileTopLevelHistory,
+  type PileTopLevelHistoryItem,
+} from '../utils/pileTopLevelParser';
 import { parseGlNumeric } from '../utils/settingOutParser';
 import {
   loadPipePilesData,
@@ -127,8 +132,12 @@ interface MergedPileItem extends SchedulePileItem {
   isDailyPendingSync: boolean;
   hasSummaryAsBuilt: boolean;
   topLevel: number | null;
+  calcTopLevel: number | null;
+  calcTopSource: 'Final Set' | 'Pre-Set' | '推算' | '';
+  topLevelDate: string;
+  measuredTopHistory: PileTopLevelHistoryItem[];
   toeLevel: number | null;
-  levelSource: 'Final Set' | 'Pre-Set' | '推算' | '';
+  levelSource: 'Final Set' | 'Pre-Set' | '推算' | '實測' | '';
   origSetTop: number | null;
   origSetLabel: string;
   headCutM: number;
@@ -302,9 +311,64 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     });
   }, []);
 
+  const topLevelHistoryMap = useMemo(
+    () => collectPileTopLevelHistory(currentDraft, history),
+    [currentDraft, history]
+  );
+
+  const handleExportTopLevelCsv = (kind: 'driven' | 'pipe') => {
+    const csv = buildPileTopLevelCsv(topLevelHistoryMap, kind);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const tag = kind === 'pipe' ? 'PipePile' : 'HPile';
+    const dt = (currentDraft.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    a.href = url;
+    a.download = `P4030_Site2_${tag}_TopLevel_History_${dt}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onShowToast(kind === 'pipe' ? '已匯出 Pipe Pile Top Level 歷史 CSV' : '已匯出工字樁 Top Level 歷史 CSV');
+  };
+
   const pipeComputed = useMemo(() => {
     const baseList = pipePayload?.piles || [];
-    const merged = mergePipePilesWithDaily(baseList, currentDraft, history);
+    const merged = mergePipePilesWithDaily(baseList, currentDraft, history).map((r) => {
+      const candidateKeys = new Set<string>([normPileId(r.id)]);
+      if (Array.isArray(r.aliases)) {
+        for (const al of r.aliases) {
+          const k = normPileId(al);
+          if (k) candidateKeys.add(k);
+        }
+      }
+      if (r.cadAlias) {
+        const ck = normPileId(r.cadAlias);
+        if (ck && /^PP[A-D]\d{4}$/.test(ck)) candidateKeys.add(ck);
+      }
+      const histItems: PileTopLevelHistoryItem[] = [];
+      const seenKeys = new Set<string>();
+      candidateKeys.forEach((ck) => {
+        const list = topLevelHistoryMap[ck] || [];
+        for (const it of list) {
+          const dk = `${it.date}|${it.topLevel.toFixed(3)}`;
+          if (!seenKeys.has(dk)) {
+            seenKeys.add(dk);
+            histItems.push(it);
+          }
+        }
+      });
+      histItems.sort((a, b) => {
+        const dc = b.date.localeCompare(a.date);
+        if (dc !== 0) return dc;
+        return b.orderKey.localeCompare(a.orderKey);
+      });
+      return {
+        ...r,
+        measuredTopHistory: histItems,
+        latestMeasuredTop: histItems[0] || null,
+      };
+    });
     const counts: Record<string, number> = {
       'Pipe Backfill Completed': 0,
       'Pipe Drilled - Pending Backfill': 0,
@@ -333,7 +397,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       upgradedCnt,
       filtered,
     };
-  }, [pipePayload, currentDraft, history, search, pipeAreaFilter, pipeStatusFilter]);
+  }, [pipePayload, currentDraft, history, search, pipeAreaFilter, pipeStatusFilter, topLevelHistoryMap]);
 
   const stockComputed = useMemo(() => {
     const q = search.trim().toUpperCase();
@@ -805,16 +869,25 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         levelSource = '推算';
       }
 
-      let topLevel: number | null = null;
+      let calcTopLevel: number | null = null;
       if (toeLevel !== null && effectiveActLen !== null && effectiveActLen > 0) {
-        topLevel = Number((toeLevel + effectiveActLen).toFixed(3));
+        calcTopLevel = Number((toeLevel + effectiveActLen).toFixed(3));
       } else if (p.pileTop !== null && p.pileTop !== undefined && Number.isFinite(Number(p.pileTop))) {
-        topLevel = Number((Number(p.pileTop) - dailyExtraHeadCutM).toFixed(3));
+        calcTopLevel = Number((Number(p.pileTop) - dailyExtraHeadCutM).toFixed(3));
       } else if (p.fs?.top !== null && p.fs?.top !== undefined && Number.isFinite(Number(p.fs.top))) {
-        topLevel = Number((Number(p.fs.top) - dailyExtraHeadCutM).toFixed(3));
+        calcTopLevel = Number((Number(p.fs.top) - dailyExtraHeadCutM).toFixed(3));
       } else if (p.pfs?.top !== null && p.pfs?.top !== undefined && Number.isFinite(Number(p.pfs.top))) {
-        topLevel = Number((Number(p.pfs.top) - dailyExtraHeadCutM).toFixed(3));
+        calcTopLevel = Number((Number(p.pfs.top) - dailyExtraHeadCutM).toFixed(3));
       }
+
+      const measuredTopHistory = (topLevelHistoryMap[p.id] || []).filter((it) => it.type !== 'pipe');
+      const latestMeasured = measuredTopHistory[0] || null;
+      const calcTopSource = levelSource;
+      const topLevel = latestMeasured ? latestMeasured.topLevel : calcTopLevel;
+      const finalLevelSource: 'Final Set' | 'Pre-Set' | '推算' | '實測' | '' = latestMeasured
+        ? '實測'
+        : levelSource;
+      const topLevelDate = latestMeasured ? latestMeasured.date : '';
 
       const origSetTop =
         p.fs?.top !== null && p.fs?.top !== undefined && Number.isFinite(Number(p.fs.top))
@@ -851,8 +924,12 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         isDailyPendingSync,
         hasSummaryAsBuilt,
         topLevel,
+        calcTopLevel,
+        calcTopSource,
+        topLevelDate,
+        measuredTopHistory,
         toeLevel,
-        levelSource,
+        levelSource: finalLevelSource,
         origSetTop,
         origSetLabel,
         headCutM,
@@ -862,7 +939,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         cutOffShortfallM,
       };
     });
-  }, [payload, dailyMap, summaryGenDate, summaryCutSerialSet]);
+  }, [payload, dailyMap, summaryGenDate, summaryCutSerialSet, topLevelHistoryMap]);
 
   const zones = useMemo(() => {
     const s = new Set<string>();
@@ -884,7 +961,9 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         (statusOrd(p.mergedStatus) >= statusOrd('Driven H Setting Out Inspection Completed') &&
           (Boolean(p.pbCat) || p.pbAct !== null || Boolean(p.dailyInfo?.hasPreboreCompleted)))
     ).length;
-    const asBuiltCnt = mergedPiles.filter((p) => p.hasSummaryAsBuilt || Boolean(p.dailyInfo)).length;
+    const asBuiltCnt = mergedPiles.filter(
+      (p) => p.hasSummaryAsBuilt || Boolean(p.dailyInfo) || p.measuredTopHistory.length > 0
+    ).length;
     const pendingSyncCnt = mergedPiles.filter((p) => p.isDailyPendingSync).length;
     const finalSetCnt = mergedPiles.filter((p) => p.mergedStatus === 'Final Set Completed').length;
     return { total, pbTotal: pbAll.length, pbRefusal: pbRefusal.length, pbN200: pbN200.length, pbDone, asBuiltCnt, pendingSyncCnt, finalSetCnt };
@@ -907,7 +986,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         if (pbFilter === 'done' && !isDone) return false;
         if (pbFilter === 'pending' && isDone) return false;
       } else if (subTab === 'asbuilt') {
-        if (abFilter === 'records' && !p.hasSummaryAsBuilt && !p.dailyInfo) return false;
+        if (abFilter === 'records' && !p.hasSummaryAsBuilt && !p.dailyInfo && p.measuredTopHistory.length === 0) return false;
         if (abFilter === 'pending_sync' && !p.isDailyPendingSync) return false;
         if (abFilter === 'pb_done') {
           const isPbDone =
@@ -1272,8 +1351,18 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <span className="text-slate-500">Pile Top</span>
                 <span className={`font-bold ${p.belowCutOff ? 'text-rose-700' : 'text-teal-900'}`}>
                   {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)} mPD` : '-'}
-                  {p.levelSource ? ` · ${p.levelSource}` : ''}
+                  {p.levelSource ? ` · ${isEn && p.levelSource === '實測' ? 'Measured' : p.levelSource}` : ''}
+                  {p.topLevelDate ? ` ${p.topLevelDate}` : ''}
                 </span>
+                {p.measuredTopHistory.length > 0 && p.calcTopLevel !== null && (
+                  <>
+                    <span className="text-slate-500">{isEn ? 'Orig. Calc Top' : '原推算 Top'}</span>
+                    <span className="text-slate-600">
+                      {`${p.calcTopLevel >= 0 ? '+' : ''}${p.calcTopLevel.toFixed(3)} mPD`}
+                      {p.calcTopSource ? ` · ${p.calcTopSource}` : ''}
+                    </span>
+                  </>
+                )}
                 {p.belowCutOff && (
                   <>
                     <span className="text-rose-700 font-bold">{isEn ? 'Cut-off Alert' : 'Cut-off 警示'}</span>
@@ -1287,8 +1376,22 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <span className="text-slate-500">Pile Toe</span>
                 <span className="font-bold text-teal-900">
                   {p.toeLevel !== null ? `${p.toeLevel >= 0 ? '+' : ''}${p.toeLevel.toFixed(3)} mPD` : '-'}
-                  {p.levelSource ? ` · ${p.levelSource}` : ''}
+                  {p.calcTopSource ? ` · ${p.calcTopSource}` : p.levelSource && p.levelSource !== '實測' ? ` · ${p.levelSource}` : ''}
                 </span>
+                {p.measuredTopHistory.length > 0 && (
+                  <>
+                    <span className="text-slate-500">{isEn ? 'Top Level Log' : 'Top Level 歷史'}</span>
+                    <div className="space-y-0.5">
+                      {p.measuredTopHistory.map((item, idx) => (
+                        <div key={`${item.date}-${item.topLevelText}-${idx}`} className={idx === 0 ? 'font-bold text-sky-900' : 'text-slate-600'}>
+                          {item.date} · {item.topLevelText} mPD
+                          {idx === 0 ? (isEn ? ' · Latest' : ' · 最新') : ''}
+                          {item.remark ? ` · ${item.remark}` : ''}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </>
             )}
             {p.headCutM > 0 && (
@@ -1633,31 +1736,41 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         )}
 
         {subTab === 'asbuilt' && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {(
-              [
-                { k: 'records', label: isEn ? 'With Records' : '有紀錄' },
-                { k: 'pending_sync', label: isEn ? 'Daily Pending' : 'Daily 待入表' },
-                { k: 'pb_done', label: isEn ? 'Pre-bore Done' : 'Pre-bore 完成' },
-                { k: 'driving', label: isEn ? 'Driving' : '打樁中' },
-                { k: 'preset', label: 'Pre-Set Pass' },
-                { k: 'final', label: 'Final Set' },
-                { k: 'all', label: isEn ? 'All 1543' : '全部 1543' },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.k}
-                type="button"
-                onClick={() => setAbFilter(f.k)}
-                className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
-                  abFilter === f.k
-                    ? 'border-emerald-700 bg-emerald-700 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { k: 'records', label: isEn ? 'With Records' : '有紀錄' },
+                  { k: 'pending_sync', label: isEn ? 'Daily Pending' : 'Daily 待入表' },
+                  { k: 'pb_done', label: isEn ? 'Pre-bore Done' : 'Pre-bore 完成' },
+                  { k: 'driving', label: isEn ? 'Driving' : '打樁中' },
+                  { k: 'preset', label: 'Pre-Set Pass' },
+                  { k: 'final', label: 'Final Set' },
+                  { k: 'all', label: isEn ? 'All 1543' : '全部 1543' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.k}
+                  type="button"
+                  onClick={() => setAbFilter(f.k)}
+                  className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                    abFilter === f.k
+                      ? 'border-emerald-700 bg-emerald-700 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => handleExportTopLevelCsv('driven')}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-100 cursor-pointer"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {isEn ? 'Export Top Level CSV' : '匯出 Top Level 歷史 CSV'}
+            </button>
           </div>
         )}
 
@@ -1799,22 +1912,32 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              <span className="shrink-0 text-[11px] font-bold text-slate-500">{isEn ? 'Area:' : '區域：'}</span>
-              {(['ALL', 'Area 1A', 'Area 2A', 'Area 1B', 'Area 2B'] as const).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  onClick={() => setPipeAreaFilter(a)}
-                  className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                    pipeAreaFilter === a
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {a === 'ALL' ? (isEn ? 'All' : '全部') : a}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <span className="shrink-0 text-[11px] font-bold text-slate-500">{isEn ? 'Area:' : '區域：'}</span>
+                {(['ALL', 'Area 1A', 'Area 2A', 'Area 1B', 'Area 2B'] as const).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => setPipeAreaFilter(a)}
+                    className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                      pipeAreaFilter === a
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {a === 'ALL' ? (isEn ? 'All' : '全部') : a}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleExportTopLevelCsv('pipe')}
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-100 cursor-pointer"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {isEn ? 'Export Top Level CSV' : '匯出 Top Level 歷史 CSV'}
+              </button>
             </div>
           </div>
         )}
@@ -1909,7 +2032,9 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
                       <span className="truncate text-slate-600">
-                        Top {r.casingTop ?? '-'} / Toe {r.casingToe ?? '-'} mPD
+                        {r.latestMeasuredTop
+                          ? `Top ${r.latestMeasuredTop.topLevelText} · ${isEn ? 'Measured' : '實測'} ${r.latestMeasuredTop.date} / Casing ${r.casingTop ?? '-'} / Toe ${r.casingToe ?? '-'} mPD`
+                          : `Top ${r.casingTop ?? '-'} / Toe ${r.casingToe ?? '-'} mPD`}
                         {r.dailyInfo ? ` · Daily ${r.dailyInfo.date}` : ''}
                         {r.remark ? ` · ${r.remark}` : ''}
                       </span>
@@ -1921,6 +2046,18 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                         {isEn ? 'Locate on Map' : '地圖定位'}
                       </a>
                     </div>
+                    {r.measuredTopHistory.length > 0 && (
+                      <div className="mt-1.5 rounded-lg border border-sky-100 bg-sky-50/70 px-2 py-1.5 font-mono text-[10.5px] text-sky-950">
+                        <div className="font-sans text-[10px] font-bold text-sky-800">
+                          {isEn ? `Pile Top Level History · ${r.measuredTopHistory.length}` : `Pile Top Level 歷史 · 共 ${r.measuredTopHistory.length} 筆`}
+                        </div>
+                        {r.measuredTopHistory.map((it, idx) => (
+                          <div key={`${it.date}-${it.topLevelText}-${idx}`} className={idx === 0 ? 'font-bold' : 'text-slate-600'}>
+                            {it.date} · {it.topLevelText} mPD{idx === 0 ? (isEn ? ' · Latest' : ' · 最新') : ''}{it.remark ? ` · ${it.remark}` : ''}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1964,7 +2101,22 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             <div>D: {r.drillEnd || '-'}</div>
                             <div className="text-slate-500">BF: {r.backfillDate || '-'}</div>
                           </td>
-                          <td className="px-2 py-2 text-right font-mono text-[11px]">{r.casingTop ?? '-'} / {r.casingToe ?? '-'}</td>
+                          <td className="px-2 py-2 text-right font-mono text-[11px]">
+                            {r.latestMeasuredTop ? (
+                              <div className="flex flex-col items-end">
+                                <span className="font-bold text-sky-900">{r.latestMeasuredTop.topLevelText} / {r.casingToe ?? '-'}</span>
+                                <span className="font-sans text-[9.5px] font-bold text-sky-800">
+                                  {isEn ? 'Measured' : '實測'} {r.latestMeasuredTop.date}
+                                  {r.measuredTopHistory.length > 1 ? ` · ${r.measuredTopHistory.length}x` : ''}
+                                </span>
+                                {r.casingTop !== null && r.casingTop !== undefined && (
+                                  <span className="text-[9.5px] text-slate-500">Casing {r.casingTop}</span>
+                                )}
+                              </div>
+                            ) : (
+                              `${r.casingTop ?? '-'} / ${r.casingToe ?? '-'}`
+                            )}
+                          </td>
                           <td className="px-2.5 py-2 text-right whitespace-nowrap">
                             <a
                               href={getPileMapUrl(r.id)}
@@ -2191,13 +2343,18 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             <div className="text-[10px] font-sans font-semibold text-slate-500">樁頂 Top mPD</div>
                             <div className={`font-bold ${p.belowCutOff ? 'text-rose-700' : 'text-teal-800'}`}>
                               {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}` : '-'}
-                              {p.levelSource && <span className="ml-1 font-sans text-[9.5px] font-semibold text-slate-500">{p.levelSource}</span>}
+                              {p.levelSource && <span className="ml-1 font-sans text-[9.5px] font-semibold text-slate-500">{isEn && p.levelSource === '實測' ? 'Measured' : p.levelSource}{p.topLevelDate ? ` ${p.topLevelDate}` : ''}</span>}
                               {p.belowCutOff && (
                                 <span className="ml-1 inline-flex items-center rounded bg-rose-600 px-1 py-0.5 font-sans text-[9px] font-extrabold text-white">
                                   {isEn ? 'Below Cut-off' : '低於 Cut-off'}
                                 </span>
                               )}
                             </div>
+                            {p.measuredTopHistory.length > 0 && p.calcTopLevel !== null && (
+                              <div className="font-sans text-[9.5px] text-slate-500">
+                                {isEn ? 'Calc' : '原推算'} {`${p.calcTopLevel >= 0 ? '+' : ''}${p.calcTopLevel.toFixed(3)}`}
+                              </div>
+                            )}
                           </div>
                           <div>
                             <div className="text-[10px] font-sans font-semibold text-slate-500">樁底 Toe mPD</div>
@@ -2342,14 +2499,25 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                                     <span className={`font-bold ${p.belowCutOff ? 'text-rose-700' : 'text-teal-900'}`}>{`${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)}`}</span>
                                     <span className="inline-flex flex-wrap items-center justify-end gap-1">
                                       <span className={`rounded px-1 font-sans text-[9.5px] font-bold ${
-                                        p.levelSource === 'Final Set'
-                                          ? 'bg-emerald-100 text-emerald-800'
-                                          : p.levelSource === 'Pre-Set'
-                                            ? 'bg-cyan-100 text-cyan-800'
-                                            : 'bg-slate-200 text-slate-700'
+                                        p.levelSource === '實測'
+                                          ? 'bg-sky-100 text-sky-900'
+                                          : p.levelSource === 'Final Set'
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : p.levelSource === 'Pre-Set'
+                                              ? 'bg-cyan-100 text-cyan-800'
+                                              : 'bg-slate-200 text-slate-700'
                                       }`}>
-                                        {p.levelSource === 'Final Set' ? 'Final' : p.levelSource}
+                                        {p.levelSource === '實測'
+                                          ? `${isEn ? 'Measured' : '實測'} ${p.topLevelDate}`
+                                          : p.levelSource === 'Final Set'
+                                            ? 'Final'
+                                            : p.levelSource}
                                       </span>
+                                      {p.measuredTopHistory.length > 1 && (
+                                        <span className="rounded bg-slate-100 px-1 font-sans text-[9px] font-bold text-slate-700">
+                                          {isEn ? `${p.measuredTopHistory.length} records` : `${p.measuredTopHistory.length} 筆歷史`}
+                                        </span>
+                                      )}
                                       {p.headCutM > 0 && (
                                         <span className="rounded bg-amber-100 px-1 font-sans text-[9px] font-extrabold text-amber-800">
                                           已斬頭

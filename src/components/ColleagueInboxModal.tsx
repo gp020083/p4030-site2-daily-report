@@ -26,7 +26,7 @@ const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
 };
 
 function countDraftStats(d: DailyReportState | undefined) {
-  if (!d) return { driven: 0, prebore: 0, pipe: 0, predrill: 0, so: 0, sn: 0, qc: 0, cuts: 0 };
+  if (!d) return { driven: 0, prebore: 0, pipe: 0, predrill: 0, so: 0, sn: 0, qc: 0, cuts: 0, topLevel: 0 };
   return {
     driven: Array.isArray(d.drivenRows) ? d.drivenRows.length : 0,
     prebore: Array.isArray(d.preboreRows) ? d.preboreRows.length : 0,
@@ -38,6 +38,7 @@ function countDraftStats(d: DailyReportState | undefined) {
       (Array.isArray(d.bitumenBevelRows) ? d.bitumenBevelRows.length : 0) +
       (Array.isArray(d.pileShoeRows) ? d.pileShoeRows.length : 0),
     cuts: Array.isArray(d.cutHPileRows) ? d.cutHPileRows.length : 0,
+    topLevel: Array.isArray(d.pileTopLevelRows) ? d.pileTopLevelRows.length : 0,
   };
 }
 
@@ -108,6 +109,7 @@ export const ColleagueInboxModal: React.FC<ColleagueInboxModalProps> = ({
     { label: '駁樁與驗焊', sub: subStats.sn, cur: localStats.sn },
     { label: '黑油斜口與樁咀', sub: subStats.qc, cur: localStats.qc },
     { label: '斬工字筆數', sub: subStats.cuts, cur: localStats.cuts },
+    { label: 'Pile Top Level 筆數', sub: subStats.topLevel, cur: localStats.topLevel },
   ];
 
   return (

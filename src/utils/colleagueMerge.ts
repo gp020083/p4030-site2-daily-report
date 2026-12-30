@@ -4,6 +4,7 @@ import type {
   DailyReportState,
   PileEntryRow,
   PileShoeEntry,
+  PileTopLevelEntry,
   SettingOutEntry,
   SplicingNdtEntry,
 } from '../types';
@@ -21,6 +22,7 @@ export interface ColleagueSubmissionSummary {
   splicingNdtRows: number;
   qcRows: number;
   cutRows: number;
+  topLevelRows?: number;
 }
 
 export interface ColleagueSubmissionIndexItem {
@@ -122,6 +124,11 @@ export function mergeColleagueSubmissionIntoDraft(
     incomingDraft.cutHPileRows || [],
     (r) => `${normSerial(r.parentSerial)}|${normSerial(r.newSerial)}|${String(r.cutLenM || '').trim()}`
   );
+  const tl = mergeByKey<PileTopLevelEntry>(
+    baseDraft.pileTopLevelRows || [],
+    incomingDraft.pileTopLevelRows || [],
+    (r) => `${r.type}|${normPile(r.pileNo)}|${String(r.date || '').trim()}|${String(r.topLevel || '').trim()}`
+  );
 
   // Merge backfill pipe pile list
   const backfillSet = new Set(
@@ -149,7 +156,7 @@ export function mergeColleagueSubmissionIntoDraft(
       : baseRemarks;
 
   const addedTotal =
-    d.added + pb.added + pp.added + pd.added + so.added + sn.added + bb.added + ps.added + cut.added + backfillAdded;
+    d.added + pb.added + pp.added + pd.added + so.added + sn.added + bb.added + ps.added + cut.added + tl.added + backfillAdded;
 
   return {
     addedTotal,
@@ -164,6 +171,7 @@ export function mergeColleagueSubmissionIntoDraft(
       bitumenBevelRows: bb.rows,
       pileShoeRows: ps.rows,
       cutHPileRows: cut.rows,
+      pileTopLevelRows: tl.rows,
       pipeBackfillPiles: Array.from(backfillSet).join(', '),
       remarks: nextRemarks,
       includePredrill: baseDraft.includePredrill || pd.rows.length > 0,
