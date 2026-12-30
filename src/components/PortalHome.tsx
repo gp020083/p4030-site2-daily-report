@@ -265,8 +265,8 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
               </h3>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-300">
                 {isEn
-                  ? 'Browse live status of 1,543 driven H-piles and 383 pipe piles, distance measurement with 138 control points and open-space free picks, latest 2026-12-22 aerial orthomosaic, and pile top / toe levels.'
-                  : '實時瀏覽 1,543 支工字樁與 383 支 Pipe Pile 進度狀態、138 個測量控制點與空白位拉尺量距、最新 2026-12-22 航拍底圖與樁頂樁底標高。'}
+                  ? 'Browse live status of 1,543 driven H-piles and 383 pipe piles, distance measurement with 138 control points and open-space free picks, latest 2026-12-29 aerial orthomosaic, and pile top / toe levels.'
+                  : '實時瀏覽 1,543 支工字樁與 383 支 Pipe Pile 進度狀態、138 個測量控制點與空白位拉尺量距、最新 2026-12-29 航拍底圖與樁頂樁底標高。'}
               </p>
             </div>
             <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-3.5 text-sm font-extrabold text-sky-300">
