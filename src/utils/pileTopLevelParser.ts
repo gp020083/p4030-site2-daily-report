@@ -118,7 +118,10 @@ function parseSingleLine(
 
   const restStripped = restRaw
     .replace(/^[,;，；\t\s]+/, '')
-    .replace(/^(?:pile\s*top\s*level|top\s*level|pile\s*top|p\.?\s*t\.?\s*l\.?|top|樁頂標高|樁頂平水|樁頂|平水)/i, '')
+    .replace(
+      /^(?:casing\s*top(?:\s*level)?|pile\s*top(?:\s*level)?|top\s*level|c\.?\s*t\.?\s*l\.?|p\.?\s*t\.?\s*l\.?|t\.?\s*l\.?|t\/l|top|樁頂標高|樁頂平水|樁頂|平水|頂)(?=[:：=\s,，;；\t+＋−–—\-\d]|$)/i,
+      ''
+    )
     .replace(/^[:：=\s,，;；\t]+/, '')
     .trim();
 
@@ -269,6 +272,44 @@ function csvCell(val: unknown): string {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
+}
+
+const POST_CUT_REMARK_RE = /(斬後|斬完|斬頭後|斬樁後|斬工字後|cut\s*後|after\s*cut|post[-\s]*cut|覆測)/i;
+
+export function isPostCutMeasurementRemark(remark?: string | null): boolean {
+  return POST_CUT_REMARK_RE.test(String(remark || '').trim());
+}
+
+export function sumPostMeasureCutM(
+  cuts: Array<{ cutLenM: number; date: string; parentSerial?: string; newSerial?: string }> | undefined | null,
+  measureDate: string,
+  measureRemark?: string | null
+): number {
+  if (!Array.isArray(cuts) || cuts.length === 0) return 0;
+  const mDate = normalizeDateString(measureDate, '');
+  const isPostCut = isPostCutMeasurementRemark(measureRemark);
+  const seen = new Set<string>();
+  let total = 0;
+
+  for (const c of cuts) {
+    const cl = Number(c?.cutLenM);
+    if (!Number.isFinite(cl) || cl <= 0) continue;
+    const cDate = normalizeDateString(c?.date, '');
+    const dk = `${cDate}|${String(c?.parentSerial || '').trim().toUpperCase()}|${String(c?.newSerial || '').trim().toUpperCase()}|${cl.toFixed(2)}`;
+    if (seen.has(dk)) continue;
+    seen.add(dk);
+
+    if (mDate && cDate) {
+      if (cDate > mDate) {
+        total += cl;
+      } else if (cDate === mDate && !isPostCut) {
+        total += cl;
+      }
+    } else if (!isPostCut) {
+      total += cl;
+    }
+  }
+  return Number(total.toFixed(2));
 }
 
 export function buildPileTopLevelCsv(

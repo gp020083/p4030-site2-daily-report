@@ -8,6 +8,11 @@ import type {
   PileEntryRow,
 } from '../types';
 import { normalizePileId } from './pileValidator';
+import {
+  collectPileTopLevelHistory,
+  isPostCutMeasurementRemark,
+  normalizeDateString,
+} from './pileTopLevelParser';
 import { parseGlNumeric } from './settingOutParser';
 
 const DRIVEN_SET = new Set(DRIVEN_PILES);
@@ -1131,7 +1136,7 @@ export interface CutPileCutoffCheck {
   cutOff: number | null;
   preCutTop: number | null;
   postCutTop: number | null;
-  levelSource: 'Final Set' | 'Pre-Set' | '推算' | '';
+  levelSource: 'Final Set' | 'Pre-Set' | '推算' | '實測' | '';
   curCutLenM: number | null;
   otherDailyCutM: number;
   maxSafeCutM: number | null;
@@ -1193,10 +1198,20 @@ export function evaluateCutPileTopCutoff(
     if (s.includes('-')) summaryCutSerialSet.add(s);
   }
 
+  const measuredList = (collectPileTopLevelHistory(currentDraft, history)[pid] || []).filter(
+    (it) => it.type !== 'pipe'
+  );
+  const draftDateStr = normalizeDateString(currentDraft.date, '') || '9999-12-31';
+  const latestMeas = measuredList.find((it) => !it.date || it.date <= draftDateStr) || null;
+  const measIsSameDayPostCut = Boolean(
+    latestMeas && latestMeas.date === draftDateStr && isPostCutMeasurementRemark(latestMeas.remark)
+  );
+
   let measuredGl: number | null = null;
   let measuredGlKey = '';
   let dailyMaxDrivenDepth: number | null = null;
   let otherDailyCutM = 0;
+  let otherPostMeasCutM = 0;
   const seenOtherCuts = new Set<string>();
   const selfNormNew = normalizeSerial(row.newSerial);
   const selfCutLen = parseEffectiveCutLenM(row);
@@ -1235,13 +1250,25 @@ export function evaluateCutPileTopCutoff(
       const cPid = normalizePileId(c.sourcePileNo || '').replace(/^S2-/, '');
       if (cPid !== pid) continue;
       const normNew = normalizeSerial(c.newSerial);
-      if (normNew && summaryCutSerialSet.has(normNew)) continue;
       const cl = parseEffectiveCutLenM(c);
       if (cl === null || cl <= 0) continue;
       const dedupeKey = `${reportDate}|${normalizeSerial(c.parentSerial)}|${normNew}|${cl.toFixed(2)}`;
       if (seenOtherCuts.has(dedupeKey)) continue;
       seenOtherCuts.add(dedupeKey);
-      otherDailyCutM += cl;
+
+      const inSummary = Boolean(normNew && summaryCutSerialSet.has(normNew));
+      if (!inSummary) {
+        otherDailyCutM += cl;
+      }
+
+      if (latestMeas) {
+        const cDate = normalizeDateString(reportDate, '');
+        const mDate = normalizeDateString(latestMeas.date, '');
+        const mIsPost = isPostCutMeasurementRemark(latestMeas.remark);
+        if ((cDate && mDate && cDate > mDate) || (cDate === mDate && !mIsPost)) {
+          otherPostMeasCutM += cl;
+        }
+      }
     }
   };
 
@@ -1252,6 +1279,7 @@ export function evaluateCutPileTopCutoff(
   }
   scanReport(currentDraft, 2, true);
   otherDailyCutM = Number(otherDailyCutM.toFixed(2));
+  otherPostMeasCutM = Number(otherPostMeasCutM.toFixed(2));
 
   const effectiveGl = measuredGl !== null && Number.isFinite(measuredGl) ? measuredGl : meta.gl;
   const dhDepth = meta.drivenDepth;
@@ -1263,7 +1291,7 @@ export function evaluateCutPileTopCutoff(
         : dhDepth;
 
   let toeLevel: number | null = null;
-  let levelSource: 'Final Set' | 'Pre-Set' | '推算' | '' = '';
+  let levelSource: 'Final Set' | 'Pre-Set' | '推算' | '實測' | '' = '';
   if (meta.pileToe !== null && Number.isFinite(meta.pileToe)) {
     toeLevel = meta.pileToe;
     levelSource = 'Final Set';
@@ -1334,6 +1362,10 @@ export function evaluateCutPileTopCutoff(
   }
 
   const curCutLenM = parseEffectiveCutLenM(row);
+  if (latestMeas) {
+    baseTop = latestMeas.topLevel;
+    levelSource = '實測';
+  }
   if (baseTop === null) {
     return {
       rowId: row.id,
@@ -1343,7 +1375,7 @@ export function evaluateCutPileTopCutoff(
       postCutTop: null,
       levelSource: '',
       curCutLenM,
-      otherDailyCutM,
+      otherDailyCutM: latestMeas ? otherPostMeasCutM : otherDailyCutM,
       maxSafeCutM: null,
       marginM: null,
       shortfallM: 0,
@@ -1354,14 +1386,18 @@ export function evaluateCutPileTopCutoff(
   }
 
   const normNew = normalizeSerial(row.newSerial);
-  const alreadyInSummary = Boolean(normNew && summaryCutSerialSet.has(normNew));
+  const alreadyInSummary = latestMeas ? false : Boolean(normNew && summaryCutSerialSet.has(normNew));
+  const effOtherCutM = latestMeas ? otherPostMeasCutM : otherDailyCutM;
   let preCutTop: number;
   let postCutTop: number;
-  if (alreadyInSummary && curCutLenM !== null) {
-    postCutTop = Number((baseTop - otherDailyCutM).toFixed(3));
+  if (measIsSameDayPostCut && curCutLenM !== null) {
+    postCutTop = Number((baseTop - effOtherCutM).toFixed(3));
+    preCutTop = Number((postCutTop + curCutLenM).toFixed(3));
+  } else if (alreadyInSummary && curCutLenM !== null) {
+    postCutTop = Number((baseTop - effOtherCutM).toFixed(3));
     preCutTop = Number((postCutTop + curCutLenM).toFixed(3));
   } else {
-    preCutTop = Number((baseTop - otherDailyCutM).toFixed(3));
+    preCutTop = Number((baseTop - effOtherCutM).toFixed(3));
     postCutTop = curCutLenM !== null ? Number((preCutTop - curCutLenM).toFixed(3)) : preCutTop;
   }
 

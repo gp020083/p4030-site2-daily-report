@@ -43,8 +43,8 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
   const labelTitle = type === 'pipe' ? 'Pipe Pile Top Level 樁頂標高批量輸入' : 'Pile Top Level 樁頂標高批量輸入';
   const placeholderText =
     type === 'pipe'
-      ? 'PPA2027 Top：+26.150\nPPB6005 +25.880 2026-12-30\nPPC8001, 25.920, 30/12/2026, 覆測'
-      : 'AP185 Top：+25.420\nBP120 +24.850 2026-12-30 斬樁頭後\nAP263, 25.100, 30/12/2026, 覆測';
+      ? 'PPA2008 CTL+27.19\nPPA2010 CTL+27.33\nPPA2012 CTL+27.26'
+      : 'AP185 Top：+25.420\nBP120 PTL+24.850 2026-12-30 斬樁頭後\nAP263, 25.100, 30/12/2026, 覆測';
 
   const parsedPreview = useMemo(
     () => parseBatchPileTopLevel(batchText, type, currentDate),

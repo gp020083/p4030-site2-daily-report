@@ -13,7 +13,11 @@ import { buildStandardPdfFilename } from '../blowcountExport';
 import { computeReportStats, formatWhatsAppReport } from '../formatter';
 import { mergeColleagueSubmissionIntoDraft } from '../colleagueMerge';
 import { apiFetch } from '../gasApi';
-import { collectPileTopLevelHistory, parseBatchPileTopLevel } from '../pileTopLevelParser';
+import {
+  collectPileTopLevelHistory,
+  parseBatchPileTopLevel,
+  sumPostMeasureCutM,
+} from '../pileTopLevelParser';
 
 function makeBaseDraft(overrides: Partial<DailyReportState> = {}): DailyReportState {
   return {
@@ -398,5 +402,105 @@ describe('pileTopLevelParser history and toggle rules', () => {
     const res = mergeColleagueSubmissionIntoDraft(base, inc);
     expect(res.nextDraft.pileTopLevelRows).toHaveLength(2);
     expect(res.addedTotal).toBe(1);
+  });
+
+  it('parses attached CTL, PTL, and TL prefixes without spaces like PPA2008 CTL+27.19', () => {
+    const raw = [
+      'PPA2008 CTL+27.19',
+      'PPA2010 CTL+27.33',
+      'PPA2012 CTL+27.26',
+      'AP185 PTL+25.42',
+      'AP185 TL-1.20',
+      'PPA2015 CTL:27.10mPD 30/12/2026',
+    ].join('\n');
+    const ppRes = parseBatchPileTopLevel(raw, 'pipe', '2026-12-30');
+    expect(ppRes.invalidLines).toHaveLength(0);
+    expect(ppRes.entries).toHaveLength(6);
+    expect(ppRes.entries[0].pileNo).toBe('PPA2008');
+    expect(ppRes.entries[0].topLevel).toBe('+27.190');
+    expect(ppRes.entries[1].topLevel).toBe('+27.330');
+    expect(ppRes.entries[2].topLevel).toBe('+27.260');
+    expect(ppRes.entries[3].topLevel).toBe('+25.420');
+    expect(ppRes.entries[4].topLevel).toBe('-1.200');
+    expect(ppRes.entries[5].topLevel).toBe('+27.100');
+  });
+
+  it('deducts post-measurement cuts accurately while skipping older or post-cut remarked cuts', () => {
+    const cuts = [
+      { date: '2026-12-20', parentSerial: 'B0010', newSerial: 'B0010-A', cutLenM: 0.5 },
+      { date: '2026-12-25', parentSerial: 'B0011', newSerial: 'B0011-A', cutLenM: 0.8 },
+      { date: '2026-12-30', parentSerial: 'B0012', newSerial: 'B0012-A', cutLenM: 1.1 },
+      { date: '2026-12-30', parentSerial: 'B0012', newSerial: 'B0012-A', cutLenM: 1.1 },
+    ];
+    expect(sumPostMeasureCutM(cuts, '2026-12-25', '')).toBeCloseTo(1.9, 2);
+    expect(sumPostMeasureCutM(cuts, '2026-12-25', '斬頭後')).toBeCloseTo(1.1, 2);
+    expect(sumPostMeasureCutM(cuts, '2026-12-30', '斬頭後覆測')).toBeCloseTo(0, 2);
+  });
+
+  it('uses latest measured Pile Top Level in evaluateCutPileTopCutoff and alerts below cut-off', () => {
+    const elevMap: Record<string, PileElevationMeta> = {
+      BP88: {
+        id: 'BP88',
+        zone: 'B2',
+        status: 'Final Set Completed',
+        size: '305x305x223 UBP',
+        cutOff: 23.0,
+        tfl: -1.5,
+        estLen: 24,
+        bedrockCat: '-',
+        shoe: 'N',
+        actLen: 24,
+        gl: 24.5,
+        pileTop: 24.5,
+        pileToe: -1.0,
+        drivenDepth: 23.5,
+        pbCat: '',
+        pbDone: false,
+        pbTent: null,
+        pbAct: null,
+        pfs: null,
+        fs: { top: 24.5, date: '2026-12-15', fl: -1.0 },
+        settingOut: '',
+        remark: '',
+      },
+    };
+    const hist = [
+      {
+        savedAt: '2026-12-25T10:00:00Z',
+        date: '2026-12-25',
+        preview: '',
+        summary: { drivenM: 0, preboreM: 0, pipeM: 0, totalM: 0 },
+        state: makeBaseDraft({
+          date: '2026-12-25',
+          pileTopLevelRows: [
+            { id: 'm1', type: 'driven', pileNo: 'BP88', topLevel: '+23.500', date: '2026-12-25' },
+          ],
+        }),
+      },
+    ];
+    const draft = makeBaseDraft({
+      date: '2026-12-30',
+      cutHPileRows: [
+        {
+          id: 'c9',
+          sourceType: 'pile',
+          sourcePileNo: 'BP88',
+          sourceSection: 'S2',
+          parentSerial: 'B0200',
+          origLenM: '12.0',
+          newSerial: 'B0200-A',
+          cutLenM: '0.8',
+          remainLenM: '11.2',
+          targetPileNo: '',
+        },
+      ],
+    });
+    const res = evaluateCutPileTopCutoff(draft.cutHPileRows![0], elevMap, [], hist, draft);
+    expect(res).not.toBeNull();
+    expect(res?.levelSource).toBe('實測');
+    expect(res?.preCutTop).toBeCloseTo(23.5, 3);
+    expect(res?.postCutTop).toBeCloseTo(22.7, 3);
+    expect(res?.status).toBe('below_cutoff');
+    expect(res?.shortfallM).toBeCloseTo(0.3, 2);
   });
 });

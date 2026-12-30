@@ -21,6 +21,7 @@ import { getPileMapUrl, openPileMapFromGas, resolveDocAssetUrl } from '../utils/
 import {
   buildPileTopLevelCsv,
   collectPileTopLevelHistory,
+  sumPostMeasureCutM,
   type PileTopLevelHistoryItem,
 } from '../utils/pileTopLevelParser';
 import { parseGlNumeric } from '../utils/settingOutParser';
@@ -135,6 +136,8 @@ interface MergedPileItem extends SchedulePileItem {
   calcTopLevel: number | null;
   calcTopSource: 'Final Set' | 'Pre-Set' | '推算' | '';
   topLevelDate: string;
+  rawMeasuredTop: number | null;
+  postMeasureCutM: number;
   measuredTopHistory: PileTopLevelHistoryItem[];
   toeLevel: number | null;
   levelSource: 'Final Set' | 'Pre-Set' | '推算' | '實測' | '';
@@ -883,7 +886,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       const measuredTopHistory = (topLevelHistoryMap[p.id] || []).filter((it) => it.type !== 'pipe');
       const latestMeasured = measuredTopHistory[0] || null;
       const calcTopSource = levelSource;
-      const topLevel = latestMeasured ? latestMeasured.topLevel : calcTopLevel;
+      const rawMeasuredTop = latestMeasured ? latestMeasured.topLevel : null;
+      const postMeasureCutM = latestMeasured
+        ? sumPostMeasureCutM(di?.dailyCuts, latestMeasured.date, latestMeasured.remark)
+        : 0;
+      const topLevel = latestMeasured
+        ? Number((latestMeasured.topLevel - postMeasureCutM).toFixed(3))
+        : calcTopLevel;
       const finalLevelSource: 'Final Set' | 'Pre-Set' | '推算' | '實測' | '' = latestMeasured
         ? '實測'
         : levelSource;
@@ -927,6 +936,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         calcTopLevel,
         calcTopSource,
         topLevelDate,
+        rawMeasuredTop,
+        postMeasureCutM,
         measuredTopHistory,
         toeLevel,
         levelSource: finalLevelSource,
@@ -1353,7 +1364,17 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   {p.topLevel !== null ? `${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)} mPD` : '-'}
                   {p.levelSource ? ` · ${isEn && p.levelSource === '實測' ? 'Measured' : p.levelSource}` : ''}
                   {p.topLevelDate ? ` ${p.topLevelDate}` : ''}
+                  {p.postMeasureCutM > 0 ? (isEn ? ` · -${p.postMeasureCutM.toFixed(2)}m Cut` : ` · 斬頭 -${p.postMeasureCutM.toFixed(2)}m`) : ''}
                 </span>
+                {p.postMeasureCutM > 0 && p.rawMeasuredTop !== null && (
+                  <>
+                    <span className="text-slate-500">{isEn ? 'Measured Ref.' : '斬前實測值'}</span>
+                    <span className="text-amber-800 font-bold">
+                      {`${p.rawMeasuredTop >= 0 ? '+' : ''}${p.rawMeasuredTop.toFixed(3)} mPD · ${p.topLevelDate}`}
+                      {isEn ? ` · Post-cut -${p.postMeasureCutM.toFixed(2)}m` : ` · 其後斬頭 -${p.postMeasureCutM.toFixed(2)}m`}
+                    </span>
+                  </>
+                )}
                 {p.measuredTopHistory.length > 0 && p.calcTopLevel !== null && (
                   <>
                     <span className="text-slate-500">{isEn ? 'Orig. Calc Top' : '原推算 Top'}</span>
@@ -1382,6 +1403,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   <>
                     <span className="text-slate-500">{isEn ? 'Top Level Log' : 'Top Level 歷史'}</span>
                     <div className="space-y-0.5">
+                      {p.postMeasureCutM > 0 && p.topLevel !== null && (
+                        <div className="font-bold text-amber-800">
+                          {isEn
+                            ? `Current Post-Cut · ${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)} mPD · -${p.postMeasureCutM.toFixed(2)}m`
+                            : `斬工字後現頂 · ${p.topLevel >= 0 ? '+' : ''}${p.topLevel.toFixed(3)} mPD · 扣減 ${p.postMeasureCutM.toFixed(2)}m`}
+                        </div>
+                      )}
                       {p.measuredTopHistory.map((item, idx) => (
                         <div key={`${item.date}-${item.topLevelText}-${idx}`} className={idx === 0 ? 'font-bold text-sky-900' : 'text-slate-600'}>
                           {item.date} · {item.topLevelText} mPD
@@ -2508,7 +2536,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                                               : 'bg-slate-200 text-slate-700'
                                       }`}>
                                         {p.levelSource === '實測'
-                                          ? `${isEn ? 'Measured' : '實測'} ${p.topLevelDate}`
+                                          ? `${isEn ? 'Measured' : '實測'} ${p.topLevelDate}${p.postMeasureCutM > 0 ? (isEn ? ` · -${p.postMeasureCutM.toFixed(2)}m Cut` : ` · 斬頭 -${p.postMeasureCutM.toFixed(2)}m`) : ''}`
                                           : p.levelSource === 'Final Set'
                                             ? 'Final'
                                             : p.levelSource}
