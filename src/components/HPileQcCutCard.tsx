@@ -361,7 +361,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
   };
 
   return (
-    <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
+    <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2.5">
           <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-teal-700" />
@@ -486,13 +486,13 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           </div>
 
           {/* Batch paste */}
-          <div className="rounded-xl border border-dashed border-[#CFCAC0] bg-[#FAF9F5] p-3">
+          <div className="rounded-xl border border-dashed border-[#CFCAC0] bg-[#F9FBF9] p-3">
             <textarea
               rows={3}
               value={batchText}
               onChange={(e) => setBatchText(e.target.value)}
               placeholder={'批量貼上工字 Serial No.，如：\nA0125, B0074, B0075\nB0076 B0077'}
-              className="w-full rounded-xl border border-[#D8D4CA] bg-white p-2.5 font-mono text-xs uppercase leading-relaxed text-slate-900 outline-none focus:border-teal-700"
+              className="w-full rounded-xl border border-[#D2D9D4] bg-white p-2.5 font-mono text-xs uppercase leading-relaxed text-slate-900 outline-none focus:border-teal-700"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-col gap-0.5">
@@ -533,13 +533,13 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                 }
               }}
               placeholder="單支 Serial No. 如 A0125"
-              className="h-9 flex-1 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-teal-700 focus:bg-white"
+              className="h-9 flex-1 rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-teal-700 focus:bg-white"
             />
             <button
               type="button"
               onClick={handleQuickAddBitumen}
               disabled={!quickSerial.trim()}
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-3 text-xs font-extrabold text-slate-800 hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D2D9D4] bg-white px-3 text-xs font-extrabold text-slate-800 hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               新增
@@ -547,7 +547,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           </div>
 
           {bitumenRows.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-3">
+            <div className="space-y-2 rounded-xl border border-[#E4EBE6] bg-[#F9FBF9] p-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-700">已加入 {bitumenRows.length} 支</span>
                 <button
@@ -566,7 +566,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                   <div
                     key={row.id}
                     className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-2 ${
-                      hasConflict ? 'border-rose-300 bg-rose-50/80' : 'border-[#E2DFD7] bg-white'
+                      hasConflict ? 'border-rose-300 bg-rose-50/80' : 'border-[#D2D9D4] bg-white'
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -622,13 +622,13 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           </div>
 
           {/* Batch paste */}
-          <div className="rounded-xl border border-dashed border-indigo-300 bg-[#FAF9F5] p-3">
+          <div className="rounded-xl border border-dashed border-indigo-300 bg-[#F9FBF9] p-3">
             <textarea
               rows={3}
               value={shoeBatchText}
               onChange={(e) => setShoeBatchText(e.target.value)}
               placeholder={'批量貼上收樁咀工字 Serial No.，如：\nA0047, A0424, A0428\nA0595'}
-              className="w-full rounded-xl border border-[#D8D4CA] bg-white p-2.5 font-mono text-xs uppercase leading-relaxed text-slate-900 outline-none focus:border-indigo-700"
+              className="w-full rounded-xl border border-[#D2D9D4] bg-white p-2.5 font-mono text-xs uppercase leading-relaxed text-slate-900 outline-none focus:border-indigo-700"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-col gap-0.5">
@@ -669,13 +669,13 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                 }
               }}
               placeholder="單支 Serial No. 如 A0047"
-              className="h-9 flex-1 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-indigo-700 focus:bg-white"
+              className="h-9 flex-1 rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 font-mono text-xs font-bold uppercase outline-none focus:border-indigo-700 focus:bg-white"
             />
             <button
               type="button"
               onClick={handleQuickAddShoe}
               disabled={!quickShoeSerial.trim()}
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-3 text-xs font-extrabold text-slate-800 hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D2D9D4] bg-white px-3 text-xs font-extrabold text-slate-800 hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               新增
@@ -683,7 +683,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           </div>
 
           {pileShoeRows.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-3">
+            <div className="space-y-2 rounded-xl border border-[#E4EBE6] bg-[#F9FBF9] p-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-700">已加入 {pileShoeRows.length} 支</span>
                 <button
@@ -703,7 +703,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                   <div
                     key={row.id}
                     className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-2 ${
-                      hasConflict ? 'border-rose-300 bg-rose-50/80' : 'border-[#E2DFD7] bg-white'
+                      hasConflict ? 'border-rose-300 bg-rose-50/80' : 'border-[#D2D9D4] bg-white'
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -764,7 +764,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
           </div>
 
           {cutRows.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#E2DFD7] bg-[#FAF9F5] px-4 py-4 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-[#D2D9D4] bg-[#F9FBF9] px-4 py-4 text-center text-xs text-slate-500">
               暫無斬工字紀錄 — 點選右上按鈕登記原支、斬出長度與餘料編號
             </div>
           ) : (
@@ -817,7 +817,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                         !fromPile
                           ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
+                          : 'border-[#D2D9D4] bg-white text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       無來源樁 · 庫存原支
@@ -828,7 +828,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                         fromPile
                           ? 'border-amber-600 bg-amber-600 text-white'
-                          : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-amber-50'
+                          : 'border-[#D2D9D4] bg-white text-slate-600 hover:bg-amber-50'
                       }`}
                     >
                       由樁身斬 · 選來源樁
@@ -946,7 +946,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                           updateCutRow(row.id, buildParentSerialPatch(row, e.target.value));
                         }}
                         placeholder="如 A0349"
-                        className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 font-mono text-xs font-extrabold uppercase outline-none focus:border-slate-900"
+                        className="w-full rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 font-mono text-xs font-extrabold uppercase outline-none focus:border-slate-900"
                       />
                       {cands.length > 0 && row.parentSerial !== cands[0]?.serial && (
                         <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
@@ -993,7 +993,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                         value={row.newSerial}
                         onChange={(e) => updateCutRow(row.id, { newSerial: normalizeSerial(e.target.value) })}
                         placeholder="如 A0349-A"
-                        className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase outline-none focus:border-slate-900"
+                        className="w-full rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase outline-none focus:border-slate-900"
                       />
                     </div>
 
@@ -1012,7 +1012,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                           });
                         }}
                         placeholder="12.00"
-                        className="tabular-nums w-full rounded-lg border border-[#D8D4CA] bg-white px-2 py-1.5 font-mono text-xs font-bold outline-none focus:border-slate-900"
+                        className="tabular-nums w-full rounded-lg border border-[#D2D9D4] bg-white px-2 py-1.5 font-mono text-xs font-bold outline-none focus:border-slate-900"
                       />
                     </div>
 
@@ -1034,7 +1034,7 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                         className={`tabular-nums w-full rounded-lg border px-2 py-1.5 font-mono text-xs font-bold outline-none ${
                           cutCheck?.status === 'below_cutoff'
                             ? 'border-rose-500 bg-rose-50 text-rose-900 focus:border-rose-700'
-                            : 'border-[#D8D4CA] bg-white focus:border-slate-900'
+                            : 'border-[#D2D9D4] bg-white focus:border-slate-900'
                         }`}
                       />
                     </div>
@@ -1061,14 +1061,14 @@ export const HPileQcCutCard: React.FC<HPileQcCutCardProps> = ({
                       value={row.targetPileNo}
                       onChange={(e) => updateCutRow(row.id, { targetPileNo: e.target.value.toUpperCase() })}
                       placeholder="斬出料去向，留空自動按 2m 判別留用或短料"
-                      className="h-8 min-w-[140px] flex-1 rounded-lg border border-[#D8D4CA] bg-white px-2.5 text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
+                      className="h-8 min-w-[140px] flex-1 rounded-lg border border-[#D2D9D4] bg-white px-2.5 text-xs font-bold text-slate-900 outline-none focus:border-slate-900"
                     />
                     <input
                       type="text"
                       value={row.remark || ''}
                       onChange={(e) => updateCutRow(row.id, { remark: e.target.value })}
                       placeholder="備註 選填"
-                      className="h-8 min-w-[140px] flex-1 rounded-lg border border-[#D8D4CA] bg-white px-2.5 text-xs text-slate-800 outline-none focus:border-slate-900"
+                      className="h-8 min-w-[140px] flex-1 rounded-lg border border-[#D2D9D4] bg-white px-2.5 text-xs text-slate-800 outline-none focus:border-slate-900"
                     />
                     <button
                       type="button"

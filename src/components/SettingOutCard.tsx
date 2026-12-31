@@ -139,7 +139,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
       : 'border-indigo-200 bg-indigo-50 text-indigo-900';
 
     return (
-      <div className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-3">
+      <div className="rounded-xl border border-[#E4EBE6] bg-[#F9FBF9] p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold ${badgeCls}`}>
@@ -163,7 +163,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
             return (
               <div
                 key={row.id}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2DFD7] bg-white px-2.5 py-2 sm:flex-nowrap"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D2D9D4] bg-white px-2.5 py-2 sm:flex-nowrap"
               >
                 <div className="min-w-[110px] flex-1">
                   <div className="flex items-center gap-1.5">
@@ -179,7 +179,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
                         })
                       }
                       placeholder="樁號"
-                      className="w-24 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2 py-1 font-mono text-xs font-extrabold text-slate-900 outline-none focus:border-slate-900 focus:bg-white sm:w-28"
+                      className="w-24 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2 py-1 font-mono text-xs font-extrabold text-slate-900 outline-none focus:border-slate-900 focus:bg-white sm:w-28"
                     />
                     {zone && (
                       <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
@@ -218,7 +218,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
                       })
                     }
                     placeholder="+25.733"
-                    className="w-24 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2 py-1 font-mono text-xs font-bold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+                    className="w-24 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2 py-1 font-mono text-xs font-bold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
                   />
                   <span className="text-[10px] font-semibold text-slate-500">mPD</span>
                 </label>
@@ -240,7 +240,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
   };
 
   return (
-    <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs sm:p-5">
+    <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs sm:p-5">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2.5">
@@ -294,7 +294,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
       </div>
 
       {/* Batch Input */}
-      <div className="mt-3 rounded-xl border border-dashed border-[#CFCAC0] bg-[#FAF9F5] p-3">
+      <div className="mt-3 rounded-xl border border-dashed border-[#CFCAC0] bg-[#F9FBF9] p-3">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-800">
             批量貼上 {activeType === 'prebore' ? 'Pre-boring' : 'Driven H'} 收點與 GL
@@ -324,7 +324,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
           value={batchText}
           onChange={(e) => setBatchText(e.target.value)}
           placeholder={'BP506 GL：+25.733\nBP505 GL：+25.616\nBP504 GL：+25.653\nBP625 GL：+25.747\nBP624 GL：+25.661'}
-          className="w-full rounded-xl border border-[#D8D4CA] bg-white p-2.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-slate-900"
+          className="w-full rounded-xl border border-[#D2D9D4] bg-white p-2.5 font-mono text-xs leading-relaxed text-slate-900 outline-none focus:border-slate-900"
         />
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -380,7 +380,7 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
             }
           }}
           placeholder="單支樁號 例如 BP506"
-          className="h-9 min-w-[120px] flex-1 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+          className="h-9 min-w-[120px] flex-1 rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
         />
         <input
           type="text"
@@ -394,13 +394,13 @@ export const SettingOutCard: React.FC<SettingOutCardProps> = ({
             }
           }}
           placeholder="GL 例如 +25.733"
-          className="h-9 w-36 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+          className="h-9 w-36 rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
         />
         <button
           type="button"
           onClick={handleQuickAdd}
           disabled={!quickPile.trim()}
-          className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-3 text-xs font-extrabold text-slate-800 transition hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
+          className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#D2D9D4] bg-white px-3 text-xs font-extrabold text-slate-800 transition hover:bg-slate-100 disabled:opacity-45 cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
           新增

@@ -156,7 +156,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-extrabold text-slate-900">
@@ -176,7 +176,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
         <button
           type="button"
           onClick={onRefresh}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D2D9D4] bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           {isEn ? 'Refresh Cloud Reports' : '刷新雲端日報'}
@@ -185,7 +185,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left List */}
-        <aside className="rounded-2xl border border-[#DDD9CE] bg-white p-3 shadow-2xs lg:col-span-4">
+        <aside className="rounded-2xl border border-[#D2D9D4] bg-white p-3 shadow-2xs lg:col-span-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -193,7 +193,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={isEn ? 'Search date, pile no., machine, or remark' : '搜尋日期、樁號、機號或備註'}
-              className="w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] py-2 pl-9 pr-3 text-sm font-semibold text-slate-900 outline-none focus:border-slate-800 focus:bg-white lg:text-xs"
+              className="w-full rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] py-2 pl-9 pr-3 text-sm font-semibold text-slate-900 outline-none focus:border-slate-800 focus:bg-white lg:text-xs"
             />
           </div>
 
@@ -213,7 +213,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
                     className={`w-full rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
                       isSelected
                         ? 'border-slate-900 bg-slate-900 text-white shadow-2xs'
-                        : 'border-[#ECE8DF] bg-[#FAF9F5] text-slate-800 hover:border-slate-400 hover:bg-white'
+                        : 'border-[#E4EBE6] bg-[#F9FBF9] text-slate-800 hover:border-slate-400 hover:bg-white'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -255,14 +255,14 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
         </aside>
 
         {/* Right Detail */}
-        <section className="rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs lg:col-span-8 lg:p-5">
+        <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs lg:col-span-8 lg:p-5">
           {!active ? (
-            <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#FAF9F5] text-sm font-semibold text-slate-500">
+            <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-300 bg-[#F9FBF9] text-sm font-semibold text-slate-500">
               {isEn ? 'No daily reports available' : '暫無可顯示的日報紀錄'}
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-col gap-3 border-b border-[#ECE8DF] pb-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 border-b border-[#E4EBE6] pb-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-extrabold text-slate-900 tabular-nums">
@@ -323,7 +323,7 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
                   { label: isEn ? 'Pipe Meters' : '管樁米數', val: `${active.pipeM.toFixed(2)} m` },
                   { label: isEn ? 'Daily Total' : '當日合計', val: `${active.totalM.toFixed(2)} m` },
                 ].map((k) => (
-                  <div key={k.label} className="rounded-xl border border-[#ECE8DF] bg-[#FAF9F5] p-3">
+                  <div key={k.label} className="rounded-xl border border-[#E4EBE6] bg-[#F9FBF9] p-3">
                     <div className="text-[11px] font-bold text-slate-500">{k.label}</div>
                     <div className="mt-0.5 tabular-nums text-base font-extrabold text-slate-900">{k.val}</div>
                   </div>

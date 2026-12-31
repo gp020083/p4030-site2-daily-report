@@ -1,6 +1,25 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --p4030-navy: #0D253D;
+    --p4030-navy-line: #1B3856;
+    --p4030-canvas: #F2F5F3;
+    --p4030-surface: #FFFFFF;
+    --p4030-sub: #F9FBF9;
+    --p4030-border: #D2D9D4;
+    --p4030-hairline: #E4EBE6;
+    --p4030-ink: #1F2328;
+    --p4030-muted: #58635B;
+    --p4030-cta: #08872B;
+    --p4030-cta-dark: #0D6731;
+    --p4030-cta-wash: #EBF9F4;
+    --p4030-sync: #0055D5;
+    --p4030-sync-wash: #DEEBF4;
+    --p4030-danger: #B91C1C;
+    --p4030-danger-wash: #FEF2F2;
+  }
+
   html {
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
@@ -40,8 +59,8 @@
 
   body {
     font-family: "Inter", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
-    background-color: #F6F5F0;
-    color: #111827;
+    background-color: #F2F5F3;
+    color: #1F2328;
   }
 
   input[type="number"]::-webkit-inner-spin-button,

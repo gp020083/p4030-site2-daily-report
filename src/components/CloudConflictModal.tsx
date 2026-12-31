@@ -106,7 +106,7 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-amber-200 bg-[#FAF9F5] shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-amber-200 bg-[#F9FBF9] shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-amber-200 bg-amber-50 px-5 py-4">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-700">
@@ -150,9 +150,9 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
             </div>
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white">
+          <div className="mt-4 overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white">
             <table className="w-full text-xs">
-              <thead className="border-b border-[#E2DFD7] bg-slate-50 text-slate-600">
+              <thead className="border-b border-[#D2D9D4] bg-slate-50 text-slate-600">
                 <tr>
                   <th className="px-3.5 py-2 text-left font-bold">項目</th>
                   <th className="px-3.5 py-2 text-right font-bold text-amber-800">本機</th>
@@ -179,7 +179,7 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-[#E2DFD7] bg-white px-5 py-3.5 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-2 border-t border-[#D2D9D4] bg-white px-5 py-3.5 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onKeepLocal}

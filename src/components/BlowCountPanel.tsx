@@ -715,16 +715,16 @@ export const BlowCountPanel: React.FC<BlowCountPanelProps> = ({
 
   const surfaceCls = isDark
     ? 'bg-slate-900 border-slate-700 text-slate-100'
-    : 'bg-white border-[#E2DFD7] text-slate-900';
+    : 'bg-white border-[#D2D9D4] text-slate-900';
   const mutedCls = isDark ? 'text-slate-400' : 'text-slate-600';
   const inputCls = isDark
     ? 'bg-slate-800 border-slate-600 text-white focus:border-blue-400'
-    : 'bg-[#FAF9F5] border-[#D8D4CA] text-slate-900 focus:border-blue-600';
+    : 'bg-[#F9FBF9] border-[#D2D9D4] text-slate-900 focus:border-blue-600';
 
   return (
     <div
       className={`rounded-3xl border pb-36 transition-colors ${
-        isDark ? 'bg-[#0B1120] border-slate-800 text-slate-100' : 'bg-[#F3F5F7] border-[#E2DFD7] text-slate-900'
+        isDark ? 'bg-[#0B1120] border-slate-800 text-slate-100' : 'bg-[#F3F5F7] border-[#D2D9D4] text-slate-900'
       }`}
     >
       <datalist id="daily-bc-materials-list">
@@ -740,7 +740,7 @@ export const BlowCountPanel: React.FC<BlowCountPanelProps> = ({
       {/* Panel Sticky Header */}
       <div
         className={`sticky top-0 z-20 rounded-t-3xl border-b px-3 py-2.5 shadow-xs ${
-          isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-[#E2DFD7]'
+          isDark ? 'bg-slate-900/95 border-slate-700' : 'bg-white/95 border-[#D2D9D4]'
         } backdrop-blur-xs`}
       >
         <div className="max-w-2xl mx-auto space-y-1.5">

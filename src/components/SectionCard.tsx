@@ -227,8 +227,8 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   };
 
   return (
-    <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFECE6] pb-3.5">
+    <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E4EBE6] pb-3.5">
         <div className="flex items-start gap-2.5">
           <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${accent.dot}`} />
           <div>
@@ -253,7 +253,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
               <button
                 type="button"
                 onClick={() => addRow(m)}
-                className={`inline-flex items-center gap-1 border border-[#DDD9CF] bg-[#FAF9F5] py-2 text-sm font-semibold text-slate-700 transition cursor-pointer lg:py-1.5 lg:text-xs ${accent.btn} ${
+                className={`inline-flex items-center gap-1 border border-[#D2D9D4] bg-[#F9FBF9] py-2 text-sm font-semibold text-slate-700 transition cursor-pointer lg:py-1.5 lg:text-xs ${accent.btn} ${
                   isCustom && onRemoveCustomMachine
                     ? 'rounded-l-lg border-r-0 pl-3 pr-2 lg:pl-2.5 lg:pr-1.5'
                     : 'rounded-lg px-3 lg:px-2.5'
@@ -268,7 +268,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   onClick={() => onRemoveCustomMachine(m)}
                   aria-label={`移除自訂機組 ${m}`}
                   title={`移除自訂機組 ${m}`}
-                  className="inline-flex items-center justify-center rounded-r-lg border border-l border-[#DDD9CF] bg-[#FAF9F5] px-2 py-2 text-sm font-bold leading-none text-slate-400 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 cursor-pointer lg:px-1.5 lg:py-1.5 lg:text-xs"
+                  className="inline-flex items-center justify-center rounded-r-lg border border-l border-[#D2D9D4] bg-[#F9FBF9] px-2 py-2 text-sm font-bold leading-none text-slate-400 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 cursor-pointer lg:px-1.5 lg:py-1.5 lg:text-xs"
                 >
                   ×
                 </button>
@@ -291,7 +291,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       {/* Entry Rows */}
       <div className="mt-3 space-y-2.5">
         {rows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E2DFD7] bg-[#FAF9F5] px-4 py-4 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#D2D9D4] bg-[#F9FBF9] px-4 py-4 text-center text-xs text-slate-500">
             暫無紀錄 — 點選上方機組按鈕即可新增一筆樁位，或保持空白留空輸出
           </div>
         ) : (
@@ -344,7 +344,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         if (e.key === 'Enter') onRegisterMachine?.(e.currentTarget.value);
                       }}
                       placeholder="機名"
-                      className="w-full rounded-lg border border-[#D8D4CA] bg-white px-3 py-2.5 text-base font-bold uppercase text-slate-800 outline-none focus:border-slate-900 lg:px-2.5 lg:py-2 lg:text-xs"
+                      className="w-full rounded-lg border border-[#D2D9D4] bg-white px-3 py-2.5 text-base font-bold uppercase text-slate-800 outline-none focus:border-slate-900 lg:px-2.5 lg:py-2 lg:text-xs"
                     />
                   </div>
 
@@ -364,7 +364,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                             ? 'border-red-400 focus:border-red-600'
                             : validation.severity === 'ok'
                               ? 'border-emerald-400 focus:border-emerald-600'
-                              : 'border-[#D8D4CA] focus:border-slate-900'
+                              : 'border-[#D2D9D4] focus:border-slate-900'
                         }`}
                       />
                       {validation.severity === 'ok' && (
@@ -448,7 +448,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         className={`tabular-nums min-w-[4.75rem] flex-1 rounded-lg border px-2.5 py-2.5 text-base font-semibold outline-none lg:w-[4.25rem] lg:flex-none lg:px-2 lg:py-2 lg:text-xs ${
                           isAutoCarried
                             ? 'border-sky-300 bg-sky-50/70 text-sky-950 focus:border-sky-700'
-                            : 'border-[#D8D4CA] bg-white text-slate-900 focus:border-slate-900'
+                            : 'border-[#D2D9D4] bg-white text-slate-900 focus:border-slate-900'
                         }`}
                       />
                       <span className="text-sm font-bold text-slate-400 lg:text-xs">→</span>
@@ -463,7 +463,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                         onChange={(e) => updateRow(row.id, { toDepth: e.target.value })}
                         placeholder="終點 m"
                         className={`tabular-nums min-w-[5rem] flex-1 rounded-lg border bg-white px-2.5 py-2.5 text-base font-semibold text-slate-900 outline-none lg:w-[4.5rem] lg:flex-none lg:px-2 lg:py-2 lg:text-xs ${
-                          depthInvalid ? 'border-red-400 focus:border-red-600' : 'border-[#D8D4CA] focus:border-slate-900'
+                          depthInvalid ? 'border-red-400 focus:border-red-600' : 'border-[#D2D9D4] focus:border-slate-900'
                         }`}
                       />
 
@@ -476,7 +476,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                             className={`whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2 lg:py-1.5 lg:text-[11px] ${
                               row.status === 'pre_final_set'
                                 ? 'border-amber-600 bg-amber-600 text-white shadow-2xs'
-                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-amber-400 hover:bg-amber-50'
+                                : 'border-[#D2D9D4] bg-white text-slate-600 hover:border-amber-400 hover:bg-amber-50'
                             }`}
                           >
                             Pre-final Set
@@ -488,7 +488,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                             className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2 lg:py-1.5 lg:text-[11px] ${
                               row.status === 'final_set'
                                 ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
-                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                                : 'border-[#D2D9D4] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
                             }`}
                           >
                             {row.status === 'final_set' && <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />}
@@ -506,7 +506,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                             className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-[11px] ${
                               row.status === 'completed'
                                 ? 'border-sky-700 bg-sky-700 text-white shadow-2xs'
-                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-sky-500 hover:bg-sky-50'
+                                : 'border-[#D2D9D4] bg-white text-slate-600 hover:border-sky-500 hover:bg-sky-50'
                             }`}
                           >
                             <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
@@ -519,7 +519,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                             className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-bold transition cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-[11px] ${
                               row.status === 'backfilled'
                                 ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
-                                : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                                : 'border-[#D2D9D4] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
                             }`}
                           >
                             <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
@@ -536,7 +536,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                           className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-3.5 py-2 text-sm font-bold transition cursor-pointer lg:px-2.5 lg:py-1.5 lg:text-[11px] ${
                             row.status === 'completed'
                               ? 'border-emerald-700 bg-emerald-700 text-white shadow-2xs'
-                              : 'border-[#D8D4CA] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
+                              : 'border-[#D2D9D4] bg-white text-slate-600 hover:border-emerald-500 hover:bg-emerald-50'
                           }`}
                         >
                           <Check className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
@@ -801,7 +801,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                                       className={`rounded-md border px-2 py-1 text-[11px] font-extrabold transition cursor-pointer ${
                                         active
                                           ? 'border-slate-900 bg-slate-900 text-white'
-                                          : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
+                                          : 'border-[#D2D9D4] bg-white text-slate-600 hover:bg-slate-100'
                                       }`}
                                     >
                                       {sec}
@@ -830,7 +830,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                                         ? 'border-amber-400 text-amber-950 focus:border-amber-600'
                                         : matchedStock
                                           ? 'border-emerald-400 text-slate-900 focus:border-emerald-600'
-                                          : 'border-[#D8D4CA] text-slate-900 focus:border-slate-900'
+                                          : 'border-[#D2D9D4] text-slate-900 focus:border-slate-900'
                                   }`}
                                 />
                                 {serialCands.length > 0 && slot.serialNo !== serialCands[0]?.serial && (
@@ -1067,10 +1067,10 @@ export const SectionCard: React.FC<SectionCardProps> = ({
 
       {/* Idle machine notes */}
       {idleNotes.length > 0 && onUpdateIdleNote && onRemoveIdleNote && (
-        <div className="mt-3 space-y-2 border-t border-dashed border-[#E2DFD7] pt-3">
+        <div className="mt-3 space-y-2 border-t border-dashed border-[#D2D9D4] pt-3">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">當日無生產機組／執場狀態</div>
           {idleNotes.map((item) => (
-            <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E2DA] bg-[#FAF9F5] p-2">
+            <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E4EBE6] bg-[#F9FBF9] p-2">
               <input
                 type="text"
                 value={item.machine}
@@ -1081,14 +1081,14 @@ export const SectionCard: React.FC<SectionCardProps> = ({
                   if (e.key === 'Enter') onRegisterMachine?.(e.currentTarget.value);
                 }}
                 placeholder="機組 如 SC16"
-                className="w-24 rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
+                className="w-24 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-bold uppercase text-slate-800 outline-none focus:border-slate-900"
               />
               <input
                 type="text"
                 value={item.note}
                 onChange={(e) => onUpdateIdleNote(item.id, { note: e.target.value })}
                 placeholder="狀態 如：全日維修保養及執場"
-                className="min-w-[180px] flex-1 rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-900"
+                className="min-w-[180px] flex-1 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-slate-900"
               />
               <button
                 type="button"

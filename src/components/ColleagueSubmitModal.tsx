@@ -98,7 +98,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-teal-200 bg-[#FAF9F5] shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-teal-200 bg-[#F9FBF9] shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-teal-200 bg-teal-50 px-5 py-4">
           <div className="flex items-start gap-2.5">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-teal-600/15 text-teal-800">
@@ -143,7 +143,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
                 onChange={(e) => setAuthor(e.target.value)}
                 maxLength={40}
                 placeholder="例如 阿明 或 Kelvin"
-                className="mt-1 w-full rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                className="mt-1 w-full rounded-xl border border-[#D2D9D4] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
               />
             </label>
             <label className="block">
@@ -154,12 +154,12 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={300}
                 placeholder="例如 BP84 深度待水牌確認"
-                className="mt-1 w-full rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                className="mt-1 w-full rounded-xl border border-[#D2D9D4] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
               />
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[#E2DFD7] bg-white p-3.5 text-xs sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[#D2D9D4] bg-white p-3.5 text-xs sm:grid-cols-4">
             <div>
               <div className="text-slate-500">日報日期</div>
               <div className="mt-0.5 font-extrabold text-slate-900">{formatDisplayDate(draft.date)}</div>
@@ -186,7 +186,7 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
 
           <div>
             <div className="mb-1 text-xs font-bold text-slate-700">即將同步的 WhatsApp 報表預覽</div>
-            <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[#E2DFD7] bg-white p-3 font-sans text-xs leading-relaxed text-slate-700">
+            <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-2xl border border-[#D2D9D4] bg-white p-3 font-sans text-xs leading-relaxed text-slate-700">
               {previewText}
             </pre>
           </div>
@@ -198,11 +198,11 @@ export const ColleagueSubmitModal: React.FC<ColleagueSubmitModalProps> = ({
           ) : null}
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-[#E2DFD7] bg-white px-5 py-3.5 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-2 border-t border-[#D2D9D4] bg-white px-5 py-3.5 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[#D8D4CA] bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="rounded-xl border border-[#D2D9D4] bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             {doneInfo ? '完成並返回' : '取消'}
           </button>

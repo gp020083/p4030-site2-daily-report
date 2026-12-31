@@ -442,8 +442,8 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[2px]">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[#DFDCD3] bg-[#F6F5F0] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#E2DFD7] bg-white px-5 py-4">
+      <div className="flex h-full w-full max-w-md flex-col border-l border-[#D2D9D4] bg-[#F2F5F3] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#D2D9D4] bg-white px-5 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">搜尋紀錄及已儲存日報</h3>
             <p className="text-xs text-slate-500">跨今日草稿與全部歷史紀錄即時搜尋樁號、機號、日期或備註</p>
@@ -459,7 +459,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
         </div>
 
         {/* Sticky Search & Filter Bar */}
-        <div className="space-y-2.5 border-b border-[#E2DFD7] bg-[#FAF9F5] px-4 py-3">
+        <div className="space-y-2.5 border-b border-[#D2D9D4] bg-[#F9FBF9] px-4 py-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -468,7 +468,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜尋樁號如 AP539、機號 LS488、日期 18/12 或備註"
-              className="w-full rounded-xl border border-[#D8D4CA] bg-white py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-800 focus:outline-none"
+              className="w-full rounded-xl border border-[#D2D9D4] bg-white py-2 pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-800 focus:outline-none"
             />
             {query && (
               <button
@@ -496,7 +496,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   className={`rounded-full px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
                     active
                       ? 'bg-slate-900 text-white shadow-2xs'
-                      : 'border border-[#DDD9CF] bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
+                      : 'border border-[#D2D9D4] bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
                   }`}
                 >
                   {chip.label}
@@ -563,14 +563,14 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               </div>
 
               {filteredEntries.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#D8D4CA] bg-white p-8 text-center text-xs text-slate-500">
+                <div className="rounded-2xl border border-dashed border-[#D2D9D4] bg-white p-8 text-center text-xs text-slate-500">
                   搵唔到符合「{query.trim() || FILTER_CHIPS.find((c) => c.key === sectionFilter)?.label}」嘅紀錄，試下縮短樁號或切換工種篩選
                 </div>
               ) : (
                 filteredEntries.map((entry) => (
                   <div
                     key={entry.id}
-                    className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-sm transition hover:border-slate-300"
+                    className="rounded-2xl border border-[#D2D9D4] bg-white p-3.5 shadow-sm transition hover:border-slate-300"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -626,12 +626,12 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               )}
             </>
           ) : records.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D8D4CA] bg-white p-8 text-center text-xs text-slate-500">
+            <div className="rounded-2xl border border-dashed border-[#D2D9D4] bg-white p-8 text-center text-xs text-slate-500">
               暫時未有已儲存嘅日報紀錄 — 完成今日填表後可按「儲存今日日報」保留記錄
             </div>
           ) : (
             records.map((rec) => (
-              <div key={rec.savedAt} className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-sm">
+              <div key={rec.savedAt} className="rounded-2xl border border-[#D2D9D4] bg-white p-3.5 shadow-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-slate-900">{formatDisplayDate(rec.date)}</span>
                   <span className="tabular-nums rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
@@ -645,7 +645,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   <span>·</span>
                   <span>Pipe Pile {rec.summary.pipeM.toFixed(1)}m</span>
                 </div>
-                <pre className="mt-2 max-h-24 overflow-hidden whitespace-pre-wrap rounded-xl bg-[#FAF9F5] p-2.5 font-sans text-[11px] leading-snug text-slate-600">
+                <pre className="mt-2 max-h-24 overflow-hidden whitespace-pre-wrap rounded-xl bg-[#F9FBF9] p-2.5 font-sans text-[11px] leading-snug text-slate-600">
                   {rec.preview}
                 </pre>
                 <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -661,7 +661,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => onCopyText(rec.preview)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DDD9CF] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       複製

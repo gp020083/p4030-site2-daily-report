@@ -107,8 +107,8 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[2px]">
-      <div className="flex h-full w-full max-w-lg flex-col border-l border-[#DFDCD3] bg-[#F6F5F0] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#E2DFD7] bg-white px-5 py-4">
+      <div className="flex h-full w-full max-w-lg flex-col border-l border-[#D2D9D4] bg-[#F2F5F3] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#D2D9D4] bg-white px-5 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">待匯入數錘建議</h3>
             <p className="text-xs text-slate-500">
@@ -122,7 +122,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
               disabled={loading}
               onClick={onRefresh}
               title="重新整理建議清單"
-              className="rounded-lg border border-[#DDD9CF] bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+              className="rounded-lg border border-[#D2D9D4] bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -138,7 +138,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {pendingItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D8D4CA] bg-white p-8 text-center text-xs text-slate-500">
+            <div className="rounded-2xl border border-dashed border-[#D2D9D4] bg-white p-8 text-center text-xs text-slate-500">
               暫時未有待處理的數錘建議 — 點擊右上角重新整理可再次向雲端檢查
             </div>
           ) : (
@@ -153,7 +153,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
               const isChecked = selectedIds.includes(id);
 
               return (
-                <div key={id} className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-sm">
+                <div key={id} className="rounded-2xl border border-[#D2D9D4] bg-white p-3.5 shadow-sm">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       {!existingRow && (
@@ -190,7 +190,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
                   </div>
 
                   {noteTxt && (
-                    <div className="mt-2 rounded-xl bg-[#FAF9F5] px-2.5 py-2 text-[11px] leading-relaxed text-slate-600">
+                    <div className="mt-2 rounded-xl bg-[#F9FBF9] px-2.5 py-2 text-[11px] leading-relaxed text-slate-600">
                       備註：{noteTxt}
                     </div>
                   )}
@@ -205,7 +205,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
                         <button
                           type="button"
                           onClick={() => onIgnore(id)}
-                          className="rounded-lg border border-[#DDD9CF] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          className="rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >
                           跳過
                         </button>
@@ -223,7 +223,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
                       <button
                         type="button"
                         onClick={() => onIgnore(id)}
-                        className="rounded-lg border border-[#DDD9CF] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        className="rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         忽略
                       </button>
@@ -244,7 +244,7 @@ export const BlowcountSuggestionsModal: React.FC<BlowcountSuggestionsModalProps>
         </div>
 
         {pendingItems.length > 0 && (
-          <div className="flex items-center justify-between gap-2 border-t border-[#E2DFD7] bg-white px-5 py-3.5">
+          <div className="flex items-center justify-between gap-2 border-t border-[#D2D9D4] bg-white px-5 py-3.5">
             <span className="text-xs font-semibold text-slate-600">
               未處理 {pendingItems.length} 筆 · 已勾選可新增 {selectedImportable.length} 筆
             </span>

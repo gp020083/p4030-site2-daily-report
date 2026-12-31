@@ -375,7 +375,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Banner */}
-      <section className="rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs lg:p-5">
+      <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs lg:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -396,7 +396,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
           <button
             type="button"
             onClick={() => void loadScheduleData(true)}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D2D9D4] bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             {isEn ? 'Reload Baseline' : '重新讀取總表基準'}
@@ -426,7 +426,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
       </section>
 
       {/* Input Card */}
-      <section className="rounded-2xl border border-[#DDD9CE] bg-white p-4 shadow-2xs lg:p-5">
+      <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs lg:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-extrabold text-slate-900">
             {isEn ? '1. Paste Pile No. + Measured GL List' : '1. 批量輸入樁名與實測 GL'}
@@ -453,7 +453,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
                   }
                   e.target.value = '';
                 }}
-                className="h-8 rounded-lg border border-[#D8D4CA] bg-white px-2 text-xs font-bold text-slate-700 outline-none"
+                className="h-8 rounded-lg border border-[#D2D9D4] bg-white px-2 text-xs font-bold text-slate-700 outline-none"
               >
                 <option value="">{isEn ? 'From History Date...' : '從歷史收點帶入...'}</option>
                 {historySoDates.map((d) => (
@@ -496,7 +496,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
               ? 'Example:\nAP29 GL: +26.75\nAP40 26.55\nAP55\t26.55'
               : '支援任意格式，例如：\nAP29 GL：+26.75\nAP40 26.55\nAP55\t26.55'
           }
-          className="mt-2.5 w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] p-3 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 focus:bg-white sm:text-sm"
+          className="mt-2.5 w-full rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] p-3 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 focus:bg-white sm:text-sm"
         />
 
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -509,7 +509,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-xs font-bold text-slate-700">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-xs font-bold text-slate-700">
               <input
                 type="checkbox"
                 checked={showStickUp}
@@ -526,7 +526,7 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
                   value={bulkStickUp}
                   onChange={(e) => setBulkStickUp(e.target.value)}
                   placeholder="0.50"
-                  className="w-20 rounded-lg border border-[#D8D4CA] bg-white px-2 py-1 text-xs font-bold tabular-nums outline-none focus:border-slate-900"
+                  className="w-20 rounded-lg border border-[#D2D9D4] bg-white px-2 py-1 text-xs font-bold tabular-nums outline-none focus:border-slate-900"
                 />
                 <button
                   type="button"
@@ -561,8 +561,8 @@ export const PreboreCalcPanel: React.FC<PreboreCalcPanelProps> = ({
       )}
 
       {/* Result Table & Export Bar */}
-      <section className="overflow-hidden rounded-2xl border border-[#DDD9CE] bg-white shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECE8DF] px-4 py-3">
+      <section className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4EBE6] px-4 py-3">
           <div className="text-sm font-extrabold text-slate-900">
             {isEn ? `2. Result Table · ${rows.length} piles` : `2. 預鑽深度結果表 · 共 ${rows.length} 支`}
           </div>

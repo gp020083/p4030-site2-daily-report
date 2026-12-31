@@ -48,7 +48,7 @@ const ScheduleHub = React.lazy(() =>
 );
 
 const LazyTabFallback: React.FC<{ label?: string }> = ({ label = '載入模組中…' }) => (
-  <div className="flex min-h-[260px] items-center justify-center rounded-3xl border border-[#E2DFD7] bg-white p-8 text-sm font-semibold text-slate-500">
+  <div className="flex min-h-[260px] items-center justify-center rounded-3xl border border-[#D2D9D4] bg-white p-8 text-sm font-semibold text-slate-500">
     {label}
   </div>
 );
@@ -1917,42 +1917,42 @@ export function App() {
   }, [isEn, isReadOnly]);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F6F5F0] pb-24 text-[#111827] lg:pb-12">
+    <div className="min-h-screen overflow-x-hidden bg-[#F2F5F3] pb-24 text-[#1F2328] lg:pb-12">
       {/* Top Toast */}
       {toast && (
-        <div className="fixed left-1/2 top-4 z-50 w-[92vw] max-w-md -translate-x-1/2 rounded-2xl bg-slate-900 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-xl sm:w-auto sm:rounded-full sm:py-2 sm:text-xs">
+        <div className="fixed left-1/2 top-4 z-50 w-[92vw] max-w-md -translate-x-1/2 rounded-2xl bg-[#0D253D] px-4 py-2.5 text-center text-sm font-semibold text-white shadow-xl border border-[#1B3856] sm:w-auto sm:rounded-full sm:py-2 sm:text-xs">
           {toast}
         </div>
       )}
 
-      {/* Sticky Top Header */}
-      <header className="border-b border-[#E2DFD7] bg-[#F6F5F0]/95 backdrop-blur lg:sticky lg:top-0 lg:z-30">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 lg:px-6 lg:py-3">
+      {/* Sticky Unified Navy Header — Option A GitHub + Stripe Hybrid */}
+      <header className="border-b border-[#1B3856] bg-[#0D253D] text-white shadow-sm lg:sticky lg:top-0 lg:z-30">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 lg:px-6 lg:py-2.5">
           <button
             type="button"
             onClick={() => setMainTab('home')}
             className="flex items-center gap-2.5 text-left cursor-pointer"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-sm lg:h-10 lg:w-10">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#08872B] text-white shadow-xs lg:h-9 lg:w-9">
               <Hammer className="h-4 w-4 lg:h-5 lg:w-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-900">
+                <span className="rounded bg-[#08872B] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider text-white">
                   P4030 SITE 2
                 </span>
                 {isColleagueMode ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-extrabold text-teal-900">
+                  <span className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-100">
                     <ShieldCheck className="h-3 w-3" />
                     {isEn ? 'Colleague Sync' : '外網協作版'}
                   </span>
                 ) : isReadOnly && (
-                  <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                  <span className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-100">
                     <Eye className="h-3 w-3" />
                     {isEn ? 'View-Only' : '唯讀查閱版'}
                   </span>
                 )}
-                <h1 className="text-base font-extrabold tracking-tight text-slate-900 lg:text-lg">
+                <h1 className="text-base font-extrabold tracking-tight text-white lg:text-lg">
                   {isReadOnly
                     ? isEn
                       ? 'Cheung Muk Tau Engineering Portal'
@@ -1962,7 +1962,7 @@ export function App() {
                       : '地盤工程入口及日報系統'}
                 </h1>
               </div>
-              <p className="hidden text-[11px] text-slate-500 sm:block">
+              <p className="hidden text-[11px] text-slate-300 sm:block">
                 {isReadOnly
                   ? isEn
                     ? 'Browse daily progress reports, interactive pile map, schedules, and official PDFs'
@@ -1975,14 +1975,14 @@ export function App() {
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
-            <nav className="inline-flex flex-wrap rounded-xl border border-[#D8D4CA] bg-white p-0.5 shadow-2xs">
+            <nav className="inline-flex flex-wrap rounded-lg border border-white/15 bg-[#091B2D]/70 p-0.5">
               <button
                 type="button"
                 onClick={() => setMainTab('home')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   mainTab === 'home'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#08872B] text-white shadow-2xs'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -1991,10 +1991,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setMainTab('daily')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   mainTab === 'daily'
-                    ? 'bg-emerald-700 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#08872B] text-white shadow-2xs'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <MessageCircle className="h-3.5 w-3.5" />
@@ -2004,10 +2004,10 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setMainTab('blowcount')}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                     mainTab === 'blowcount'
-                      ? 'bg-blue-700 text-white shadow-2xs'
-                      : 'text-blue-800 hover:bg-blue-50'
+                      ? 'bg-[#08872B] text-white shadow-2xs'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Mic className="h-3.5 w-3.5" />
@@ -2017,10 +2017,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setMainTab('schedule')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   mainTab === 'schedule'
-                    ? 'bg-violet-700 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#08872B] text-white shadow-2xs'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
@@ -2029,10 +2029,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setMainTab('docs')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   mainTab === 'docs'
-                    ? 'bg-amber-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#08872B] text-white shadow-2xs'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <FileText className="h-3.5 w-3.5" />
@@ -2042,10 +2042,10 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setMainTab('preborecalc')}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                     mainTab === 'preborecalc'
-                      ? 'bg-[#1F3864] text-white shadow-2xs'
-                      : 'text-[#1F3864] hover:bg-slate-100'
+                      ? 'bg-[#08872B] text-white shadow-2xs'
+                      : 'text-slate-200 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -2055,9 +2055,9 @@ export function App() {
               <a
                 href={getPileMapUrl()}
                 onClick={openPileMapFromGas}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-sky-900 transition hover:bg-sky-50"
+                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-extrabold text-sky-200 transition hover:bg-white/10 hover:text-white"
               >
-                <MapIcon className="h-3.5 w-3.5 text-sky-700" />
+                <MapIcon className="h-3.5 w-3.5 text-sky-300" />
                 {isEn ? 'Pile Map' : '樁位地圖'}
               </a>
             </nav>
@@ -2078,14 +2078,14 @@ export function App() {
                     ? 'Sync latest progress between PC and mobile'
                     : '點擊立即與雲端雙向同步 PC 與手機最新進度'
               }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                 isOffline || pendingSyncCount > 0
-                  ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
                   : cloudStatus === 'synced'
-                    ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                    ? 'border-emerald-400/45 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/28'
                     : cloudStatus === 'syncing'
-                      ? 'border-amber-200 bg-amber-50 text-amber-900'
-                      : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-50'
+                      ? 'border-amber-400/40 bg-amber-500/15 text-amber-100'
+                      : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
               }`}
             >
               <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
@@ -2109,7 +2109,7 @@ export function App() {
                           : '連線中'}
               </span>
               {(isOffline || pendingSyncCount > 0) && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-extrabold text-white sm:hidden">
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-extrabold text-slate-950 sm:hidden">
                   !
                 </span>
               )}
@@ -2123,12 +2123,12 @@ export function App() {
                   void fetchColleagueSubmissions();
                 }}
                 title={isEn ? 'Review colleague draft submissions' : '審核同事提交的日報草稿'}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-2.5 py-1.5 text-xs font-extrabold text-teal-900 shadow-2xs transition hover:bg-teal-100 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20 cursor-pointer"
               >
                 <span>{isEn ? 'Submissions' : '同事投稿'}</span>
                 <span
                   className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    pendingColleagueCount > 0 ? 'bg-rose-600 text-white' : 'bg-teal-200/80 text-teal-900'
+                    pendingColleagueCount > 0 ? 'bg-rose-500 text-white' : 'bg-white/20 text-white'
                   }`}
                 >
                   {pendingColleagueCount}
@@ -2140,7 +2140,7 @@ export function App() {
               type="button"
               onClick={cycleFontScale}
               title={isEn ? 'Switch text size' : '切換版面字體大小'}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-bold text-slate-100 transition hover:bg-white/20 cursor-pointer"
             >
               {isEn
                 ? `Text: ${fontScale === 'auto' ? 'Auto' : fontScale === 'large' ? 'L' : 'XL'}`
@@ -2150,13 +2150,13 @@ export function App() {
             <div
               role="group"
               aria-label={isEn ? 'Switch language' : '切換介面語言'}
-              className="inline-flex rounded-xl border border-[#D8D4CA] bg-white p-0.5 shadow-2xs"
+              className="inline-flex rounded-lg border border-white/20 bg-[#091B2D]/70 p-0.5"
             >
               <button
                 type="button"
                 onClick={() => handleSetLang('zh')}
-                className={`rounded-lg px-2 py-1 text-xs font-extrabold transition cursor-pointer ${
-                  !isEn ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                className={`rounded-md px-2 py-1 text-xs font-extrabold transition cursor-pointer ${
+                  !isEn ? 'bg-[#08872B] text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 繁
@@ -2164,109 +2164,112 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleSetLang('en')}
-                className={`rounded-lg px-2 py-1 text-xs font-extrabold transition cursor-pointer ${
-                  isEn ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                className={`rounded-md px-2 py-1 text-xs font-extrabold transition cursor-pointer ${
+                  isEn ? 'bg-[#08872B] text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 EN
               </button>
             </div>
-
-            {!isReadOnly && mainTab === 'daily' && (
-              <>
-                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs">
-                  <Calendar className="h-3.5 w-3.5 text-slate-500" />
-                  <input
-                    type="date"
-                    value={state.date}
-                    onChange={(e) => handleDateChange(e.target.value)}
-                    className="bg-transparent text-xs font-bold text-slate-900 outline-none"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  {isEn ? 'Import' : '匯入舊報表'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleLoadSample}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {isEn ? '23/11 Sample' : '23/11 範例'}
-                </button>
-
-                {isColleagueMode ? (
-                  <button
-                    type="button"
-                    onClick={() => setColleagueSubmitOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-teal-800 cursor-pointer"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    {isEn ? 'Sync' : '同步'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSuggestionsOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900 shadow-2xs transition hover:bg-indigo-100 cursor-pointer"
-                  >
-                    <span>{isEn ? 'Blow Count' : '數錘建議'}</span>
-                    <span
-                      className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                        pendingBcCount > 0 ? 'bg-indigo-600 text-white' : 'bg-indigo-200/80 text-indigo-800'
-                      }`}
-                    >
-                      {pendingBcCount}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHistoryFocusSearch(true);
-                    setHistoryOpen(true);
-                  }}
-                  title={isEn ? 'Search records, Ctrl+K' : '搜尋紀錄，快捷鍵 Ctrl+K'}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100 cursor-pointer"
-                >
-                  <Search className="h-3.5 w-3.5" />
-                  {isEn ? 'Search' : '搜尋紀錄'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHistoryFocusSearch(false);
-                    setHistoryOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 cursor-pointer"
-                >
-                  <RotateCcwClock className="h-3.5 w-3.5" />
-                  {isEn ? `History · ${history.length}` : `歷史 · ${history.length}`}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={syncingCmt}
-                  onClick={() => void syncFromCmt(false)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 shadow-2xs transition hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
-                  {syncingCmt ? (isEn ? 'Syncing...' : '同步中...') : isEn ? 'Sync Baseline' : '同步總表基準'}
-                </button>
-              </>
-            )}
           </div>
         </div>
       </header>
+
+      {/* Secondary Daily Actions Toolbar */}
+      {!isReadOnly && mainTab === 'daily' && (
+        <div className="border-b border-[#D2D9D4] bg-white/95">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-1.5 px-3.5 py-2 lg:gap-2 lg:px-6">
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-xs font-semibold text-[#58635B]">
+              <Calendar className="h-3.5 w-3.5 text-[#58635B]" />
+              <input
+                type="date"
+                value={state.date}
+                onChange={(e) => handleDateChange(e.target.value)}
+                className="bg-transparent font-mono text-xs font-bold text-[#1F2328] outline-none"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#F9FBF9] cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {isEn ? 'Import' : '匯入舊報表'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#B45309] transition hover:border-[#B45309] hover:bg-[#FEF3C7]/60 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {isEn ? '23/11 Sample' : '23/11 範例'}
+            </button>
+
+            {isColleagueMode ? (
+              <button
+                type="button"
+                onClick={() => setColleagueSubmitOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#08872B] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#0D6731] cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {isEn ? 'Sync' : '同步'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSuggestionsOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#9BC0F0] bg-[#DEEBF4]/60 px-2.5 py-1.5 text-xs font-bold text-[#0055D5] transition hover:bg-[#DEEBF4] cursor-pointer"
+              >
+                <span>{isEn ? 'Blow Count' : '數錘建議'}</span>
+                <span
+                  className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    pendingBcCount > 0 ? 'bg-[#0055D5] text-white' : 'bg-white text-[#0055D5]'
+                  }`}
+                >
+                  {pendingBcCount}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setHistoryFocusSearch(true);
+                setHistoryOpen(true);
+              }}
+              title={isEn ? 'Search records, Ctrl+K' : '搜尋紀錄，快捷鍵 Ctrl+K'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0D253D] transition hover:border-[#0055D5] hover:bg-[#DEEBF4]/40 cursor-pointer"
+            >
+              <Search className="h-3.5 w-3.5" />
+              {isEn ? 'Search' : '搜尋紀錄'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setHistoryFocusSearch(false);
+                setHistoryOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#F9FBF9] cursor-pointer"
+            >
+              <RotateCcwClock className="h-3.5 w-3.5" />
+              {isEn ? `History · ${history.length}` : `歷史 · ${history.length}`}
+            </button>
+
+            <button
+              type="button"
+              disabled={syncingCmt}
+              onClick={() => void syncFromCmt(false)}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#B6D8C8] bg-[#EBF9F4] px-2.5 py-1.5 text-xs font-bold text-[#0D6731] transition hover:bg-[#D6F5E7] disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
+              {syncingCmt ? (isEn ? 'Syncing...' : '同步中...') : isEn ? 'Sync Baseline' : '同步總表基準'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto max-w-7xl px-3.5 pt-4 lg:px-6 lg:pt-5">
         {mainTab === 'home' ? (
@@ -2397,71 +2400,71 @@ export function App() {
           transition={{ duration: 0.2 }}
           className="grid grid-cols-2 gap-3 lg:grid-cols-5"
         >
-          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">Driven H-Pile 工字樁</div>
+          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
+            <div className="text-xs font-semibold text-[#58635B] lg:text-[11px]">Driven H-Pile 工字樁</div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
-                {stats.drivenMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
+              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
+                {stats.drivenMeters.toFixed(1)} <span className="text-xs font-semibold text-[#58635B]">m</span>
               </span>
-              <span className="tabular-nums text-xs font-bold text-amber-800 lg:text-[11px]">
+              <span className="tabular-nums text-xs font-bold text-[#0D6731] lg:text-[11px]">
                 累計 {stats.drivenFinalSetCum} / {state.baselines.drivenTotal}
               </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pre-boring 預鑽孔</div>
+          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
+            <div className="text-xs font-semibold text-[#58635B] lg:text-[11px]">Pre-boring 預鑽孔</div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
-                {stats.preboreMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
+              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
+                {stats.preboreMeters.toFixed(1)} <span className="text-xs font-semibold text-[#58635B]">m</span>
               </span>
-              <span className="tabular-nums text-xs font-bold text-orange-800 lg:text-[11px]">
+              <span className="tabular-nums text-xs font-bold text-amber-700 lg:text-[11px]">
                 累計 {stats.preboreCompletedCum} / {state.baselines.preboreTotal}
               </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
+          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
             <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-xs font-semibold text-slate-500 lg:text-[11px]">Pipe Pile 管樁牆</span>
-              <span className="tabular-nums text-[10.5px] font-bold text-emerald-700">
+              <span className="text-xs font-semibold text-[#58635B] lg:text-[11px]">Pipe Pile 管樁牆</span>
+              <span className="tabular-nums text-[10.5px] font-bold text-[#0055D5]">
                 {stats.pipeBackfillToday > 0
                   ? `今日起貨 ${stats.pipeCompletedToday} · 回填 ${stats.pipeBackfillToday} 支`
                   : `今日起貨 ${stats.pipeCompletedToday} 支`}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
-                {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-500">m</span>
+              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
+                {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-[#58635B]">m</span>
               </span>
-              <span className="tabular-nums text-xs font-bold text-emerald-800 lg:text-[11px]">
+              <span className="tabular-nums text-xs font-bold text-[#0055D5] lg:text-[11px]">
                 累計 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
               </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3.5 shadow-2xs">
-            <div className="text-xs font-semibold text-slate-500 lg:text-[11px]">今日在場機數</div>
+          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
+            <div className="text-xs font-semibold text-[#58635B] lg:text-[11px]">今日在場機數</div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums text-2xl font-extrabold text-slate-900 lg:text-xl">
-                {stats.plantTotalCount} <span className="text-xs font-semibold text-slate-500">台</span>
+              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
+                {stats.plantTotalCount} <span className="text-xs font-semibold text-[#58635B]">台</span>
               </span>
-              <span className="tabular-nums text-xs font-bold text-sky-800 lg:text-[11px]">
+              <span className="tabular-nums text-xs font-bold text-[#0055D5] lg:text-[11px]">
                 {(state.plantCounts || []).filter((p) => p.count > 0 || p.codes.length > 0).length} 類機種
               </span>
             </div>
           </div>
 
-          <div className="col-span-2 rounded-2xl border border-slate-900 bg-slate-900 p-3.5 text-white shadow-2xs lg:col-span-1">
+          <div className="col-span-2 rounded-xl border border-[#1B3856] bg-[#0D253D] p-3.5 text-white shadow-[0_1px_3px_rgba(0,55,112,0.12)] lg:col-span-1">
             <div className="text-xs font-semibold text-slate-300 lg:text-[11px]">今日總生產米數</div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums text-2xl font-extrabold text-amber-400 lg:text-xl">
+              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#5FED83] lg:text-xl">
                 {stats.totalMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-300">m</span>
               </span>
               <button
                 type="button"
                 onClick={handleClearToday}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 cursor-pointer lg:px-2 lg:py-1 lg:text-[11px]"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-white/20 cursor-pointer lg:px-2 lg:py-1 lg:text-[11px]"
               >
                 <RefreshCw className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
                 重設今日
@@ -2633,7 +2636,7 @@ export function App() {
             />
 
             {/* Optional Pre-drill Section Toggle */}
-            <div className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs">
+            <div className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-slate-600" />
@@ -2717,7 +2720,7 @@ export function App() {
             />
 
             {/* Remarks Card */}
-            <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs sm:p-5">
+            <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs sm:p-5">
               <h2 className="text-base font-bold text-slate-900">{editorRemarkSecNo}. 備註及機械動態</h2>
               <p className="text-xs text-slate-500">每行或以分號「;」分隔一項，輸出時自動排版為清單</p>
 
@@ -2732,7 +2735,7 @@ export function App() {
                         remarks: prev.remarks.trim() ? `${prev.remarks.trim()}\n${chip}` : chip,
                       }))
                     }
-                    className="rounded-lg border border-[#DDD9CF] bg-[#FAF9F5] px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
                   >
                     + {chip}
                   </button>
@@ -2744,12 +2747,12 @@ export function App() {
                 value={state.remarks}
                 onChange={(e) => setState((prev) => ({ ...prev, remarks: e.target.value }))}
                 placeholder="輸入機械維修、執場、轉位或其他交帶事項..."
-                className="mt-3 w-full rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] p-3 text-xs leading-relaxed text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+                className="mt-3 w-full rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] p-3 text-xs leading-relaxed text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
               />
             </section>
 
             {/* Collapsible Baselines Editor */}
-            <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs">
+            <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setBaselineOpen((v) => !v)}
@@ -2779,7 +2782,7 @@ export function App() {
               </button>
 
               {baselineOpen && (
-                <div className="mt-4 space-y-3 border-t border-[#EFECE6] pt-3">
+                <div className="mt-4 space-y-3 border-t border-[#E4EBE6] pt-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
@@ -2792,7 +2795,7 @@ export function App() {
                             baselines: { ...prev.baselines, drivenFinalSet: Number(e.target.value) || 0 },
                           }))
                         }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D2D9D4] px-2.5 py-1.5 text-xs font-bold"
                       />
                     </div>
                     <div>
@@ -2806,7 +2809,7 @@ export function App() {
                             baselines: { ...prev.baselines, preboreCompleted: Number(e.target.value) || 0 },
                           }))
                         }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D2D9D4] px-2.5 py-1.5 text-xs font-bold"
                       />
                     </div>
                     <div>
@@ -2820,11 +2823,11 @@ export function App() {
                             baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
                           }))
                         }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D8D4CA] px-2.5 py-1.5 text-xs font-bold"
+                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D2D9D4] px-2.5 py-1.5 text-xs font-bold"
                       />
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#EFECE6] pt-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#E4EBE6] pt-2.5">
                     <span className="text-[11px] text-slate-500">
                       {`預設為截至 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal} · 管樁 ${DEFAULT_BASELINES.pipeWorked}/${DEFAULT_BASELINES.pipeTotal}`}
                     </span>
@@ -2837,7 +2840,7 @@ export function App() {
                             `已重設為 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal} · 管樁 ${DEFAULT_BASELINES.pipeWorked}/${DEFAULT_BASELINES.pipeTotal}`
                           );
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
                       >
                         重設為 28/11 收工基準
                       </button>
@@ -2859,21 +2862,21 @@ export function App() {
 
           {/* Right Sticky WhatsApp Preview Column */}
           <aside className="lg:sticky lg:top-20 lg:col-span-5">
-            <div className="overflow-hidden rounded-2xl border border-[#DFDCD3] bg-white shadow-md">
+            <div className="overflow-hidden rounded-xl border border-[#D2D9D4] bg-white shadow-[0_1px_3px_rgba(0,55,112,0.08)]">
               {/* Preview Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E2DA] bg-slate-900 px-4 py-3 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1B3856] bg-[#0D253D] px-4 py-3 text-white">
                 <div className="flex items-center gap-2">
-                  <MessageCircle className="h-4 w-4 text-emerald-400" />
+                  <MessageCircle className="h-4 w-4 text-[#5FED83]" />
                   <span className="text-sm font-bold">WhatsApp 即時預覽</span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <div className="inline-flex rounded-lg bg-slate-800 p-0.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex rounded-lg bg-[#091B2D] p-0.5 text-[11px] shrink-0">
                     <button
                       type="button"
                       onClick={() => setState((prev) => ({ ...prev, formatMode: 'optimized' }))}
-                      className={`rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
-                        state.formatMode === 'optimized' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                      className={`whitespace-nowrap rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
+                        state.formatMode === 'optimized' ? 'bg-[#08872B] text-white' : 'text-slate-300 hover:text-white'
                       }`}
                     >
                       標準優化版
@@ -2881,8 +2884,8 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => setState((prev) => ({ ...prev, formatMode: 'classic' }))}
-                      className={`rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
-                        state.formatMode === 'classic' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                      className={`whitespace-nowrap rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
+                        state.formatMode === 'classic' ? 'bg-[#08872B] text-white' : 'text-slate-300 hover:text-white'
                       }`}
                     >
                       精簡舊版
@@ -2892,7 +2895,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setState((prev) => ({ ...prev, showZone: prev.showZone === false }))}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
                       state.showZone !== false
                         ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                         : 'border-slate-700 text-slate-400 hover:bg-slate-800'
@@ -2904,7 +2907,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setState((prev) => ({ ...prev, showQcInWhatsApp: prev.showQcInWhatsApp === false }))}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
                       state.showQcInWhatsApp !== false
                         ? 'border-teal-400 bg-teal-500/20 text-teal-200'
                         : 'border-slate-700 text-slate-400 hover:bg-slate-800'
@@ -2916,7 +2919,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setState((prev) => ({ ...prev, showTopLevelInWhatsApp: prev.showTopLevelInWhatsApp !== true }))}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
                       state.showTopLevelInWhatsApp === true
                         ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                         : 'border-slate-700 text-slate-400 hover:bg-slate-800'
@@ -2928,7 +2931,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setRawView((v) => !v)}
-                    className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+                    className="whitespace-nowrap rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
                   >
                     {rawView ? '氣泡效果' : '純文字'}
                   </button>
@@ -3001,7 +3004,7 @@ export function App() {
                     rows={16}
                     value={previewText}
                     onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-                    className="w-full rounded-xl border border-[#DFDCD3] bg-white p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none"
+                    className="w-full rounded-xl border border-[#D2D9D4] bg-white p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none"
                   />
                 ) : (
                   <div className="rounded-2xl rounded-tr-xs border border-[#CDE6BA] bg-[#E7FFDB] p-4 text-[13px] text-slate-900 shadow-xs">
@@ -3015,12 +3018,12 @@ export function App() {
               </div>
 
               {/* Action Buttons */}
-              <div className="space-y-2.5 border-t border-[#EFECE6] bg-white p-4">
+              <div className="space-y-2.5 border-t border-[#E4EBE6] bg-white p-4">
                 {isColleagueMode && (
                   <button
                     type="button"
                     onClick={() => setColleagueSubmitOpen(true)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-800 cursor-pointer"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#08872B] px-4 py-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#0D6731] cursor-pointer"
                   >
                     <Send className="h-4 w-4" />
                     {isEn ? 'Sync' : '同步'}
@@ -3030,9 +3033,9 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => copyText(previewText)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#08872B] px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#0D6731] cursor-pointer"
                   >
-                    {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                    {copied ? <Check className="h-4 w-4 text-[#5FED83]" /> : <Copy className="h-4 w-4" />}
                     {copied ? '已複製完成' : '一鍵複製日報'}
                   </button>
 
@@ -3040,7 +3043,7 @@ export function App() {
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#128C7E] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#0F766A]"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#128C7E] px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#0F766A]"
                   >
                     <Send className="h-4 w-4" />
                     直接傳送 WhatsApp
@@ -3051,22 +3054,22 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleSaveReport}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D8D4CA] bg-[#FAF9F5] px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:border-slate-400 hover:bg-slate-100 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-3 py-2.5 text-xs font-bold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#EBF9F4] cursor-pointer"
                   >
-                    <Save className="h-4 w-4 text-amber-700" />
+                    <Save className="h-4 w-4 text-[#0D6731]" />
                     {isDateSaved ? '更新今日日報' : '儲存今日日報'}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleStartNextDay}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#B6D8C8] bg-[#EBF9F4] px-3 py-2.5 text-xs font-bold text-[#0D6731] transition hover:bg-[#D6F5E7] cursor-pointer"
                   >
-                    <Calendar className="h-4 w-4 text-emerald-700" />
+                    <Calendar className="h-4 w-4 text-[#08872B]" />
                     結轉開新一日
                   </button>
                 </div>
-                <p className="text-center text-[11px] text-slate-500">
+                <p className="text-center text-[11px] text-[#58635B]">
                   儲存僅保存當日紀錄，不會重複累加總數；翌日填表請按「結轉開新一日」
                 </p>
               </div>
@@ -3079,25 +3082,25 @@ export function App() {
 
       {/* Mobile Sticky Bottom Action Bar */}
       {!isReadOnly && mainTab === 'daily' && (
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#DFDCD3] bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#D2D9D4] bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="min-w-0">
-          <div className="text-xs font-semibold text-slate-500">今日總生產</div>
-          <div className="tabular-nums text-base font-extrabold text-slate-900">{stats.totalMeters.toFixed(1)} m</div>
+          <div className="text-xs font-semibold text-[#58635B]">今日總生產</div>
+          <div className="tabular-nums font-mono text-base font-extrabold text-[#0D253D]">{stats.totalMeters.toFixed(1)} m</div>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => copyText(previewText)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#08872B] px-4 py-3 text-sm font-bold text-white"
           >
-            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+            {copied ? <Check className="h-4 w-4 text-[#5FED83]" /> : <Copy className="h-4 w-4" />}
             複製日報
           </button>
           <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C7E] px-4 py-3 text-sm font-bold text-white"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#128C7E] px-4 py-3 text-sm font-bold text-white"
           >
             <Send className="h-4 w-4" />
             WhatsApp
@@ -3113,7 +3116,7 @@ export function App() {
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="一鍵回到頂部"
           title="一鍵回到頂部"
-          className={`fixed right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/95 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg backdrop-blur transition hover:bg-slate-800 cursor-pointer ${
+          className={`fixed right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-[#1B3856] bg-[#0D253D]/95 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg backdrop-blur transition hover:bg-[#1B3856] cursor-pointer ${
             mainTab === 'daily' ? 'bottom-24 lg:bottom-6' : 'bottom-6'
           }`}
         >

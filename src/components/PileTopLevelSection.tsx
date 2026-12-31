@@ -137,7 +137,7 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
       : 'border-amber-200 bg-amber-50 text-amber-900';
 
   return (
-    <div className="mt-3 rounded-xl border border-[#DFDBD0] bg-[#FAF9F5]">
+    <div className="mt-3 rounded-xl border border-[#DFDBD0] bg-[#F9FBF9]">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
@@ -158,7 +158,7 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
       </button>
 
       {isOpen && (
-        <div className="space-y-3 border-t border-[#E6E2D8] p-3">
+        <div className="space-y-3 border-t border-[#E4EBE6] p-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="text-[11px] font-bold text-slate-700">批量貼上：樁號 Top Level 日期 備註</span>
@@ -169,7 +169,7 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
               onChange={(e) => setBatchText(e.target.value)}
               rows={3}
               placeholder={placeholderText}
-              className="w-full rounded-xl border border-[#D8D4CA] bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-slate-700"
+              className="w-full rounded-xl border border-[#D2D9D4] bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-slate-700"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -213,27 +213,27 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
               value={quickPile}
               onChange={(e) => setQuickPile(e.target.value)}
               placeholder={type === 'pipe' ? 'PPA2027' : 'AP185'}
-              className="rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-3"
+              className="rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-3"
             />
             <input
               type="text"
               value={quickLevel}
               onChange={(e) => setQuickLevel(e.target.value)}
               placeholder="Top +25.420"
-              className="rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-2"
+              className="rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-2"
             />
             <input
               type="date"
               value={quickDate || currentDate}
               onChange={(e) => setQuickDate(e.target.value)}
-              className="rounded-lg border border-[#D8D4CA] bg-white px-2 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-3"
+              className="rounded-lg border border-[#D2D9D4] bg-white px-2 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-3"
             />
             <input
               type="text"
               value={quickRemark}
               onChange={(e) => setQuickRemark(e.target.value)}
               placeholder="備註 選填"
-              className="rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-2"
+              className="rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-700 sm:col-span-2"
             />
             <button
               type="button"
@@ -262,14 +262,14 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
                 return (
                   <div
                     key={row.id}
-                    className="rounded-lg border border-[#E2DFD7] bg-white p-2"
+                    className="rounded-lg border border-[#D2D9D4] bg-white p-2"
                   >
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-12 sm:items-center">
                       <input
                         type="text"
                         value={row.pileNo}
                         onChange={(e) => handleUpdateRow(row.id, { pileNo: e.target.value.toUpperCase() })}
-                        className="rounded-md border border-[#E2DFD7] px-2 py-1 font-mono text-xs font-bold text-slate-900 sm:col-span-2"
+                        className="rounded-md border border-[#D2D9D4] px-2 py-1 font-mono text-xs font-bold text-slate-900 sm:col-span-2"
                       />
                       <input
                         type="text"
@@ -279,20 +279,20 @@ export const PileTopLevelSection: React.FC<PileTopLevelSectionProps> = ({
                           const fmt = formatTopLevelDisplay(e.target.value);
                           if (fmt) handleUpdateRow(row.id, { topLevel: fmt });
                         }}
-                        className="rounded-md border border-[#E2DFD7] px-2 py-1 font-mono text-xs font-bold text-teal-900 sm:col-span-2"
+                        className="rounded-md border border-[#D2D9D4] px-2 py-1 font-mono text-xs font-bold text-teal-900 sm:col-span-2"
                       />
                       <input
                         type="date"
                         value={row.date || currentDate}
                         onChange={(e) => handleUpdateRow(row.id, { date: e.target.value })}
-                        className="rounded-md border border-[#E2DFD7] px-2 py-1 font-mono text-[11px] text-slate-700 sm:col-span-3"
+                        className="rounded-md border border-[#D2D9D4] px-2 py-1 font-mono text-[11px] text-slate-700 sm:col-span-3"
                       />
                       <input
                         type="text"
                         value={row.remark || ''}
                         onChange={(e) => handleUpdateRow(row.id, { remark: e.target.value })}
                         placeholder="備註"
-                        className="rounded-md border border-[#E2DFD7] px-2 py-1 text-xs text-slate-700 sm:col-span-4"
+                        className="rounded-md border border-[#D2D9D4] px-2 py-1 text-xs text-slate-700 sm:col-span-4"
                       />
                       <button
                         type="button"

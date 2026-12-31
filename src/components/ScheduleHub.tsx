@@ -1317,7 +1317,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   };
 
   const renderExpandedDetails = (p: MergedPileItem) => (
-    <div className="space-y-3 border-t border-slate-200 bg-[#FAF9F5] p-3 text-xs text-slate-700">
+    <div className="space-y-3 border-t border-slate-200 bg-[#F9FBF9] p-3 text-xs text-slate-700">
       {subTab === 'prebore' ? renderPreboreCalculator(p) : null}
 
       {p.dailyInfo && (
@@ -1511,7 +1511,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         <a
           href={getPileMapUrl(p.id)}
           onClick={openPileMapFromGas}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0D253D] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
         >
           <Layers className="h-3.5 w-3.5 text-sky-300" />
           地圖定位
@@ -1519,7 +1519,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         <button
           type="button"
           onClick={() => copySummary(p)}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 cursor-pointer"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 transition hover:bg-[#F7FAF8] cursor-pointer"
         >
           <Copy className="h-3.5 w-3.5" />
           複製摘要
@@ -1530,7 +1530,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-[#E2DFD7] bg-white p-10 text-center shadow-2xs">
+      <div className="rounded-2xl border border-[#D2D9D4] bg-white p-10 text-center shadow-2xs">
         <RefreshCw className="mx-auto h-6 w-6 animate-spin text-slate-400" />
         <div className="mt-2 text-sm font-bold text-slate-700">正在載入 Site 2 總表與 As-built 紀錄...</div>
       </div>
@@ -1557,7 +1557,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     <div className="space-y-3 pb-10">
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs">
+        <div className="rounded-2xl border border-[#D2D9D4] bg-white p-3 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">{isEn ? 'Baseline Driven H-Piles' : '總表基準樁數'}</div>
           <div className="mt-0.5 tabular-nums text-xl font-extrabold text-slate-900">{kpi.total}{isEn ? '' : ' 支'}</div>
           <div className="mt-0.5 truncate text-[10.5px] text-slate-500">{payload.generatedAt}</div>
@@ -1580,7 +1580,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
       </div>
 
       {/* Main controls card */}
-      <div className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs lg:p-4">
+      <div className="rounded-2xl border border-[#D2D9D4] bg-white p-3 shadow-2xs lg:p-4">
         {/* Sub-tabs */}
         <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 sm:grid-cols-5">
           {(
@@ -1598,7 +1598,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               onClick={() => switchSubTab(t.key)}
               className={`min-h-10 rounded-lg px-2 py-1.5 text-xs font-extrabold transition cursor-pointer sm:text-sm ${
                 subTab === t.key
-                  ? 'bg-slate-900 text-white shadow-sm'
+                  ? 'bg-[#0D253D] text-white shadow-sm'
                   : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
               }`}
             >
@@ -1642,7 +1642,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === 'cards' ? 'table' : 'cards'))}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-[#F7FAF8] cursor-pointer"
             >
               {viewMode === 'cards' ? (isEn ? 'Table View' : '切換表格') : isEn ? 'Card View' : '切換卡片'}
             </button>
@@ -1658,7 +1658,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               type="button"
               onClick={() => void loadSchedules(true)}
               title={isEn ? 'Reload latest schedules' : '重新讀取最新總表'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-[#F7FAF8] cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" />
             </button>
@@ -1698,7 +1698,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <button
                 type="button"
                 onClick={onOpenDocsLibrary}
-                className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
+                className="ml-auto inline-flex items-center rounded-lg bg-[#0D253D] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
               >
                 {isEn ? 'All Drawings & Sheets' : '全部圖紙及單張'}
               </button>
@@ -1727,7 +1727,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <button
                 type="button"
                 onClick={onOpenDocsLibrary}
-                className="ml-auto inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
+                className="ml-auto inline-flex items-center rounded-lg bg-[#0D253D] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer"
               >
                 {isEn ? 'Browse PDFs' : '瀏覽圖紙庫'}
               </button>
@@ -1821,7 +1821,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                     stockPrefix === pf.k
                       ? pf.k === 'B'
                         ? 'border-sky-700 bg-sky-700 text-white'
-                        : 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-900 bg-[#0D253D] text-white'
                       : pf.k === 'B'
                         ? 'border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -1833,7 +1833,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <button
                 type="button"
                 onClick={() => setStockSort((s) => (s === 'B_FIRST' ? 'A_FIRST' : 'B_FIRST'))}
-                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#D8D4CA] bg-white px-3 py-1 text-xs font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#D2D9D4] bg-white px-3 py-1 text-xs font-extrabold text-slate-800 hover:bg-[#F7FAF8] cursor-pointer"
               >
                 {stockSort === 'B_FIRST'
                   ? isEn
@@ -1950,8 +1950,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                     onClick={() => setPipeAreaFilter(a)}
                     className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
                       pipeAreaFilter === a
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        ? 'border-slate-900 bg-[#0D253D] text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F7FAF8]'
                     }`}
                   >
                     {a === 'ALL' ? (isEn ? 'All' : '全部') : a}
@@ -1981,8 +1981,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               onClick={() => setZoneFilter(z)}
               className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
                 zoneFilter === z
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-slate-900 bg-[#0D253D] text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F7FAF8]'
               }`}
             >
               {z === 'ALL' ? (isEn ? 'All' : '全部') : z}
@@ -2030,7 +2030,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             {viewMode === 'cards' ? (
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {shownPipe.map((r) => (
-                  <div key={r.id} className="rounded-2xl border border-[#E2DFD7] bg-white p-3 shadow-2xs">
+                  <div key={r.id} className="rounded-2xl border border-[#D2D9D4] bg-white p-3 shadow-2xs">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2069,7 +2069,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       <a
                         href={getPileMapUrl(r.id)}
                         onClick={openPileMapFromGas}
-                        className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                        className="shrink-0 rounded-lg bg-[#0D253D] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
                       >
                         {isEn ? 'Locate on Map' : '地圖定位'}
                       </a>
@@ -2090,10 +2090,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+              <div className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-100 text-[11px] font-extrabold text-slate-600">
+                    <thead className="border-b border-slate-200 bg-[#F9FBF9] text-[11px] font-extrabold text-slate-600">
                       <tr>
                         <th className="px-3 py-2.5">Pipe Pile No.</th>
                         <th className="px-2 py-2.5">Area</th>
@@ -2109,7 +2109,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                     </thead>
                     <tbody>
                       {shownPipe.map((r) => (
-                        <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
+                        <tr key={r.id} className="border-b border-slate-100 hover:bg-[#F7FAF8]">
                           <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
                             <div>{r.id}</div>
                             {r.cadAlias && <div className="font-sans text-[10px] font-bold text-sky-800">{isEn ? 'Alias' : '別名'} {r.cadAlias}</div>}
@@ -2149,7 +2149,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             <a
                               href={getPileMapUrl(r.id)}
                               onClick={openPileMapFromGas}
-                              className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
+                              className="inline-flex items-center rounded-md bg-[#0D253D] px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
                             >
                               {isEn ? 'Map' : '地圖'}
                             </a>
@@ -2166,7 +2166,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <button
                   type="button"
                   onClick={() => setPipeVisibleCount((n) => n + 100)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-[#F7FAF8] cursor-pointer"
                 >
                   {isEn ? `Load More — ${remPipe} remaining` : `載入更多 — 尚餘 ${remPipe} 支`}
                 </button>
@@ -2206,10 +2206,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 </div>
               </div>
             )}
-            <div className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+            <div className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-100 text-[11px] font-extrabold text-slate-600">
+                  <thead className="border-b border-slate-200 bg-[#F9FBF9] text-[11px] font-extrabold text-slate-600">
                     <tr>
                       <th className="px-3 py-2.5">Serial No.</th>
                       <th className="px-2.5 py-2.5">Heat No.</th>
@@ -2234,7 +2234,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       return (
                         <tr
                           key={it.serial}
-                          className={`border-b border-slate-100 hover:bg-slate-50 ${hasQcConflict ? 'bg-rose-50/80' : isSample ? 'bg-purple-50/75' : ''}`}
+                          className={`border-b border-slate-100 hover:bg-[#F7FAF8] ${hasQcConflict ? 'bg-rose-50/80' : isSample ? 'bg-purple-50/75' : ''}`}
                         >
                           <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -2310,11 +2310,11 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               const isOpen = expandedId === p.id;
               const isN200 = isN200Category(p.pbCat);
               return (
-                <div key={p.id} className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+                <div key={p.id} className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
                   <button
                     type="button"
                     onClick={() => setExpandedId(isOpen ? null : p.id)}
-                    className="flex w-full items-start justify-between gap-2 p-3.5 text-left transition hover:bg-slate-50 cursor-pointer"
+                    className="flex w-full items-start justify-between gap-2 p-3.5 text-left transition hover:bg-[#F7FAF8] cursor-pointer"
                   >
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -2420,10 +2420,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
         </div>
       ) : (
         /* Results: PC Table Mode */
-        <div className="overflow-hidden rounded-2xl border border-[#E2DFD7] bg-white shadow-2xs">
+        <div className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-100 text-[11px] font-extrabold text-slate-600">
+              <thead className="border-b border-slate-200 bg-[#F9FBF9] text-[11px] font-extrabold text-slate-600">
                 <tr>
                   <th className="sticky left-0 z-10 bg-slate-100 px-3 py-2.5">樁號</th>
                   <th className="px-2.5 py-2.5">Zone</th>
@@ -2486,7 +2486,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       <React.Fragment key={p.id}>
                         <tr
                           onClick={() => setExpandedId(isOpen ? null : p.id)}
-                          className={`border-b border-slate-100 transition hover:bg-slate-50 cursor-pointer ${isOpen ? 'bg-slate-50' : ''}`}
+                          className={`border-b border-slate-100 transition hover:bg-[#F7FAF8] cursor-pointer ${isOpen ? 'bg-slate-50' : ''}`}
                         >
                           <td className="sticky left-0 z-10 bg-white px-3 py-2 font-mono font-extrabold text-slate-900">
                             {p.id}
@@ -2579,7 +2579,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             <a
                               href={getPileMapUrl(p.id)}
                               onClick={openPileMapFromGas}
-                              className="inline-flex items-center rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
+                              className="inline-flex items-center rounded-md bg-[#0D253D] px-2 py-1 text-[10.5px] font-bold text-white hover:bg-slate-800"
                             >
                               {isEn ? 'Map' : '地圖'}
                             </a>
@@ -2610,7 +2610,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               if (subTab === 'stock') setStockVisibleCount((n) => n + 100);
               else setVisibleCount((n) => n + 80);
             }}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-slate-50 cursor-pointer"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-900 shadow-2xs hover:bg-[#F7FAF8] cursor-pointer"
           >
             {subTab === 'stock'
               ? isEn

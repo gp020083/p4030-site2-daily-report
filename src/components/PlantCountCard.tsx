@@ -148,7 +148,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
   };
 
   return (
-    <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-2xs sm:p-5">
+    <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -185,7 +185,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
             className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
               activeOnly
                 ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-[#D8D4CA] bg-[#FAF9F5] text-slate-700 hover:bg-slate-100'
+                : 'border-[#D2D9D4] bg-[#F9FBF9] text-slate-700 hover:bg-slate-100'
             }`}
           >
             {activeOnly ? '顯示全部機種' : '只看已填寫'}
@@ -195,7 +195,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
 
       <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {visibleCategories.length === 0 && (
-          <div className="col-span-full rounded-xl border border-dashed border-[#D8D4CA] bg-[#FAF9F5] py-6 text-center text-xs text-slate-500">
+          <div className="col-span-full rounded-xl border border-dashed border-[#D2D9D4] bg-[#F9FBF9] py-6 text-center text-xs text-slate-500">
             尚未選填今日機械，可切換「顯示全部機種」或點擊「沿用上日機械」
           </div>
         )}
@@ -215,7 +215,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
               className={`rounded-xl border p-3 transition ${
                 isActive
                   ? 'border-sky-300 bg-sky-50/40'
-                  : 'border-[#E6E3DA] bg-[#FAF9F5]/70'
+                  : 'border-[#E6E3DA] bg-[#F9FBF9]/70'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -238,7 +238,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
                     type="button"
                     aria-label={`減少 ${category} 數量`}
                     onClick={() => upsertCategory(category, Math.max(0, entry.count - 1), entry.codes)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D8D4CA] bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D2D9D4] bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                   >
                     −
                   </button>
@@ -251,13 +251,13 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
                       const val = Number.parseInt(e.target.value, 10);
                       upsertCategory(category, Number.isFinite(val) ? val : 0, entry.codes);
                     }}
-                    className="tabular-nums h-7 w-11 rounded-lg border border-[#D8D4CA] bg-white text-center text-xs font-extrabold text-slate-900 outline-none focus:border-slate-900"
+                    className="tabular-nums h-7 w-11 rounded-lg border border-[#D2D9D4] bg-white text-center text-xs font-extrabold text-slate-900 outline-none focus:border-slate-900"
                   />
                   <button
                     type="button"
                     aria-label={`增加 ${category} 數量`}
                     onClick={() => upsertCategory(category, entry.count + 1, entry.codes)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D8D4CA] bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D2D9D4] bg-white text-sm font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                   >
                     +
                   </button>
@@ -280,7 +280,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
                             ? 'border-slate-900 bg-slate-900 text-white'
                             : isHired
                               ? 'border-dashed border-amber-400 bg-amber-50/80 text-amber-900 hover:border-amber-600'
-                              : 'border-[#D8D4CA] bg-white text-slate-700 hover:border-slate-400'
+                              : 'border-[#D2D9D4] bg-white text-slate-700 hover:border-slate-400'
                         }`}
                       >
                         {selected && <Check className="h-2.5 w-2.5 text-emerald-400" />}
@@ -312,13 +312,13 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
                       }
                     }}
                     placeholder="+ 機號"
-                    className="h-6 w-18 rounded-md border border-[#D8D4CA] bg-white px-1.5 text-[11px] font-semibold text-slate-800 outline-none focus:border-slate-900"
+                    className="h-6 w-18 rounded-md border border-[#D2D9D4] bg-white px-1.5 text-[11px] font-semibold text-slate-800 outline-none focus:border-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => handleAddCode(category)}
                     title="加入機號"
-                    className="inline-flex h-6 items-center justify-center rounded-md border border-[#D8D4CA] bg-white px-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="inline-flex h-6 items-center justify-center rounded-md border border-[#D2D9D4] bg-white px-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                   >
                     <Plus className="h-3 w-3" />
                   </button>
@@ -330,7 +330,7 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
       </div>
 
       {/* Add Custom Category Row */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-[#E5E2DA] pt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-[#E4EBE6] pt-3">
         <input
           type="text"
           value={newCategory}
@@ -342,12 +342,12 @@ export const PlantCountCard: React.FC<PlantCountCardProps> = ({
             }
           }}
           placeholder="新增自訂機種，例如 水車、貨車、天秤"
-          className="h-8 flex-1 min-w-[200px] rounded-lg border border-[#D8D4CA] bg-[#FAF9F5] px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
+          className="h-8 flex-1 min-w-[200px] rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
         />
         <button
           type="button"
           onClick={handleAddCategory}
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#D8D4CA] bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
+          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#D2D9D4] bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
           新增機種

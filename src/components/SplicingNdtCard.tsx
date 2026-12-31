@@ -85,8 +85,8 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
   const ndtCnt = rows.filter((r) => r.action === 'ndt_pass' || r.action === 'spliced_and_ndt_pass').length;
 
   return (
-    <section className="rounded-2xl border border-[#E2DFD7] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#EFECE6] pb-3.5">
+    <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)] sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#E4EBE6] pb-3.5">
         <div className="flex items-start gap-2.5">
           <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-indigo-600" />
           <div>
@@ -121,7 +121,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
             key={opt.key}
             type="button"
             onClick={() => addRow(opt.key)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DDD9CF] bg-[#FAF9F5] px-2.5 py-1.5 text-xs font-bold text-slate-800 transition hover:border-slate-500 hover:bg-slate-100 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-xs font-bold text-slate-800 transition hover:border-slate-500 hover:bg-slate-100 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             {opt.label}
@@ -131,7 +131,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
 
       <div className="mt-3 space-y-2.5">
         {rows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E2DFD7] bg-[#FAF9F5] px-4 py-4 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#D2D9D4] bg-[#F9FBF9] px-4 py-4 text-center text-xs text-slate-500">
             暫無駁樁或驗焊紀錄 — 點選上方按鈕新增今日 Joint 口與工字 Serial No.
           </div>
         ) : (
@@ -182,7 +182,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                             ? 'border-red-400'
                             : val.severity === 'ok'
                               ? 'border-emerald-400'
-                              : 'border-[#D8D4CA]'
+                              : 'border-[#D2D9D4]'
                         }`}
                       />
                       {val.severity === 'ok' && (
@@ -220,7 +220,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                     <select
                       value={row.joint}
                       onChange={(e) => updateRow(row.id, { joint: e.target.value as JointNo })}
-                      className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2 py-2 text-xs font-extrabold text-slate-900 outline-none focus:border-slate-900"
+                      className="w-full rounded-lg border border-[#D2D9D4] bg-white px-2 py-2 text-xs font-extrabold text-slate-900 outline-none focus:border-slate-900"
                     >
                       {(['J1', 'J2', 'J3'] as const).map((j) => (
                         <option key={j} value={j}>
@@ -247,7 +247,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                           ? 'border-red-400 text-red-900'
                           : matchedStock
                             ? 'border-emerald-400 text-slate-900'
-                            : 'border-[#D8D4CA] text-slate-900'
+                            : 'border-[#D2D9D4] text-slate-900'
                       }`}
                     />
                     {serialCands.length > 0 && row.serialNo !== serialCands[0]?.serial && (
@@ -305,7 +305,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                       value={row.welderNo}
                       onChange={(e) => updateRow(row.id, { welderNo: e.target.value.toUpperCase().trim() })}
                       placeholder="如 SW10"
-                      className="w-full rounded-lg border border-[#D8D4CA] bg-white px-2.5 py-2 font-mono text-xs font-bold uppercase text-slate-900 outline-none focus:border-slate-900"
+                      className="w-full rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-2 font-mono text-xs font-bold uppercase text-slate-900 outline-none focus:border-slate-900"
                     />
                   </div>
 
@@ -333,7 +333,7 @@ export const SplicingNdtCard: React.FC<SplicingNdtCardProps> = ({
                         className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                           row.action === opt.key
                             ? opt.activeCls
-                            : 'border-[#D8D4CA] bg-white text-slate-600 hover:bg-slate-100'
+                            : 'border-[#D2D9D4] bg-white text-slate-600 hover:bg-slate-100'
                         }`}
                       >
                         {opt.label}
