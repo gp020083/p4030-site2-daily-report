@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'p4030-s2-v20261228c';
+const CACHE_VERSION = 'p4030-s2-v20270101022202';
 const CORE_CACHE = `${CACHE_VERSION}-core`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const MAX_MEDIA_ITEMS = 15;
@@ -26,8 +26,14 @@ self.addEventListener('install', (event) => {
             .catch(() => null)
         )
       );
-    }).then(() => self.skipWaiting())
+    })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
