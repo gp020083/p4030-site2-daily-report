@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar } from 'pulsoicon-react/icons/calendar';
 import { Check } from 'pulsoicon-react/icons/check';
 import { Copy } from 'pulsoicon-react/icons/copy';
@@ -22,7 +22,7 @@ interface ViewerEntry {
   searchBlob: string;
 }
 
-interface ReadOnlyDailyViewerProps {
+export interface ReadOnlyDailyViewerProps {
   lang?: PortalLang;
   currentDraft: DailyReportState;
   history: HistoryRecord[];
@@ -31,6 +31,7 @@ interface ReadOnlyDailyViewerProps {
   onRefresh: () => void;
   renderFormattedText: (raw: string) => React.ReactNode;
   onCopied: (msg: string) => void;
+  initialSelectedDate?: string;
 }
 
 function hasAnyDraftContent(s: DailyReportState): boolean {
@@ -59,11 +60,13 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
   onRefresh,
   renderFormattedText,
   onCopied,
+  initialSelectedDate,
 }) => {
   const isEn = lang === 'en';
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
+  const appliedInitialDateRef = useRef<string>('');
 
   const entries = useMemo<ViewerEntry[]>(() => {
     const list: ViewerEntry[] = [];
@@ -111,6 +114,23 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
 
     return list;
   }, [currentDraft, history, liveZones, cloudSyncedAt]);
+
+  useEffect(() => {
+    const targetDate = String(initialSelectedDate || '').trim();
+    if (!targetDate) {
+      appliedInitialDateRef.current = '';
+      return;
+    }
+    const match = entries.find((e) => e.date === targetDate);
+    if (!match) return;
+    if (appliedInitialDateRef.current === `${targetDate}|${match.id}`) return;
+    appliedInitialDateRef.current = `${targetDate}|${match.id}`;
+    setSelectedId(match.id);
+    setQuery((prev) => {
+      if (!prev.trim()) return prev;
+      return match.searchBlob.includes(prev.trim().toUpperCase()) ? prev : '';
+    });
+  }, [initialSelectedDate, entries]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toUpperCase();
@@ -342,3 +362,5 @@ export const ReadOnlyDailyViewer: React.FC<ReadOnlyDailyViewerProps> = ({
     </div>
   );
 };
+
+export default ReadOnlyDailyViewer;

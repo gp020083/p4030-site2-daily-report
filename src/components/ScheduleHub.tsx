@@ -241,7 +241,7 @@ function formatPbCatLabel(pbCat?: string | null): string {
   return isN200Category(s) ? 'N200' : 'Refusal';
 }
 
-interface ScheduleHubProps {
+export interface ScheduleHubProps {
   lang?: PortalLang;
   currentDraft: DailyReportState;
   history: HistoryRecord[];
@@ -250,6 +250,11 @@ interface ScheduleHubProps {
   onOpenDocsLibrary?: () => void;
   initialSubTab?: ScheduleSubTab;
   onSubTabChange?: (sub: ScheduleSubTab) => void;
+  initialQuery?: string;
+  focusPileId?: string;
+  focusNonce?: number;
+  onQueryChange?: (q: string) => void;
+  onClearFocus?: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -264,6 +269,11 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   onOpenDocsLibrary,
   initialSubTab = 'prebore',
   onSubTabChange,
+  initialQuery,
+  focusPileId,
+  focusNonce,
+  onQueryChange,
+  onClearFocus,
   onShowToast,
 }) => {
   const isEn = lang === 'en';
@@ -271,7 +281,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [loading, setLoading] = useState<boolean>(!cachedPayload);
   const [error, setError] = useState<string>('');
   const [subTab, setSubTab] = useState<ScheduleSubTab>(initialSubTab);
-  const [search, setSearch] = useState<string>('');
+  const [search, setSearch] = useState<string>(() => initialQuery || '');
   const [zoneFilter, setZoneFilter] = useState<string>('ALL');
   const [pbFilter, setPbFilter] = useState<'all' | 'refusal' | 'pilot' | 'pending' | 'done'>('all');
   const [abFilter, setAbFilter] = useState<'records' | 'pending_sync' | 'pb_done' | 'driving' | 'preset' | 'final' | 'all'>('records');
@@ -291,15 +301,51 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_BATCH);
   const [stockVisibleCount, setStockVisibleCount] = useState<number>(100);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const preserveSliceOnFocusRef = useRef<boolean>(false);
+  const coldDeepLinkTargetRef = useRef<string>(String(initialQuery || '').trim());
+  const handledFocusKeyRef = useRef<string>('');
+  const pendingScrollTargetRef = useRef<string>('');
+  const prevInitialQueryRef = useRef<string | undefined>(initialQuery);
   const [calcGlMap, setCalcGlMap] = useState<Record<string, string>>({});
   const [calcStickUpMap, setCalcStickUpMap] = useState<Record<string, string>>({});
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+
+  const clearFocusState = () => {
+    coldDeepLinkTargetRef.current = '';
+    handledFocusKeyRef.current = '';
+    pendingScrollTargetRef.current = '';
+    onClearFocus?.();
+  };
+
+  const handleSearchChange = (next: string) => {
+    clearFocusState();
+    setSearch(next);
+    onQueryChange?.(next);
+  };
 
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
 
   useEffect(() => {
+    if (initialQuery !== prevInitialQueryRef.current) {
+      prevInitialQueryRef.current = initialQuery;
+      const nextQ = initialQuery ?? '';
+      setSearch(nextQ);
+      if (nextQ.trim()) {
+        coldDeepLinkTargetRef.current = nextQ.trim();
+        handledFocusKeyRef.current = '';
+      } else {
+        coldDeepLinkTargetRef.current = '';
+      }
+    }
+  }, [initialQuery]);
+
+  useEffect(() => {
+    if (preserveSliceOnFocusRef.current) {
+      preserveSliceOnFocusRef.current = false;
+      return;
+    }
     setStockVisibleCount(100);
     setPipeVisibleCount(80);
     setVisibleCount(PAGE_BATCH);
@@ -533,6 +579,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
   }, []);
 
   const switchSubTab = (next: ScheduleSubTab) => {
+    clearFocusState();
     setSubTab(next);
     setExpandedId(null);
     setVisibleCount(PAGE_BATCH);
@@ -1026,11 +1073,197 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
     });
   }, [mergedPiles, subTab, zoneFilter, pbFilter, abFilter, search]);
 
-  useEffect(() => {
-    setVisibleCount(PAGE_BATCH);
-  }, [search, zoneFilter, pbFilter, abFilter, subTab]);
-
   const displayedPiles = filteredPiles.slice(0, visibleCount);
+
+  useEffect(() => {
+    const rawExplicit = String(focusPileId || '').trim();
+    const rawTarget = rawExplicit || coldDeepLinkTargetRef.current;
+    if (!rawTarget) return;
+    if (rawExplicit && initialSubTab && subTab !== initialSubTab) return;
+
+    const focusKey = rawExplicit
+      ? `focus:${focusNonce ?? 0}:${subTab}:${rawTarget}`
+      : `cold:${subTab}:${rawTarget}`;
+    if (handledFocusKeyRef.current === focusKey) return;
+
+    if (subTab === 'stock') {
+      if (stockItems.length === 0) return;
+      const targetUpper = rawTarget.toUpperCase();
+      const targetNorm = normalizeSerial(rawTarget);
+      const rawMatch = stockItems.find(
+        (it) => normalizeSerial(it.serial) === targetNorm || it.serial.trim().toUpperCase() === targetUpper
+      );
+      if (!rawMatch) {
+        if (!rawExplicit) handledFocusKeyRef.current = focusKey;
+        return;
+      }
+      const idx = stockComputed.mergedStock.findIndex((it) => it.serial === rawMatch.serial);
+      if (idx === -1) {
+        let bypassed = false;
+        if (stockFilter !== 'all') {
+          setStockFilter('all');
+          bypassed = true;
+        }
+        if (stockPrefix !== 'all') {
+          setStockPrefix('all');
+          bypassed = true;
+        }
+        if (bypassed) {
+          preserveSliceOnFocusRef.current = true;
+        } else {
+          handledFocusKeyRef.current = focusKey;
+        }
+        return;
+      }
+      if (idx >= stockVisibleCount) {
+        setStockVisibleCount(Math.max(100, idx + 20));
+      }
+      setExpandedId(rawMatch.serial);
+      pendingScrollTargetRef.current = `stock:${normalizeSerial(rawMatch.serial)}`;
+      handledFocusKeyRef.current = focusKey;
+      coldDeepLinkTargetRef.current = '';
+      return;
+    }
+
+    if (subTab === 'pipe') {
+      if (!pipePayload) return;
+      const targetNorm = normPileId(rawTarget);
+      const rawMatch = pipeComputed.filtered.find((r) => {
+        if (normPileId(r.id) === targetNorm) return true;
+        if (r.cadAlias && normPileId(r.cadAlias) === targetNorm) return true;
+        return Array.isArray(r.aliases) && r.aliases.some((al) => normPileId(al) === targetNorm);
+      });
+      if (!rawMatch) {
+        const existsInAll = (pipePayload.piles || []).some((r) => {
+          if (normPileId(r.id) === targetNorm) return true;
+          if (r.cadAlias && normPileId(r.cadAlias) === targetNorm) return true;
+          return Array.isArray(r.aliases) && r.aliases.some((al) => normPileId(al) === targetNorm);
+        });
+        if (!existsInAll) {
+          if (!rawExplicit) handledFocusKeyRef.current = focusKey;
+          return;
+        }
+        let bypassed = false;
+        if (pipeAreaFilter !== 'ALL') {
+          setPipeAreaFilter('ALL');
+          bypassed = true;
+        }
+        if (pipeStatusFilter !== 'ALL') {
+          setPipeStatusFilter('ALL');
+          bypassed = true;
+        }
+        if (bypassed) {
+          preserveSliceOnFocusRef.current = true;
+        } else {
+          handledFocusKeyRef.current = focusKey;
+        }
+        return;
+      }
+      const idx = pipeComputed.filtered.findIndex((r) => r.id === rawMatch.id);
+      if (idx >= pipeVisibleCount) {
+        setPipeVisibleCount(Math.max(80, idx + 20));
+      }
+      setExpandedId(rawMatch.id);
+      pendingScrollTargetRef.current = `pipe:${normPileId(rawMatch.id)}`;
+      handledFocusKeyRef.current = focusKey;
+      coldDeepLinkTargetRef.current = '';
+      return;
+    }
+
+    if (!payload) return;
+    const targetNorm = normPileId(rawTarget);
+    const baseMatch = mergedPiles.find((p) => normPileId(p.id) === targetNorm);
+    if (!baseMatch) {
+      if (!rawExplicit) handledFocusKeyRef.current = focusKey;
+      return;
+    }
+    if (subTab === 'prebore' && !baseMatch.pbCat) {
+      handledFocusKeyRef.current = focusKey;
+      return;
+    }
+
+    const idx = filteredPiles.findIndex((p) => p.id === baseMatch.id);
+    if (idx === -1) {
+      let bypassed = false;
+      if (zoneFilter !== 'ALL') {
+        setZoneFilter('ALL');
+        bypassed = true;
+      }
+      if (subTab === 'prebore' && pbFilter !== 'all') {
+        setPbFilter('all');
+        bypassed = true;
+      }
+      if (subTab === 'asbuilt' && abFilter !== 'all') {
+        setAbFilter('all');
+        bypassed = true;
+      }
+      if (bypassed) {
+        preserveSliceOnFocusRef.current = true;
+      } else {
+        handledFocusKeyRef.current = focusKey;
+      }
+      return;
+    }
+
+    if (idx >= visibleCount) {
+      setVisibleCount(Math.max(PAGE_BATCH, idx + 20));
+    }
+    setExpandedId(baseMatch.id);
+    pendingScrollTargetRef.current = `pile:${normPileId(baseMatch.id)}`;
+    handledFocusKeyRef.current = focusKey;
+    coldDeepLinkTargetRef.current = '';
+  }, [
+    focusPileId,
+    focusNonce,
+    initialSubTab,
+    subTab,
+    payload,
+    pipePayload,
+    stockItems,
+    mergedPiles,
+    filteredPiles,
+    stockComputed.mergedStock,
+    pipeComputed.filtered,
+    zoneFilter,
+    pbFilter,
+    abFilter,
+    stockFilter,
+    stockPrefix,
+    pipeAreaFilter,
+    pipeStatusFilter,
+    visibleCount,
+    stockVisibleCount,
+    pipeVisibleCount,
+  ]);
+
+  useEffect(() => {
+    const domKey = pendingScrollTargetRef.current;
+    if (!domKey || typeof document === 'undefined') return;
+    let cancelled = false;
+    let timerId: number | undefined;
+    const tryScroll = () => {
+      if (cancelled) return false;
+      const el = document.querySelector(`[data-schedule-item-id="${domKey}"]`);
+      if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+        (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
+        pendingScrollTargetRef.current = '';
+        return true;
+      }
+      return false;
+    };
+    const rafId = window.requestAnimationFrame(() => {
+      if (!tryScroll()) {
+        timerId = window.setTimeout(() => {
+          tryScroll();
+        }, 80);
+      }
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [expandedId, subTab, visibleCount, stockVisibleCount, pipeVisibleCount, viewMode, focusNonce, focusPileId]);
 
   const hasMoreItems =
     subTab === 'pipe'
@@ -1616,7 +1849,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               type="search"
               inputMode="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={
                 subTab === 'pipe'
                   ? isEn
@@ -1631,7 +1864,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch('')}
+                onClick={() => handleSearchChange('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700 cursor-pointer"
               >
                 {isEn ? 'Clear' : '清除'}
@@ -1750,7 +1983,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <button
                 key={f.k}
                 type="button"
-                onClick={() => setPbFilter(f.k)}
+                onClick={() => {
+                  clearFocusState();
+                  setPbFilter(f.k);
+                }}
                 className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
                   pbFilter === f.k
                     ? 'border-violet-700 bg-violet-700 text-white'
@@ -1780,7 +2016,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <button
                   key={f.k}
                   type="button"
-                  onClick={() => setAbFilter(f.k)}
+                  onClick={() => {
+                    clearFocusState();
+                    setAbFilter(f.k);
+                  }}
                   className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
                     abFilter === f.k
                       ? 'border-emerald-700 bg-emerald-700 text-white'
@@ -1816,7 +2055,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <button
                   key={pf.k}
                   type="button"
-                  onClick={() => setStockPrefix(pf.k)}
+                  onClick={() => {
+                    clearFocusState();
+                    setStockPrefix(pf.k);
+                  }}
                   className={`rounded-full border px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
                     stockPrefix === pf.k
                       ? pf.k === 'B'
@@ -1859,7 +2101,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               <button
                 key={f.k}
                 type="button"
-                onClick={() => setStockFilter(f.k)}
+                onClick={() => {
+                  clearFocusState();
+                  setStockFilter(f.k);
+                }}
                 className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
                   stockFilter === f.k
                     ? f.k === 'shoe'
@@ -1878,7 +2123,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             {stockComputed.conflictCount > 0 && (
               <button
                 type="button"
-                onClick={() => setStockFilter('conflict')}
+                onClick={() => {
+                  clearFocusState();
+                  setStockFilter('conflict');
+                }}
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-extrabold transition cursor-pointer ${
                   stockFilter === 'conflict'
                     ? 'border-rose-700 bg-rose-700 text-white'
@@ -1929,7 +2177,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                 <button
                   key={f.k}
                   type="button"
-                  onClick={() => setPipeStatusFilter(f.k)}
+                  onClick={() => {
+                    clearFocusState();
+                    setPipeStatusFilter(f.k);
+                  }}
                   className={`rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
                     pipeStatusFilter === f.k
                       ? 'border-sky-700 bg-sky-700 text-white'
@@ -1947,7 +2198,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                   <button
                     key={a}
                     type="button"
-                    onClick={() => setPipeAreaFilter(a)}
+                    onClick={() => {
+                      clearFocusState();
+                      setPipeAreaFilter(a);
+                    }}
                     className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
                       pipeAreaFilter === a
                         ? 'border-slate-900 bg-[#0D253D] text-white'
@@ -1978,7 +2232,10 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
             <button
               key={z}
               type="button"
-              onClick={() => setZoneFilter(z)}
+              onClick={() => {
+                clearFocusState();
+                setZoneFilter(z);
+              }}
               className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
                 zoneFilter === z
                   ? 'border-slate-900 bg-[#0D253D] text-white'
@@ -2029,8 +2286,17 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
           <div className="space-y-3">
             {viewMode === 'cards' ? (
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {shownPipe.map((r) => (
-                  <div key={r.id} className="rounded-2xl border border-[#D2D9D4] bg-white p-3 shadow-2xs">
+                {shownPipe.map((r) => {
+                  const isFocusedPipe = expandedId === r.id;
+                  return (
+                  <div
+                    key={r.id}
+                    data-schedule-item-id={`pipe:${normPileId(r.id)}`}
+                    onClick={() => setExpandedId(isFocusedPipe ? null : r.id)}
+                    className={`rounded-2xl border bg-white p-3 shadow-2xs transition cursor-pointer ${
+                      isFocusedPipe ? 'border-sky-600 ring-2 ring-sky-500/40 bg-sky-50/30' : 'border-[#D2D9D4]'
+                    }`}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2087,7 +2353,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
@@ -2108,8 +2375,15 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {shownPipe.map((r) => (
-                        <tr key={r.id} className="border-b border-slate-100 hover:bg-[#F7FAF8]">
+                      {shownPipe.map((r) => {
+                        const isFocusedPipe = expandedId === r.id;
+                        return (
+                        <tr
+                          key={r.id}
+                          data-schedule-item-id={`pipe:${normPileId(r.id)}`}
+                          onClick={() => setExpandedId(isFocusedPipe ? null : r.id)}
+                          className={`border-b border-slate-100 hover:bg-[#F7FAF8] cursor-pointer ${isFocusedPipe ? 'bg-sky-50/90' : ''}`}
+                        >
                           <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
                             <div>{r.id}</div>
                             {r.cadAlias && <div className="font-sans text-[10px] font-bold text-sky-800">{isEn ? 'Alias' : '別名'} {r.cadAlias}</div>}
@@ -2145,7 +2419,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                               `${r.casingTop ?? '-'} / ${r.casingToe ?? '-'}`
                             )}
                           </td>
-                          <td className="px-2.5 py-2 text-right whitespace-nowrap">
+                          <td className="px-2.5 py-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <a
                               href={getPileMapUrl(r.id)}
                               onClick={openPileMapFromGas}
@@ -2155,7 +2429,8 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                             </a>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -2231,10 +2506,21 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                       const shoeText = stockShoeText || (dShoe ? `Daily ${dShoe}` : '');
                       const hasQcConflict = Boolean(bbText && shoeText);
                       const isSample = isSampleStockItem(it);
+                      const isFocusedStock = Boolean(expandedId && normalizeSerial(expandedId) === ser);
                       return (
                         <tr
                           key={it.serial}
-                          className={`border-b border-slate-100 hover:bg-[#F7FAF8] ${hasQcConflict ? 'bg-rose-50/80' : isSample ? 'bg-purple-50/75' : ''}`}
+                          data-schedule-item-id={`stock:${ser}`}
+                          onClick={() => setExpandedId(isFocusedStock ? null : it.serial)}
+                          className={`border-b border-slate-100 hover:bg-[#F7FAF8] cursor-pointer ${
+                            isFocusedStock
+                              ? 'bg-sky-50/90 ring-2 ring-inset ring-sky-500'
+                              : hasQcConflict
+                                ? 'bg-rose-50/80'
+                                : isSample
+                                  ? 'bg-purple-50/75'
+                                  : ''
+                          }`}
                         >
                           <td className="px-3 py-2 font-mono font-extrabold text-slate-900">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -2310,7 +2596,13 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
               const isOpen = expandedId === p.id;
               const isN200 = isN200Category(p.pbCat);
               return (
-                <div key={p.id} className="overflow-hidden rounded-2xl border border-[#D2D9D4] bg-white shadow-2xs">
+                <div
+                  key={p.id}
+                  data-schedule-item-id={`pile:${normPileId(p.id)}`}
+                  className={`overflow-hidden rounded-2xl border bg-white shadow-2xs ${
+                    isOpen ? 'border-sky-500 ring-1 ring-sky-500/30' : 'border-[#D2D9D4]'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => setExpandedId(isOpen ? null : p.id)}
@@ -2485,6 +2777,7 @@ export const ScheduleHub: React.FC<ScheduleHubProps> = ({
                     return (
                       <React.Fragment key={p.id}>
                         <tr
+                          data-schedule-item-id={`pile:${normPileId(p.id)}`}
                           onClick={() => setExpandedId(isOpen ? null : p.id)}
                           className={`border-b border-slate-100 transition hover:bg-[#F7FAF8] cursor-pointer ${isOpen ? 'bg-slate-50' : ''}`}
                         >

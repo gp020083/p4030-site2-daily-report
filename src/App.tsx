@@ -1,48 +1,66 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import { Calendar } from 'pulsoicon-react/icons/calendar';
-import { Check } from 'pulsoicon-react/icons/check';
-import { ChevronDown } from 'pulsoicon-react/icons/chevron-down';
-import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cloud } from 'pulsoicon-react/icons/cloud';
-import { Copy } from 'pulsoicon-react/icons/copy';
 import { Eye } from 'pulsoicon-react/icons/eye';
 import { FileText } from 'pulsoicon-react/icons/file-text';
 import { Hammer } from 'pulsoicon-react/icons/hammer';
 import { Layers } from 'pulsoicon-react/icons/layers';
 import { LayoutGrid } from 'pulsoicon-react/icons/layout-grid';
 import { Map as MapIcon } from 'pulsoicon-react/icons/map';
+import { Menu } from 'pulsoicon-react/icons/menu';
 import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
 import { Mic } from 'pulsoicon-react/icons/mic';
-import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
-import { RotateCcwClock } from 'pulsoicon-react/icons/rotate-ccw-clock';
-import { Save } from 'pulsoicon-react/icons/save';
 import { Search } from 'pulsoicon-react/icons/search';
-import { Send } from 'pulsoicon-react/icons/send';
 import { ShieldCheck } from 'pulsoicon-react/icons/shield-check';
 import { SlidersHorizontal } from 'pulsoicon-react/icons/sliders-horizontal';
-import { Sparkles } from 'pulsoicon-react/icons/sparkles';
-import { TriangleAlert } from 'pulsoicon-react/icons/triangle-alert';
-import { Upload } from 'pulsoicon-react/icons/upload';
-import { CloudConflictModal, type CloudConflictBackupItem, type CloudConflictState } from './components/CloudConflictModal';
-import { ColleagueInboxModal } from './components/ColleagueInboxModal';
-import { ColleagueSubmitModal } from './components/ColleagueSubmitModal';
-import { HistoryDrawer } from './components/HistoryDrawer';
-import { ImportModal } from './components/ImportModal';
-import { PlantCountCard } from './components/PlantCountCard';
+import { ChevronUp } from 'pulsoicon-react/icons/chevron-up';
+import type { CloudConflictBackupItem, CloudConflictState } from './components/CloudConflictModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { PortalHome } from './components/PortalHome';
-import { ReadOnlyDailyViewer } from './components/ReadOnlyDailyViewer';
 import type { ScheduleSubTab } from './components/ScheduleHub';
 
-const BlowCountPanel = React.lazy(() =>
-  import('./components/BlowCountPanel').then((m) => ({ default: m.BlowCountPanel }))
+const DailyEditorWorkspace = React.lazy(() =>
+  import('./components/DailyEditorWorkspace').then((m) => ({ default: m.DailyEditorWorkspace }))
 );
+const GlobalCommandPalette = React.lazy(() => import('./components/GlobalCommandPalette'));
+const ReadOnlyDailyViewer = React.lazy(() => import('./components/ReadOnlyDailyViewer'));
+const HistoryDrawer = React.lazy(() =>
+  import('./components/HistoryDrawer').then((m) => ({ default: m.HistoryDrawer }))
+);
+const ImportModal = React.lazy(() =>
+  import('./components/ImportModal').then((m) => ({ default: m.ImportModal }))
+);
+const CloudConflictModal = React.lazy(() =>
+  import('./components/CloudConflictModal').then((m) => ({ default: m.CloudConflictModal }))
+);
+const ColleagueSubmitModal = React.lazy(() =>
+  import('./components/ColleagueSubmitModal').then((m) => ({ default: m.ColleagueSubmitModal }))
+);
+const ColleagueInboxModal = React.lazy(() =>
+  import('./components/ColleagueInboxModal').then((m) => ({ default: m.ColleagueInboxModal }))
+);
+const BlowcountSuggestionsModal =
+  import.meta.env.VITE_READONLY_PORTAL !== '1' && import.meta.env.VITE_COLLEAGUE_DRAFT !== '1'
+    ? React.lazy(() =>
+        import('./components/BlowcountSuggestionsModal').then((m) => ({
+          default: m.BlowcountSuggestionsModal,
+        }))
+      )
+    : null;
+const BlowCountPanel =
+  import.meta.env.VITE_READONLY_PORTAL !== '1' && import.meta.env.VITE_COLLEAGUE_DRAFT !== '1'
+    ? React.lazy(() =>
+        import('./components/BlowCountPanel').then((m) => ({ default: m.BlowCountPanel }))
+      )
+    : null;
 const DocsLibraryPanel = React.lazy(() =>
   import('./components/DocsLibraryPanel').then((m) => ({ default: m.DocsLibraryPanel }))
 );
-const PreboreCalcPanel = React.lazy(() =>
-  import('./components/PreboreCalcPanel').then((m) => ({ default: m.PreboreCalcPanel }))
-);
+const PreboreCalcPanel =
+  import.meta.env.VITE_READONLY_PORTAL !== '1' && import.meta.env.VITE_COLLEAGUE_DRAFT !== '1'
+    ? React.lazy(() =>
+        import('./components/PreboreCalcPanel').then((m) => ({ default: m.PreboreCalcPanel }))
+      )
+    : null;
 const ScheduleHub = React.lazy(() =>
   import('./components/ScheduleHub').then((m) => ({ default: m.ScheduleHub }))
 );
@@ -52,26 +70,11 @@ const LazyTabFallback: React.FC<{ label?: string }> = ({ label = '載入模組�
     {label}
   </div>
 );
-import { HPileQcCutCard } from './components/HPileQcCutCard';
-import { PileTopLevelSection } from './components/PileTopLevelSection';
-import { SectionCard } from './components/SectionCard';
-import { SettingOutCard } from './components/SettingOutCard';
-import { SplicingNdtCard } from './components/SplicingNdtCard';
-import {
-  BlowcountSuggestionsModal,
-  formatSuggestionDepth,
-  getSuggestionId,
-  mapSuggestionStatus,
-  normalizeSuggestionPileNo,
-} from './components/BlowcountSuggestionsModal';
+
 import {
   DEFAULT_BASELINES,
   MACHINE_PRESETS,
-  PIPE_PILES,
   PLANT_CATEGORY_PRESETS,
-  PREBORE_ALL_PILES,
-  PREBORE_PILOT_PILES,
-  PREBORE_REFUSAL_PILES,
 } from './data/site2Piles';
 import type { BaselineCounts } from './data/site2Piles';
 import type {
@@ -82,20 +85,19 @@ import type {
   DailyReportState,
   HPileStockItem,
   HistoryRecord,
+  PileStatus,
   PlantCountEntry,
   SectionKey,
 } from './types';
-import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, listDraftCutCutoffIssues, listDraftQcConflicts, listDraftShoeComplianceIssues, loadHPileStock, loadScheduleMetaAndSections, type KnownSectionRecord, type PileElevationMeta } from './utils/hpileStock';
-import { buildHistoricalDepthMap } from './utils/depthCarryover';
+import { buildPileKnownSectionsMap, buildQcMutualExclusionMap, buildSerialUsageMap, loadHPileStock, loadScheduleMetaAndSections, type KnownSectionRecord, type PileElevationMeta } from './utils/hpileStock';
 import { collectPileTopLevelHistory } from './utils/pileTopLevelParser';
 import {
   computeReportStats,
   formatDisplayDate,
   formatWhatsAppReport,
 } from './utils/formatter';
-import { getTodayHkIso, parseLegacyReport, SAMPLE_23_11_TEXT } from './utils/parser';
+import { getTodayHkIso, parseLegacyReport } from './utils/parser';
 import { loadDocsManifest, loadPileRecordsLinks, type PileRecordsLinksPayload, type SiteDocsManifest } from './utils/docsManifest';
-import { mergeBlowcountSessionsIntoDrivenRows } from './utils/blowcountDailySync';
 import type { BcDailySyncSession } from './types/blowcount';
 import { apiFetch, getPileMapUrl, isColleagueDraftHost, isReadOnlyPortalHost, openPileMapFromGas } from './utils/gasApi';
 import {
@@ -105,6 +107,36 @@ import {
   type ColleagueSubmissionSummary,
 } from './utils/colleagueMerge';
 import { loadInitialPortalLang, savePortalLang, type PortalLang } from './utils/portalLang';
+
+const SW_WAITING_EVENT = 'p4030-sw-waiting';
+
+function getSuggestionId(item: BlowcountSuggestion): string {
+  if (item.id && String(item.id).trim()) return String(item.id).trim();
+  return `${item.date || ''}-${item.pileNo || ''}-${item.fromDepth ?? ''}-${item.toDepth ?? ''}`;
+}
+
+function normalizeSuggestionPileNo(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^S2-/, '');
+}
+
+function formatSuggestionDepth(val: string | number | undefined): string {
+  if (val === undefined || val === null || val === '') return '';
+  const n = Number(val);
+  if (Number.isFinite(n)) return n.toFixed(1).replace(/\.0$/, '');
+  return String(val).trim();
+}
+
+function mapSuggestionStatus(raw?: string): PileStatus {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'final_set' || s === 'final set' || s === 'final') return 'final_set';
+  if (s === 'pre_final_set' || s === 'pre-final set' || s === 'pre-set' || s === 'preset') return 'pre_final_set';
+  if (s === 'completed') return 'completed';
+  if (s === 'backfilled') return 'backfilled';
+  return 'progress';
+}
 
 const DRAFT_KEY = 'p4030_s2_draft_v4';
 const COLLEAGUE_DRAFT_KEY = 'p4030_s2_colleague_draft_v4';
@@ -189,14 +221,6 @@ function readStoredUpdatedAt(): number {
     return 0;
   }
 }
-
-const REMARK_CHIPS = [
-  'SC16 上午維修保養，下午執場待入場',
-  'SC10 起 Pre-bore 通及執通場',
-  'EX05 進行工字樁接駁及打進',
-  'P15 跟進管樁鑽孔',
-  '今日無異常機械故障',
-];
 
 function addDaysIso(isoDate: string, days: number): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
@@ -543,6 +567,30 @@ export function App() {
     }
     return 'prebore';
   });
+  const [scheduleQuery, setScheduleQuery] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('q') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [scheduleFocusPileId, setScheduleFocusPileId] = useState<string>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('tab') === 'schedule' ? p.get('q') || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [scheduleFocusNonce, setScheduleFocusNonce] = useState<number>(0);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState<boolean>(false);
+  const [readOnlySelectedDate, setReadOnlySelectedDate] = useState<string>('');
+  const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
+  const [scrollNonce, setScrollNonce] = useState<number>(0);
+  const [waitingReg, setWaitingReg] = useState<ServiceWorkerRegistration | null>(null);
+  const swUpdateTriggeredRef = useRef<boolean>(false);
+  const swReloadingRef = useRef<boolean>(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [baselineOpen, setBaselineOpen] = useState(false);
   const [bcSuggestions, setBcSuggestions] = useState<BlowcountSuggestion[]>([]);
@@ -578,31 +626,68 @@ export function App() {
       if (mainTab === 'schedule') {
         url.searchParams.set('tab', 'schedule');
         url.searchParams.set('sub', scheduleSubTab);
-      } else if (mainTab === 'daily' || mainTab === 'docs' || (mainTab === 'blowcount' && !isReadOnly) || (mainTab === 'preborecalc' && !isReadOnly)) {
+        if (scheduleQuery.trim()) {
+          url.searchParams.set('q', scheduleQuery.trim());
+        } else {
+          url.searchParams.delete('q');
+        }
+      } else if (
+        mainTab === 'daily' ||
+        mainTab === 'docs' ||
+        (mainTab === 'blowcount' && !isReadOnly && !isColleagueMode) ||
+        (mainTab === 'preborecalc' && !isReadOnly && !isColleagueMode)
+      ) {
         url.searchParams.set('tab', mainTab);
         url.searchParams.delete('sub');
+        url.searchParams.delete('q');
       } else {
         url.searchParams.delete('tab');
         url.searchParams.delete('sub');
+        url.searchParams.delete('q');
       }
       window.history.replaceState({}, '', url.toString());
     } catch {
       // ignore in restricted iframe
     }
-  }, [mainTab, scheduleSubTab]);
+  }, [mainTab, scheduleSubTab, scheduleQuery, isReadOnly, isColleagueMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        if (mainTab !== 'daily') return;
         e.preventDefault();
-        setHistoryFocusSearch(true);
-        setHistoryOpen(true);
+        setCommandPaletteOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mainTab]);
+  }, []);
+
+  useEffect(() => {
+    const onSwWaiting = (ev: Event) => {
+      const detail = (ev as CustomEvent<ServiceWorkerRegistration>).detail;
+      if (detail?.waiting) {
+        setWaitingReg(detail);
+      }
+    };
+    window.addEventListener(SW_WAITING_EVENT, onSwWaiting);
+
+    const hasSw = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+    const onControllerChange = () => {
+      if (!swUpdateTriggeredRef.current || swReloadingRef.current) return;
+      swReloadingRef.current = true;
+      window.location.reload();
+    };
+    if (hasSw) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    }
+
+    return () => {
+      window.removeEventListener(SW_WAITING_EVENT, onSwWaiting);
+      if (hasSw) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
+    };
+  }, []);
 
   const [rawView, setRawView] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -1645,7 +1730,11 @@ export function App() {
   }, [history, state.date]);
 
   const handleSyncBlowcountSessionsToDaily = useCallback(
-    (sessions: BcDailySyncSession[], label: string) => {
+    async (sessions: BcDailySyncSession[], label: string) => {
+      if (import.meta.env.VITE_READONLY_PORTAL === '1' || import.meta.env.VITE_COLLEAGUE_DRAFT === '1') {
+        return;
+      }
+      const { mergeBlowcountSessionsIntoDrivenRows } = await import('./utils/blowcountDailySync');
       let resultSummary = { addedCount: 0, updatedCount: 0, filledSectionsCount: 0, machinesToRegister: [] as string[] };
       setState((prev) => {
         const res = mergeBlowcountSessionsIntoDrivenRows(prev.drivenRows, sessions);
@@ -1683,13 +1772,6 @@ export function App() {
     showToast(`已帶入 ${formatDisplayDate(previousPlantSource.date)} 的機械配置`);
   };
 
-  const editorSplicingSecNo = 2;
-  const editorPreboreSecNo = 3;
-  const editorPipeSecNo = 4;
-  const editorSettingOutSecNo = state.includePredrill ? 6 : 5;
-  const editorQcCutSecNo = editorSettingOutSecNo + 1;
-  const editorPlantSecNo = editorQcCutSecNo + 1;
-  const editorRemarkSecNo = editorPlantSecNo + 1;
   const serialUsageMap = useMemo(
     () => buildSerialUsageMap(stockItems, history, state),
     [stockItems, history, state]
@@ -1702,38 +1784,9 @@ export function App() {
     () => buildQcMutualExclusionMap(stockItems, history, state),
     [stockItems, history, state]
   );
-  const draftQcConflicts = useMemo(
-    () => listDraftQcConflicts(state, qcMap),
-    [state, qcMap]
-  );
-  const draftShoeIssues = useMemo(
-    () => listDraftShoeComplianceIssues(state, qcMap),
-    [state, qcMap]
-  );
-  const shoeErrors = useMemo(
-    () => draftShoeIssues.filter((x) => x.severity === 'error'),
-    [draftShoeIssues]
-  );
-  const shoeWarnings = useMemo(
-    () => draftShoeIssues.filter((x) => x.severity === 'warning'),
-    [draftShoeIssues]
-  );
   const pileKnownSections = useMemo(
     () => buildPileKnownSectionsMap(scheduleSectionsMap, history, state),
     [scheduleSectionsMap, history, state]
-  );
-  const draftCutCutoffIssues = useMemo(
-    () => listDraftCutCutoffIssues(state, pileElevationMap, stockItems, history, pileKnownSections),
-    [state, pileElevationMap, stockItems, history, pileKnownSections]
-  );
-  const historicalDepths = useMemo(
-    () => ({
-      driven: buildHistoricalDepthMap(history, state.date, 'driven'),
-      prebore: buildHistoricalDepthMap(history, state.date, 'prebore'),
-      pipe: buildHistoricalDepthMap(history, state.date, 'pipe'),
-      predrill: buildHistoricalDepthMap(history, state.date, 'predrill'),
-    }),
-    [history, state.date]
   );
 
   const copyText = async (txt: string) => {
@@ -1759,14 +1812,9 @@ export function App() {
     }
   };
 
-  const handleLoadSample = () => {
-    const parsed = parseLegacyReport(SAMPLE_23_11_TEXT, {
-      ...state.baselines,
-      drivenFinalSet: 9,
-      preboreCompleted: 15,
-      pipeWorked: 324,
-    });
-    setState(parsed);
+  const handleLoadSample = async () => {
+    const { buildSample2311ReportState } = await import('./components/DailyEditorWorkspace');
+    setState(buildSample2311ReportState(state.baselines));
     showToast('已載入 23/11/2026 範例日報並自動計算米數與狀態');
   };
 
@@ -1888,22 +1936,77 @@ export function App() {
     );
   };
 
-  const addIdleNote = (section: 'driven' | 'prebore' | 'pipe', machine: string) => {
-    setState((prev) => ({
-      ...prev,
-      machineNotes: [
-        ...prev.machineNotes,
-        {
-          id: `idle-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-          section,
-          machine,
-          note: '全日維修保養及執場',
-        },
-      ],
-    }));
-  };
+  const handleOpenSchedule = useCallback(
+    (sub: ScheduleSubTab, query?: string, focusPileId?: string) => {
+      setScheduleSubTab(sub);
+      if (query !== undefined) {
+        setScheduleQuery(query);
+      }
+      if (focusPileId !== undefined && focusPileId !== '') {
+        setScheduleFocusPileId(focusPileId);
+        setScheduleFocusNonce((n) => n + 1);
+      } else if (query === undefined) {
+        setScheduleFocusPileId('');
+      }
+      setMainTab('schedule');
+    },
+    []
+  );
 
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(previewText)}`;
+  const handleOpenDailyQc = useCallback(() => {
+    setMainTab('daily');
+    setScrollTargetId('hpile-qc-cut-card');
+    setScrollNonce((n) => n + 1);
+  }, []);
+
+  const handleOpenHistoryDate = useCallback(
+    (date: string) => {
+      if (!date) return;
+      if (isReadOnly) {
+        setReadOnlySelectedDate(date);
+        setMainTab('daily');
+        return;
+      }
+      if (date === state.date) {
+        setMainTab('daily');
+        return;
+      }
+      const target = history.find((h) => h.date === date);
+      if (!target) {
+        showToast(`找不到 ${formatDisplayDate(date)} 已儲存日報紀錄`);
+        return;
+      }
+      if (hasDailyEntries(state)) {
+        saveConflictBackup(
+          state,
+          history,
+          localUpdatedAtRef.current || Date.now(),
+          Date.now(),
+          `切換查看 ${formatDisplayDate(date)} 日報前自動備份`
+        );
+        setState({
+          ...target.state,
+          baselines: normalizeBaselines(target.state.baselines),
+        });
+        setMainTab('daily');
+        showToast(`已備份目前草稿並載入 ${formatDisplayDate(date)} 日報`);
+        return;
+      }
+      setState({
+        ...target.state,
+        baselines: normalizeBaselines(target.state.baselines),
+      });
+      setMainTab('daily');
+      showToast(`已載入 ${formatDisplayDate(date)} 日報`);
+    },
+    [history, isReadOnly, saveConflictBackup, showToast, state]
+  );
+
+  const handleApplySwUpdate = useCallback(() => {
+    if (!waitingReg?.waiting) return;
+    swUpdateTriggeredRef.current = true;
+    waitingReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+  }, [waitingReg]);
 
   useEffect(() => {
     document.documentElement.lang = isEn ? 'en' : 'zh-Hant';
@@ -1916,6 +2019,15 @@ export function App() {
         : 'P4030 Site 2 — 地盤工程入口及日報系統';
   }, [isEn, isReadOnly]);
 
+  const cloudIndicatorColorCls =
+    isOffline || pendingSyncCount > 0
+      ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
+      : cloudStatus === 'synced'
+        ? 'border-emerald-400/45 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/28'
+        : cloudStatus === 'syncing'
+          ? 'border-amber-400/40 bg-amber-500/15 text-amber-100'
+          : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20';
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F2F5F3] pb-24 text-[#1F2328] lg:pb-12">
       {/* Top Toast */}
@@ -1926,15 +2038,16 @@ export function App() {
       )}
 
       {/* Sticky Unified Navy Header — Option A GitHub + Stripe Hybrid */}
-      <header className="border-b border-[#1B3856] bg-[#0D253D] text-white shadow-sm lg:sticky lg:top-0 lg:z-30">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 lg:px-6 lg:py-2.5">
+      <header className="sticky top-0 z-30 border-b border-[#1B3856] bg-[#0D253D] text-white shadow-sm">
+        {/* Desktop >= 1024px Header */}
+        <div className="mx-auto hidden max-w-7xl flex-wrap items-center justify-between gap-2.5 px-6 py-2.5 lg:flex">
           <button
             type="button"
             onClick={() => setMainTab('home')}
             className="flex items-center gap-2.5 text-left cursor-pointer"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#08872B] text-white shadow-xs lg:h-9 lg:w-9">
-              <Hammer className="h-4 w-4 lg:h-5 lg:w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#08872B] text-white shadow-xs">
+              <Hammer className="h-5 w-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1946,13 +2059,15 @@ export function App() {
                     <ShieldCheck className="h-3 w-3" />
                     {isEn ? 'Colleague Sync' : '外網協作版'}
                   </span>
-                ) : isReadOnly && (
-                  <span className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-100">
-                    <Eye className="h-3 w-3" />
-                    {isEn ? 'View-Only' : '唯讀查閱版'}
-                  </span>
+                ) : (
+                  isReadOnly && (
+                    <span className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-100">
+                      <Eye className="h-3 w-3" />
+                      {isEn ? 'View-Only' : '唯讀查閱版'}
+                    </span>
+                  )
                 )}
-                <h1 className="text-base font-extrabold tracking-tight text-white lg:text-lg">
+                <h1 className="text-lg font-extrabold tracking-tight text-white">
                   {isReadOnly
                     ? isEn
                       ? 'Cheung Muk Tau Engineering Portal'
@@ -1962,7 +2077,7 @@ export function App() {
                       : '地盤工程入口及日報系統'}
                 </h1>
               </div>
-              <p className="hidden text-[11px] text-slate-300 sm:block">
+              <p className="text-[11px] text-slate-300">
                 {isReadOnly
                   ? isEn
                     ? 'Browse daily progress reports, interactive pile map, schedules, and official PDFs'
@@ -1974,7 +2089,7 @@ export function App() {
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <nav className="inline-flex flex-wrap rounded-lg border border-white/15 bg-[#091B2D]/70 p-0.5">
               <button
                 type="button"
@@ -2064,6 +2179,16 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              title={isEn ? 'Global Quick Search, Ctrl+K' : '全局工程搜尋，快捷鍵 Ctrl+K'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-[#091B2D]/80 px-2.5 py-1.5 text-xs font-bold text-slate-100 transition hover:border-[#5FED83] hover:bg-white/10 cursor-pointer"
+            >
+              <Search className="h-3.5 w-3.5 text-[#5FED83]" />
+              <span>{isEn ? 'Search · Ctrl+K' : '搜尋 · Ctrl+K'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void pullFromCloud(true)}
               title={
                 isColleagueMode
@@ -2072,24 +2197,16 @@ export function App() {
                     : '重新載入最新雲端紀錄'
                   : isReadOnly
                     ? isEn
-                    ? 'Reload latest read-only cloud data'
-                    : '重新載入最新雲端唯讀資料'
-                  : isEn
-                    ? 'Sync latest progress between PC and mobile'
-                    : '點擊立即與雲端雙向同步 PC 與手機最新進度'
+                      ? 'Reload latest read-only cloud data'
+                      : '重新載入最新雲端唯讀資料'
+                    : isEn
+                      ? 'Sync latest progress between PC and mobile'
+                      : '點擊立即與雲端雙向同步 PC 與手機最新進度'
               }
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-                isOffline || pendingSyncCount > 0
-                  ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
-                  : cloudStatus === 'synced'
-                    ? 'border-emerald-400/45 bg-emerald-500/18 text-emerald-100 hover:bg-emerald-500/28'
-                    : cloudStatus === 'syncing'
-                      ? 'border-amber-400/40 bg-amber-500/15 text-amber-100'
-                      : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${cloudIndicatorColorCls}`}
             >
               <Cloud className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
-              <span className="hidden sm:inline">
+              <span>
                 {cloudStatus === 'syncing'
                   ? isEn
                     ? 'Syncing'
@@ -2108,11 +2225,6 @@ export function App() {
                           ? 'Connecting'
                           : '連線中'}
               </span>
-              {(isOffline || pendingSyncCount > 0) && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-extrabold text-slate-950 sm:hidden">
-                  !
-                </span>
-              )}
             </button>
 
             {!isReadOnly && !isColleagueMode && (
@@ -2173,105 +2285,102 @@ export function App() {
             </div>
           </div>
         </div>
-      </header>
 
-      {/* Secondary Daily Actions Toolbar */}
-      {!isReadOnly && mainTab === 'daily' && (
-        <div className="border-b border-[#D2D9D4] bg-white/95">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-1.5 px-3.5 py-2 lg:gap-2 lg:px-6">
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-xs font-semibold text-[#58635B]">
-              <Calendar className="h-3.5 w-3.5 text-[#58635B]" />
-              <input
-                type="date"
-                value={state.date}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="bg-transparent font-mono text-xs font-bold text-[#1F2328] outline-none"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#F9FBF9] cursor-pointer"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {isEn ? 'Import' : '匯入舊報表'}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#B45309] transition hover:border-[#B45309] hover:bg-[#FEF3C7]/60 cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {isEn ? '23/11 Sample' : '23/11 範例'}
-            </button>
-
+        {/* Mobile & Tablet < 1024px Single-Row Header */}
+        <div className="mx-auto flex min-w-0 max-w-7xl items-center justify-between gap-1.5 px-2.5 py-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMainTab('home')}
+            className="flex min-w-0 items-center gap-1.5 text-left cursor-pointer"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#08872B] text-white">
+              <Hammer className="h-3.5 w-3.5" />
+            </span>
+            <span className="whitespace-nowrap rounded bg-[#08872B] px-1.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider text-white">
+              P4030 SITE 2
+            </span>
             {isColleagueMode ? (
-              <button
-                type="button"
-                onClick={() => setColleagueSubmitOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#08872B] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#0D6731] cursor-pointer"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {isEn ? 'Sync' : '同步'}
-              </button>
+              <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-100">
+                <ShieldCheck className="h-2.5 w-2.5" />
+                {isEn ? 'Colleague' : '外網協作版'}
+              </span>
             ) : (
-              <button
-                type="button"
-                onClick={() => setSuggestionsOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#9BC0F0] bg-[#DEEBF4]/60 px-2.5 py-1.5 text-xs font-bold text-[#0055D5] transition hover:bg-[#DEEBF4] cursor-pointer"
-              >
-                <span>{isEn ? 'Blow Count' : '數錘建議'}</span>
-                <span
-                  className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    pendingBcCount > 0 ? 'bg-[#0055D5] text-white' : 'bg-white text-[#0055D5]'
-                  }`}
-                >
-                  {pendingBcCount}
+              isReadOnly && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-100">
+                  <Eye className="h-2.5 w-2.5" />
+                  {isEn ? 'View' : '唯讀查閱版'}
                 </span>
-              </button>
+              )
             )}
+          </button>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void pullFromCloud(true)}
+              aria-label={isEn ? 'Cloud sync status' : '雲端同步狀態'}
+              className={`relative inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-bold transition cursor-pointer ${cloudIndicatorColorCls}`}
+            >
+              <Cloud className={`h-3.5 w-3.5 shrink-0 ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  isOffline || pendingSyncCount > 0
+                    ? 'bg-amber-400'
+                    : cloudStatus === 'synced'
+                      ? 'bg-[#5FED83]'
+                      : cloudStatus === 'syncing'
+                        ? 'bg-amber-300'
+                        : 'bg-slate-400'
+                }`}
+              />
+            </button>
 
             <button
               type="button"
-              onClick={() => {
-                setHistoryFocusSearch(true);
-                setHistoryOpen(true);
-              }}
-              title={isEn ? 'Search records, Ctrl+K' : '搜尋紀錄，快捷鍵 Ctrl+K'}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0D253D] transition hover:border-[#0055D5] hover:bg-[#DEEBF4]/40 cursor-pointer"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label={isEn ? 'Global quick search' : '全局搜尋'}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-[#091B2D]/80 text-[#5FED83] transition hover:bg-white/10 cursor-pointer"
             >
-              <Search className="h-3.5 w-3.5" />
-              {isEn ? 'Search' : '搜尋紀錄'}
+              <Search className="h-4 w-4" />
             </button>
 
             <button
               type="button"
               onClick={() => {
-                setHistoryFocusSearch(false);
-                setHistoryOpen(true);
+                if (!isReadOnly && mainTab === 'daily') {
+                  setMainTab('home');
+                  setMobileMoreOpen(true);
+                } else {
+                  setMobileMoreOpen((v) => !v);
+                }
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#F9FBF9] cursor-pointer"
+              aria-label={isEn ? 'Tools and settings' : '工具及設定'}
+              aria-expanded={mobileMoreOpen}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white transition hover:bg-white/20 cursor-pointer"
             >
-              <RotateCcwClock className="h-3.5 w-3.5" />
-              {isEn ? `History · ${history.length}` : `歷史 · ${history.length}`}
-            </button>
-
-            <button
-              type="button"
-              disabled={syncingCmt}
-              onClick={() => void syncFromCmt(false)}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#B6D8C8] bg-[#EBF9F4] px-2.5 py-1.5 text-xs font-bold text-[#0D6731] transition hover:bg-[#D6F5E7] disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncingCmt ? 'animate-spin' : ''}`} />
-              {syncingCmt ? (isEn ? 'Syncing...' : '同步中...') : isEn ? 'Sync Baseline' : '同步總表基準'}
+              <Menu className="h-4 w-4" />
             </button>
           </div>
         </div>
-      )}
+      </header>
 
       <main className="mx-auto max-w-7xl px-3.5 pt-4 lg:px-6 lg:pt-5">
+        {/* R2: PWA Auto-Update Option A Banner */}
+        {waitingReg?.waiting && (
+          <div className="mb-4 flex flex-col gap-2.5 rounded-xl border border-[#08872B] bg-[#EBF9F4] px-4 py-3 text-[#0D6731] shadow-[0_1px_3px_rgba(0,55,112,0.06)] sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-xs font-extrabold sm:text-sm">
+              {isEn ? 'New version available — Tap to refresh' : '偵測到系統新版 — 一鍵重新整理'}
+            </div>
+            <button
+              type="button"
+              onClick={handleApplySwUpdate}
+              className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#08872B] px-3.5 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#0D6731] cursor-pointer"
+            >
+              {isEn ? 'Refresh Now' : '立即更新'}
+            </button>
+          </div>
+        )}
+
         {mainTab === 'home' ? (
           <PortalHome
             lang={lang}
@@ -2306,6 +2415,15 @@ export function App() {
               hasTodayDraft: hasDailyEntries(state),
             }}
             docsManifest={docsManifest}
+            currentDraft={state}
+            history={history}
+            stockItems={stockItems}
+            pileElevationMap={pileElevationMap}
+            pileKnownSections={pileKnownSections}
+            qcMap={qcMap}
+            serialUsageMap={serialUsageMap}
+            pileRecordsLinks={pileRecordsLinks}
+            pendingColleagueCount={pendingColleagueCount}
             onRefresh={() => {
               void pullFromCloud(true);
               void refreshDocs(true);
@@ -2320,16 +2438,23 @@ export function App() {
                 setHistoryOpen(true);
               }
             }}
-            onOpenSchedule={(sub) => {
-              setScheduleSubTab(sub);
-              setMainTab('schedule');
-            }}
+            onOpenSchedule={handleOpenSchedule}
             onOpenDocs={() => setMainTab('docs')}
             onOpenPreboreCalc={!isReadOnly && !isColleagueMode ? () => setMainTab('preborecalc') : undefined}
             onOpenBlowCount={!isReadOnly && !isColleagueMode ? () => setMainTab('blowcount') : undefined}
+            onOpenDailyQc={handleOpenDailyQc}
+            onOpenHistoryDate={handleOpenHistoryDate}
+            onOpenColleagueInbox={
+              !isReadOnly && !isColleagueMode
+                ? () => {
+                    setColleagueInboxOpen(true);
+                    void fetchColleagueSubmissions();
+                  }
+                : undefined
+            }
           />
-        ) : !isReadOnly && !isColleagueMode && mainTab === 'blowcount' ? (
-          <React.Suspense fallback={<LazyTabFallback label="載入數錘工具中…" />}>
+        ) : !isReadOnly && !isColleagueMode && mainTab === 'blowcount' && BlowCountPanel ? (
+          <Suspense fallback={<LazyTabFallback label="載入數錘工具中…" />}>
             <BlowCountPanel
               initialPileNo={blowcountInitialPile}
               currentDraft={state}
@@ -2346,9 +2471,9 @@ export function App() {
               onRegisterCustomMachine={(m) => registerCustomMachine('driven', m)}
               onShowToast={showToast}
             />
-          </React.Suspense>
-        ) : !isReadOnly && !isColleagueMode && mainTab === 'preborecalc' ? (
-          <React.Suspense fallback={<LazyTabFallback label="載入預鑽深度計算器中…" />}>
+          </Suspense>
+        ) : !isReadOnly && !isColleagueMode && mainTab === 'preborecalc' && PreboreCalcPanel ? (
+          <Suspense fallback={<LazyTabFallback label="載入預鑽深度計算器中…" />}>
             <PreboreCalcPanel
               lang={lang}
               currentDraft={state}
@@ -2356,18 +2481,18 @@ export function App() {
               docsManifest={docsManifest}
               onShowToast={showToast}
             />
-          </React.Suspense>
+          </Suspense>
         ) : mainTab === 'docs' ? (
-          <React.Suspense fallback={<LazyTabFallback label="載入圖紙與文件庫中…" />}>
+          <Suspense fallback={<LazyTabFallback label="載入圖紙與文件庫中…" />}>
             <DocsLibraryPanel
               lang={lang}
               manifest={docsManifest}
               loading={docsLoading}
               onRefresh={() => void refreshDocs(true)}
             />
-          </React.Suspense>
+          </Suspense>
         ) : mainTab === 'schedule' ? (
-          <React.Suspense fallback={<LazyTabFallback label="載入總表查詢中心中…" />}>
+          <Suspense fallback={<LazyTabFallback label="載入總表查詢中心中…" />}>
             <ScheduleHub
               lang={lang}
               currentDraft={state}
@@ -2377,736 +2502,114 @@ export function App() {
               onOpenDocsLibrary={() => setMainTab('docs')}
               initialSubTab={scheduleSubTab}
               onSubTabChange={setScheduleSubTab}
+              initialQuery={scheduleQuery}
+              focusPileId={scheduleFocusPileId}
+              focusNonce={scheduleFocusNonce}
+              onQueryChange={setScheduleQuery}
+              onClearFocus={() => setScheduleFocusPileId('')}
               onShowToast={showToast}
             />
-          </React.Suspense>
+          </Suspense>
         ) : isReadOnly ? (
-          <ReadOnlyDailyViewer
-            lang={lang}
-            currentDraft={state}
-            history={history}
-            liveZones={liveZones}
-            cloudSyncedAt={cloudSyncedAt}
-            onRefresh={() => void pullFromCloud(true)}
-            renderFormattedText={renderWhatsAppFormattedText}
-            onCopied={showToast}
-          />
-        ) : (
-        <>
-        {/* Summary KPI Strip */}
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-          className="grid grid-cols-2 gap-3 lg:grid-cols-5"
-        >
-          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
-            <div className="text-xs font-semibold text-[#58635B] lg:text-[11px]">Driven H-Pile 工字樁</div>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
-                {stats.drivenMeters.toFixed(1)} <span className="text-xs font-semibold text-[#58635B]">m</span>
-              </span>
-              <span className="tabular-nums text-xs font-bold text-[#0D6731] lg:text-[11px]">
-                累計 {stats.drivenFinalSetCum} / {state.baselines.drivenTotal}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
-            <div className="text-xs font-semibold text-[#58635B] lg:text-[11px]">Pre-boring 預鑽孔</div>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
-                {stats.preboreMeters.toFixed(1)} <span className="text-xs font-semibold text-[#58635B]">m</span>
-              </span>
-              <span className="tabular-nums text-xs font-bold text-amber-700 lg:text-[11px]">
-                累計 {stats.preboreCompletedCum} / {state.baselines.preboreTotal}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-xs font-semibold text-[#58635B] lg:text-[11px]">Pipe Pile 管樁牆</span>
-              <span className="tabular-nums text-[10.5px] font-bold text-[#0055D5]">
-                {stats.pipeBackfillToday > 0
-                  ? `今日起貨 ${stats.pipeCompletedToday} · 回填 ${stats.pipeBackfillToday} 支`
-                  : `今日起貨 ${stats.pipeCompletedToday} 支`}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
-                {stats.pipeMeters.toFixed(1)} <span className="text-xs font-semibold text-[#58635B]">m</span>
-              </span>
-              <span className="tabular-nums text-xs font-bold text-[#0055D5] lg:text-[11px]">
-                累計 {stats.pipeWorkedCum} / {state.baselines.pipeTotal}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#D2D9D4] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,55,112,0.05)]">
-            <div className="text-xs font-semibold text-[#58635B] lg:text-[11px]">今日在場機數</div>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#1F2328] lg:text-xl">
-                {stats.plantTotalCount} <span className="text-xs font-semibold text-[#58635B]">台</span>
-              </span>
-              <span className="tabular-nums text-xs font-bold text-[#0055D5] lg:text-[11px]">
-                {(state.plantCounts || []).filter((p) => p.count > 0 || p.codes.length > 0).length} 類機種
-              </span>
-            </div>
-          </div>
-
-          <div className="col-span-2 rounded-xl border border-[#1B3856] bg-[#0D253D] p-3.5 text-white shadow-[0_1px_3px_rgba(0,55,112,0.12)] lg:col-span-1">
-            <div className="text-xs font-semibold text-slate-300 lg:text-[11px]">今日總生產米數</div>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-              <span className="tabular-nums font-mono text-2xl font-extrabold text-[#5FED83] lg:text-xl">
-                {stats.totalMeters.toFixed(1)} <span className="text-xs font-semibold text-slate-300">m</span>
-              </span>
-              <button
-                type="button"
-                onClick={handleClearToday}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-white/20 cursor-pointer lg:px-2 lg:py-1 lg:text-[11px]"
-              >
-                <RefreshCw className="h-3.5 w-3.5 lg:h-3 lg:w-3" />
-                重設今日
-              </button>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Main 2-column workspace */}
-        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          {/* Left Editor Column */}
-          <div className="space-y-4 lg:col-span-7">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-500">
-                現場手機數錘可直接寫入下方工字樁進度與節數
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const firstPile = state.drivenRows.find((r) => r.pileNo?.trim())?.pileNo || '';
-                  setBlowcountInitialPile(firstPile);
-                  setMainTab('blowcount');
-                }}
-                className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-900 transition hover:bg-blue-100 cursor-pointer"
-              >
-                <Mic className="h-3.5 w-3.5 text-blue-700" />
-                開啟數錘 Blow Count
-              </button>
-            </div>
-            <SectionCard
-              section="driven"
-              title="1. Driven H-Pile 工字樁"
-              subtitle="校驗 Site 2 全部 1,543 支工字樁號 · 於終點隔離點選 Pre-final Set 或 Final Set 即自動計入累計"
-              accentColor="amber"
-              machines={effectiveMachines.driven}
-              customMachines={customMachines.driven}
-              onRegisterMachine={(m) => registerCustomMachine('driven', m)}
-              onRemoveCustomMachine={(m) => removeCustomMachine('driven', m)}
-              rows={state.drivenRows}
-              currentDate={state.date}
-              historicalDepths={historicalDepths.driven}
-              liveZones={liveZones}
-              stockItems={stockItems}
-              serialUsageMap={serialUsageMap}
-              qcMap={qcMap}
-              pileKnownSections={pileKnownSections}
-              onChangeRows={(drivenRows) => setState((prev) => ({ ...prev, drivenRows }))}
-              idleNotes={state.machineNotes.filter((n) => n.section === 'driven')}
-              onAddIdleNote={(m) => addIdleNote('driven', m)}
-              onUpdateIdleNote={(id, patch) =>
-                setState((prev) => ({
-                  ...prev,
-                  machineNotes: prev.machineNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
-                }))
-              }
-              onRemoveIdleNote={(id) =>
-                setState((prev) => ({
-                  ...prev,
-                  machineNotes: prev.machineNotes.filter((n) => n.id !== id),
-                }))
-              }
-              extraFooter={
-                <PileTopLevelSection
-                  type="driven"
-                  currentDate={state.date}
-                  entries={(state.pileTopLevelRows || []).filter((r) => r.type !== 'pipe')}
-                  allHistoryMap={pileTopLevelHistoryMap}
-                  onChangeEntries={(drivenEntries) =>
-                    setState((prev) => ({
-                      ...prev,
-                      pileTopLevelRows: [
-                        ...drivenEntries.map((r) => ({ ...r, type: 'driven' as const })),
-                        ...(prev.pileTopLevelRows || []).filter((r) => r.type === 'pipe'),
-                      ],
-                    }))
-                  }
-                  onShowToast={showToast}
-                />
-              }
-            />
-
-            <SplicingNdtCard
-              sectionNumber={editorSplicingSecNo}
-              rows={state.splicingNdtRows || []}
-              stockItems={stockItems}
-              serialUsageMap={serialUsageMap}
-              qcMap={qcMap}
-              liveZones={liveZones}
-              onChangeRows={(splicingNdtRows) => setState((prev) => ({ ...prev, splicingNdtRows }))}
-              onShowToast={showToast}
-            />
-
-            <SectionCard
-              section="prebore"
-              title={`${editorPreboreSecNo}. Pre-boring 預鑽孔`}
-              subtitle={`優先核對 ${PREBORE_ALL_PILES.length} 支 Pre-bore Schedule 清單 — ${PREBORE_REFUSAL_PILES.length} Refusal + ${PREBORE_PILOT_PILES.length} N200 · 於終點隔離點選「完成」自動計數`}
-              accentColor="orange"
-              machines={effectiveMachines.prebore}
-              customMachines={customMachines.prebore}
-              onRegisterMachine={(m) => registerCustomMachine('prebore', m)}
-              onRemoveCustomMachine={(m) => removeCustomMachine('prebore', m)}
-              rows={state.preboreRows}
-              currentDate={state.date}
-              historicalDepths={historicalDepths.prebore}
-              liveZones={liveZones}
-              onChangeRows={(preboreRows) => setState((prev) => ({ ...prev, preboreRows }))}
-              idleNotes={state.machineNotes.filter((n) => n.section === 'prebore')}
-              onAddIdleNote={(m) => addIdleNote('prebore', m)}
-              onUpdateIdleNote={(id, patch) =>
-                setState((prev) => ({
-                  ...prev,
-                  machineNotes: prev.machineNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
-                }))
-              }
-              onRemoveIdleNote={(id) =>
-                setState((prev) => ({
-                  ...prev,
-                  machineNotes: prev.machineNotes.filter((n) => n.id !== id),
-                }))
-              }
-            />
-
-            <SectionCard
-              section="pipe"
-              title={`${editorPipeSecNo}. Pipe Pile 管樁牆`}
-              subtitle={`校驗 Site 2 全部 ${PIPE_PILES.length} 支管樁編號 · 於終點隔離點選「完成」或「已回填」即自動計入累計並同步地圖狀態`}
-              accentColor="emerald"
-              machines={effectiveMachines.pipe}
-              customMachines={customMachines.pipe}
-              onRegisterMachine={(m) => registerCustomMachine('pipe', m)}
-              onRemoveCustomMachine={(m) => removeCustomMachine('pipe', m)}
-              rows={state.pipeRows}
-              currentDate={state.date}
-              historicalDepths={historicalDepths.pipe}
-              liveZones={liveZones}
-              onChangeRows={(pipeRows) => setState((prev) => ({ ...prev, pipeRows }))}
-              idleNotes={state.machineNotes.filter((n) => n.section === 'pipe')}
-              onAddIdleNote={(m) => addIdleNote('pipe', m)}
-              onUpdateIdleNote={(id, patch) =>
-                setState((prev) => ({
-                  ...prev,
-                  machineNotes: prev.machineNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
-                }))
-              }
-              onRemoveIdleNote={(id) =>
-                setState((prev) => ({
-                  ...prev,
-                  machineNotes: prev.machineNotes.filter((n) => n.id !== id),
-                }))
-              }
-              extraFooter={
-                <PileTopLevelSection
-                  type="pipe"
-                  currentDate={state.date}
-                  entries={(state.pileTopLevelRows || []).filter((r) => r.type === 'pipe')}
-                  allHistoryMap={pileTopLevelHistoryMap}
-                  onChangeEntries={(pipeEntries) =>
-                    setState((prev) => ({
-                      ...prev,
-                      pileTopLevelRows: [
-                        ...(prev.pileTopLevelRows || []).filter((r) => r.type !== 'pipe'),
-                        ...pipeEntries.map((r) => ({ ...r, type: 'pipe' as const })),
-                      ],
-                    }))
-                  }
-                  onShowToast={showToast}
-                />
-              }
-            />
-
-            {/* Optional Pre-drill Section Toggle */}
-            <div className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-slate-600" />
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">附加 Pre-drill 預鑽進度 — 可選</h3>
-                    <p className="text-[11px] text-slate-500">校驗 S2-PR01 至 S2-PR53 編號，平時無需輸出可保持關閉</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setState((prev) => ({ ...prev, includePredrill: !prev.includePredrill }))}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-                    state.includePredrill ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {state.includePredrill ? '已啟用' : '啟用此欄'}
-                </button>
-              </div>
-              {state.includePredrill && (
-                <div className="mt-3">
-                  <SectionCard
-                    section="predrill"
-                    title="Pre-drill 預鑽工程"
-                    subtitle="S2-PR01 至 S2-PR53 鑽探進度"
-                    accentColor="slate"
-                    machines={effectiveMachines.predrill}
-                    customMachines={customMachines.predrill}
-                    onRegisterMachine={(m) => registerCustomMachine('predrill', m)}
-                    onRemoveCustomMachine={(m) => removeCustomMachine('predrill', m)}
-                    rows={state.predrillRows}
-                    currentDate={state.date}
-                    historicalDepths={historicalDepths.predrill}
-                    onChangeRows={(predrillRows) => setState((prev) => ({ ...prev, predrillRows }))}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Setting Out & Batch GL Card */}
-            <SettingOutCard
-              sectionNumber={editorSettingOutSecNo}
-              entries={state.settingOutRows || []}
-              liveZones={liveZones}
-              onChangeEntries={(settingOutRows) => setState((prev) => ({ ...prev, settingOutRows }))}
-              onShowToast={showToast}
-            />
-
-            {/* H-Pile Bitumen/Bevel, Pile Shoe & Cut HPile Card */}
-            <HPileQcCutCard
-              sectionNumber={editorQcCutSecNo}
-              bitumenRows={state.bitumenBevelRows || []}
-              pileShoeRows={state.pileShoeRows || []}
-              cutRows={state.cutHPileRows || []}
-              stockItems={stockItems}
-              pileKnownSections={pileKnownSections}
-              pileElevationMap={pileElevationMap}
-              history={history}
+          <Suspense fallback={<LazyTabFallback label="載入每日進度日報中…" />}>
+            <ReadOnlyDailyViewer
+              lang={lang}
               currentDraft={state}
-              cutCutoffIssues={draftCutCutoffIssues}
+              history={history}
+              liveZones={liveZones}
+              cloudSyncedAt={cloudSyncedAt}
+              onRefresh={() => void pullFromCloud(true)}
+              renderFormattedText={renderWhatsAppFormattedText}
+              onCopied={showToast}
+              initialSelectedDate={readOnlySelectedDate}
+            />
+          </Suspense>
+        ) : (
+          <Suspense fallback={<LazyTabFallback label="載入日報編輯器中…" />}>
+            <DailyEditorWorkspace
+              lang={lang}
+              isColleagueMode={isColleagueMode}
+              state={state}
+              setState={setState}
+              history={history}
+              stats={stats}
+              previewText={previewText}
+              liveZones={liveZones}
+              isDateSaved={isDateSaved}
+              copied={copied}
+              rawView={rawView}
+              setRawView={setRawView}
+              baselineOpen={baselineOpen}
+              setBaselineOpen={setBaselineOpen}
+              syncingCmt={syncingCmt}
+              cmtSyncedAt={cmtSyncedAt}
+              pendingBcCount={pendingBcCount}
+              stockItems={stockItems}
+              scheduleSectionsMap={scheduleSectionsMap}
+              pileElevationMap={pileElevationMap}
               serialUsageMap={serialUsageMap}
               qcMap={qcMap}
-              draftConflicts={draftQcConflicts}
-              onChangeBitumenRows={(bitumenBevelRows) => setState((prev) => ({ ...prev, bitumenBevelRows }))}
-              onChangePileShoeRows={(pileShoeRows) => setState((prev) => ({ ...prev, pileShoeRows }))}
-              onChangeCutRows={(cutHPileRows) => setState((prev) => ({ ...prev, cutHPileRows }))}
-              onShowToast={showToast}
-            />
-
-            {/* Plant Counts Card */}
-            <PlantCountCard
-              sectionNumber={editorPlantSecNo}
-              entries={state.plantCounts || []}
-              customCatalog={customPlantCatalog}
-              onChangeEntries={(plantCounts) => setState((prev) => ({ ...prev, plantCounts }))}
-              onRegisterCustomCategory={registerCustomPlantCategory}
-              onRemoveCustomCategory={removeCustomPlantCategory}
-              onRegisterCustomCode={registerCustomPlantCode}
-              onRemoveCustomCode={removeCustomPlantCode}
+              pileKnownSections={pileKnownSections}
+              pileTopLevelHistoryMap={pileTopLevelHistoryMap}
+              effectiveMachines={effectiveMachines}
+              customMachines={customMachines}
+              customPlantCatalog={customPlantCatalog}
               previousPlantSource={previousPlantSource}
-              onCarryOverPrevious={handleCarryOverPreviousPlants}
+              scrollTargetId={scrollTargetId}
+              scrollNonce={scrollNonce}
+              onBackHome={() => setMainTab('home')}
+              onOpenImport={() => setImportOpen(true)}
+              onOpenHistory={(focusSearch) => {
+                setHistoryFocusSearch(focusSearch);
+                setHistoryOpen(true);
+              }}
+              onOpenGlobalSearch={() => setCommandPaletteOpen(true)}
+              onOpenSuggestions={() => setSuggestionsOpen(true)}
+              onOpenColleagueSubmit={() => setColleagueSubmitOpen(true)}
+              onOpenBlowCountWithPile={(pileNo) => {
+                setBlowcountInitialPile(pileNo);
+                setMainTab('blowcount');
+              }}
+              onSyncFromCmt={() => void syncFromCmt(false)}
+              onDateChange={handleDateChange}
+              onClearToday={handleClearToday}
+              onLoadSample={() => void handleLoadSample()}
+              onSaveReport={handleSaveReport}
+              onStartNextDay={handleStartNextDay}
+              onCopyText={(txt) => void copyText(txt)}
+              onRegisterMachine={(sec, m) => registerCustomMachine(sec, m)}
+              onRemoveCustomMachine={removeCustomMachine}
+              onRegisterCustomPlantCategory={registerCustomPlantCategory}
+              onRemoveCustomPlantCategory={removeCustomPlantCategory}
+              onRegisterCustomPlantCode={registerCustomPlantCode}
+              onRemoveCustomPlantCode={removeCustomPlantCode}
+              onCarryOverPreviousPlants={handleCarryOverPreviousPlants}
+              onShowToast={showToast}
+              renderWhatsAppFormattedText={renderWhatsAppFormattedText}
             />
-
-            {/* Remarks Card */}
-            <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs sm:p-5">
-              <h2 className="text-base font-bold text-slate-900">{editorRemarkSecNo}. 備註及機械動態</h2>
-              <p className="text-xs text-slate-500">每行或以分號「;」分隔一項，輸出時自動排版為清單</p>
-
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {REMARK_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        remarks: prev.remarks.trim() ? `${prev.remarks.trim()}\n${chip}` : chip,
-                      }))
-                    }
-                    className="rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  >
-                    + {chip}
-                  </button>
-                ))}
-              </div>
-
-              <textarea
-                rows={4}
-                value={state.remarks}
-                onChange={(e) => setState((prev) => ({ ...prev, remarks: e.target.value }))}
-                placeholder="輸入機械維修、執場、轉位或其他交帶事項..."
-                className="mt-3 w-full rounded-xl border border-[#D2D9D4] bg-[#F9FBF9] p-3 text-xs leading-relaxed text-slate-900 outline-none focus:border-slate-900 focus:bg-white"
-              />
-            </section>
-
-            {/* Collapsible Baselines Editor */}
-            <section className="rounded-2xl border border-[#D2D9D4] bg-white p-4 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setBaselineOpen((v) => !v)}
-                className="flex w-full items-center justify-between text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-slate-600" />
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">
-                      開工前累計底數設定 — 不含當日完成數
-                      {cmtSyncedAt && (
-                        <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                          已同步總表 {new Date(cmtSyncedAt).toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      )}
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      前一日底數：工字 {state.baselines.drivenFinalSet}/{state.baselines.drivenTotal} · 預鑽{' '}
-                      {state.baselines.preboreCompleted}/{state.baselines.preboreTotal} · 管樁{' '}
-                      {state.baselines.pipeWorked}/{state.baselines.pipeTotal} ｜ 連今日累計：工字{' '}
-                      {stats.drivenFinalSetCum}/{state.baselines.drivenTotal} · 預鑽 {stats.preboreCompletedCum}/
-                      {state.baselines.preboreTotal} · 管樁 {stats.pipeWorkedCum}/{state.baselines.pipeTotal}
-                    </p>
-                  </div>
-                </div>
-                {baselineOpen ? <ChevronUp className="h-4 w-4 text-slate-500" /> : <ChevronDown className="h-4 w-4 text-slate-500" />}
-              </button>
-
-              {baselineOpen && (
-                <div className="mt-4 space-y-3 border-t border-[#E4EBE6] pt-3">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600">工字樁已 Final Set 底數</label>
-                      <input
-                        type="number"
-                        value={state.baselines.drivenFinalSet}
-                        onChange={(e) =>
-                          setState((prev) => ({
-                            ...prev,
-                            baselines: { ...prev.baselines, drivenFinalSet: Number(e.target.value) || 0 },
-                          }))
-                        }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D2D9D4] px-2.5 py-1.5 text-xs font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600">Pre-bore 已完成底數</label>
-                      <input
-                        type="number"
-                        value={state.baselines.preboreCompleted}
-                        onChange={(e) =>
-                          setState((prev) => ({
-                            ...prev,
-                            baselines: { ...prev.baselines, preboreCompleted: Number(e.target.value) || 0 },
-                          }))
-                        }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D2D9D4] px-2.5 py-1.5 text-xs font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600">Pipe Pile 已完成底數</label>
-                      <input
-                        type="number"
-                        value={state.baselines.pipeWorked}
-                        onChange={(e) =>
-                          setState((prev) => ({
-                            ...prev,
-                            baselines: { ...prev.baselines, pipeWorked: Number(e.target.value) || 0 },
-                          }))
-                        }
-                        className="tabular-nums mt-1 w-full rounded-lg border border-[#D2D9D4] px-2.5 py-1.5 text-xs font-bold"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#E4EBE6] pt-2.5">
-                    <span className="text-[11px] text-slate-500">
-                      {`預設為截至 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal} · 管樁 ${DEFAULT_BASELINES.pipeWorked}/${DEFAULT_BASELINES.pipeTotal}`}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setState((prev) => ({ ...prev, baselines: { ...DEFAULT_BASELINES } }));
-                          showToast(
-                            `已重設為 28/11/2026 收工基準：工字 ${DEFAULT_BASELINES.drivenFinalSet}/${DEFAULT_BASELINES.drivenTotal} · 預鑽 ${DEFAULT_BASELINES.preboreCompleted}/${DEFAULT_BASELINES.preboreTotal} · 管樁 ${DEFAULT_BASELINES.pipeWorked}/${DEFAULT_BASELINES.pipeTotal}`
-                          );
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                      >
-                        重設為 28/11 收工基準
-                      </button>
-                      <button
-                        type="button"
-                        disabled={syncingCmt}
-                        onClick={() => void syncFromCmt(false)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
-                      >
-                        <RefreshCw className={`h-3 w-3 ${syncingCmt ? 'animate-spin' : ''}`} />
-                        {syncingCmt ? '同步中...' : '同步總表基準'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Right Sticky WhatsApp Preview Column */}
-          <aside className="lg:sticky lg:top-20 lg:col-span-5">
-            <div className="overflow-hidden rounded-xl border border-[#D2D9D4] bg-white shadow-[0_1px_3px_rgba(0,55,112,0.08)]">
-              {/* Preview Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1B3856] bg-[#0D253D] px-4 py-3 text-white">
-                <div className="flex items-center gap-2">
-                  <MessageCircle className="h-4 w-4 text-[#5FED83]" />
-                  <span className="text-sm font-bold">WhatsApp 即時預覽</span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="inline-flex rounded-lg bg-[#091B2D] p-0.5 text-[11px] shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setState((prev) => ({ ...prev, formatMode: 'optimized' }))}
-                      className={`whitespace-nowrap rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
-                        state.formatMode === 'optimized' ? 'bg-[#08872B] text-white' : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      標準優化版
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setState((prev) => ({ ...prev, formatMode: 'classic' }))}
-                      className={`whitespace-nowrap rounded-md px-2.5 py-1 font-semibold transition cursor-pointer ${
-                        state.formatMode === 'classic' ? 'bg-[#08872B] text-white' : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      精簡舊版
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setState((prev) => ({ ...prev, showZone: prev.showZone === false }))}
-                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                      state.showZone !== false
-                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
-                  >
-                    {state.showZone !== false ? '顯示 Zone ✓' : '隱藏 Zone'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setState((prev) => ({ ...prev, showQcInWhatsApp: prev.showQcInWhatsApp === false }))}
-                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                      state.showQcInWhatsApp !== false
-                        ? 'border-teal-400 bg-teal-500/20 text-teal-200'
-                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
-                  >
-                    {state.showQcInWhatsApp !== false ? '顯示 QC 及物料 ✓' : '隱藏 QC 及物料'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setState((prev) => ({ ...prev, showTopLevelInWhatsApp: prev.showTopLevelInWhatsApp !== true }))}
-                    className={`whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                      state.showTopLevelInWhatsApp === true
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                        : 'border-slate-700 text-slate-400 hover:bg-slate-800'
-                    }`}
-                  >
-                    {state.showTopLevelInWhatsApp === true ? '顯示 Top Level ✓' : '隱藏 Top Level'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRawView((v) => !v)}
-                    className="whitespace-nowrap rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
-                  >
-                    {rawView ? '氣泡效果' : '純文字'}
-                  </button>
-                </div>
-              </div>
-
-              {/* WhatsApp Chat Surface */}
-              <div className="bg-[#EFEAE2] p-4">
-                {draftQcConflicts.length > 0 && (
-                  <div className="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950">
-                    <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
-                      <TriangleAlert className="h-4 w-4 shrink-0" />
-                      <span>傳送前警告：有 {draftQcConflicts.length} 支工字同時有樁咀及黑油斜口紀錄</span>
-                    </div>
-                    <div className="mt-1 font-mono text-[11px] text-rose-900">
-                      {draftQcConflicts.map((c) => c.serialNo).join('、')} — 請先返回 QC 卡片核對
-                    </div>
-                  </div>
-                )}
-                {shoeErrors.length > 0 && (
-                  <div className="mb-3 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-xs text-rose-950">
-                    <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
-                      <TriangleAlert className="h-4 w-4 shrink-0" />
-                      <span>傳送前樁咀驗收違規：共 {shoeErrors.length} 筆配對錯誤</span>
-                    </div>
-                    <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-rose-900">
-                      {shoeErrors.map((it) => (
-                        <li key={it.id}>
-                          {it.pileNo} {it.positionLabel} {it.serialNo} — {it.message}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {shoeWarnings.length > 0 && (
-                  <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                    <div className="flex items-center gap-1.5 font-extrabold text-amber-900">
-                      <TriangleAlert className="h-4 w-4 shrink-0" />
-                      <span>傳送前樁咀提醒：共 {shoeWarnings.length} 筆 Refusal 底節尚未登記收樁咀</span>
-                    </div>
-                    <div className="mt-1 font-mono text-[11px] text-amber-900">
-                      {shoeWarnings.map((it) => `${it.pileNo} ${it.positionLabel} ${it.serialNo}`).join('、')}
-                    </div>
-                  </div>
-                )}
-                {draftCutCutoffIssues.length > 0 && (
-                  <div className="mb-3 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-xs text-rose-950">
-                    <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
-                      <TriangleAlert className="h-4 w-4 shrink-0" />
-                      <span>傳送前斬樁低於 Cut-off 警示：共 {draftCutCutoffIssues.length} 筆樁頂低於設計 Cut-off</span>
-                    </div>
-                    <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-rose-900">
-                      {draftCutCutoffIssues.map((it) => {
-                        const fmtL = (v: number | null) =>
-                          v !== null && Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(3)}` : '-';
-                        return (
-                          <li key={it.rowId}>
-                            {it.status === 'already_below_cutoff'
-                              ? `${it.pileNo} 斬前樁頂 ${fmtL(it.preCutTop)} mPD 已低於 Cut-off ${fmtL(it.cutOff)} mPD，不足 ${it.shortfallM.toFixed(2)}m`
-                              : `${it.pileNo} 斬後樁頂 ${fmtL(it.postCutTop)} mPD 低於 Cut-off ${fmtL(it.cutOff)} mPD，不足 ${it.shortfallM.toFixed(2)}m · 最多可斬 ${it.maxSafeCutM?.toFixed(2) ?? '0.00'}m`}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-                {rawView ? (
-                  <textarea
-                    readOnly
-                    rows={16}
-                    value={previewText}
-                    onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-                    className="w-full rounded-xl border border-[#D2D9D4] bg-white p-3 font-mono text-xs leading-relaxed text-slate-900 outline-none"
-                  />
-                ) : (
-                  <div className="rounded-2xl rounded-tr-xs border border-[#CDE6BA] bg-[#E7FFDB] p-4 text-[13px] text-slate-900 shadow-xs">
-                    {renderWhatsAppFormattedText(previewText)}
-                    <div className="mt-2 flex items-center justify-end gap-1 text-[10px] font-medium text-emerald-800/70">
-                      <span>{formatDisplayDate(state.date)}</span>
-                      <span>✓✓</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-2.5 border-t border-[#E4EBE6] bg-white p-4">
-                {isColleagueMode && (
-                  <button
-                    type="button"
-                    onClick={() => setColleagueSubmitOpen(true)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#08872B] px-4 py-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#0D6731] cursor-pointer"
-                  >
-                    <Send className="h-4 w-4" />
-                    {isEn ? 'Sync' : '同步'}
-                  </button>
-                )}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => copyText(previewText)}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#08872B] px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#0D6731] cursor-pointer"
-                  >
-                    {copied ? <Check className="h-4 w-4 text-[#5FED83]" /> : <Copy className="h-4 w-4" />}
-                    {copied ? '已複製完成' : '一鍵複製日報'}
-                  </button>
-
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#128C7E] px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#0F766A]"
-                  >
-                    <Send className="h-4 w-4" />
-                    直接傳送 WhatsApp
-                  </a>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleSaveReport}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-3 py-2.5 text-xs font-bold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#EBF9F4] cursor-pointer"
-                  >
-                    <Save className="h-4 w-4 text-[#0D6731]" />
-                    {isDateSaved ? '更新今日日報' : '儲存今日日報'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleStartNextDay}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#B6D8C8] bg-[#EBF9F4] px-3 py-2.5 text-xs font-bold text-[#0D6731] transition hover:bg-[#D6F5E7] cursor-pointer"
-                  >
-                    <Calendar className="h-4 w-4 text-[#08872B]" />
-                    結轉開新一日
-                  </button>
-                </div>
-                <p className="text-center text-[11px] text-[#58635B]">
-                  儲存僅保存當日紀錄，不會重複累加總數；翌日填表請按「結轉開新一日」
-                </p>
-              </div>
-            </div>
-          </aside>
-        </div>
-        </>
+          </Suspense>
         )}
       </main>
 
-      {/* Mobile Sticky Bottom Action Bar */}
-      {!isReadOnly && mainTab === 'daily' && (
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-[#D2D9D4] bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-[#58635B]">今日總生產</div>
-          <div className="tabular-nums font-mono text-base font-extrabold text-[#0D253D]">{stats.totalMeters.toFixed(1)} m</div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => copyText(previewText)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#08872B] px-4 py-3 text-sm font-bold text-white"
-          >
-            {copied ? <Check className="h-4 w-4 text-[#5FED83]" /> : <Copy className="h-4 w-4" />}
-            複製日報
-          </button>
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#128C7E] px-4 py-3 text-sm font-bold text-white"
-          >
-            <Send className="h-4 w-4" />
-            WhatsApp
-          </a>
-        </div>
-      </div>
+      {/* Mobile Native 5-Tab Bottom Navigation (< 1024px when not in editable Daily Editor) */}
+      {(isReadOnly || mainTab !== 'daily') && (
+        <MobileBottomNav
+          lang={lang}
+          mainTab={mainTab}
+          isReadOnly={isReadOnly}
+          isColleagueMode={isColleagueMode}
+          fontScale={fontScale}
+          pendingColleagueCount={pendingColleagueCount}
+          moreOpen={mobileMoreOpen}
+          setMoreOpen={setMobileMoreOpen}
+          onSelectTab={(tab) => setMainTab(tab)}
+          onCycleFontScale={cycleFontScale}
+          onSetLang={handleSetLang}
+          onOpenColleagueInbox={() => {
+            setColleagueInboxOpen(true);
+            void fetchColleagueSubmissions();
+          }}
+        />
       )}
 
       {/* Floating Back to Top Button */}
@@ -3116,125 +2619,172 @@ export function App() {
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="一鍵回到頂部"
           title="一鍵回到頂部"
-          className={`fixed right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-[#1B3856] bg-[#0D253D]/95 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg backdrop-blur transition hover:bg-[#1B3856] cursor-pointer ${
-            mainTab === 'daily' ? 'bottom-24 lg:bottom-6' : 'bottom-6'
-          }`}
+          className="fixed bottom-24 right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-[#1B3856] bg-[#0D253D]/95 px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg backdrop-blur transition hover:bg-[#1B3856] cursor-pointer lg:bottom-6"
         >
           <ChevronUp className="h-4 w-4" />
           <span>頂部</span>
         </button>
       )}
 
-      {!isReadOnly && (
-        <>
-          <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} />
-
-          <HistoryDrawer
-            open={historyOpen}
-            onClose={() => setHistoryOpen(false)}
-            records={history}
+      {/* Lazy Global Command Palette (Ctrl+K / Header Search) */}
+      <Suspense fallback={null}>
+        {commandPaletteOpen && (
+          <GlobalCommandPalette
+            isOpen={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            lang={lang}
+            isReadOnly={isReadOnly}
+            isColleagueMode={isColleagueMode}
+            stockItems={stockItems}
+            history={history}
             currentDraft={state}
-            initialFocusSearch={historyFocusSearch}
-            conflictBackups={conflictBackups}
-            onRestoreConflictBackup={(bk) => {
-              setState({
-                ...bk.draft,
-                baselines: normalizeBaselines(bk.draft.baselines),
-              });
-              if (Array.isArray(bk.history) && bk.history.length > 0) {
-                setHistory(bk.history);
-              }
-              dirtyRef.current = true;
-              setPendingSyncCount((c) => Math.max(1, c));
-              showToast(`已還原衝突備份 ${bk.draft?.date ? formatDisplayDate(bk.draft.date) : ''}`);
+            docsManifest={docsManifest}
+            onSelectTab={(tab) => setMainTab(tab)}
+            onOpenSchedule={handleOpenSchedule}
+            onOpenHistoryDate={handleOpenHistoryDate}
+            onOpenDocs={() => setMainTab('docs')}
+            onOpenColleagueInbox={
+              !isReadOnly && !isColleagueMode
+                ? () => {
+                    setColleagueInboxOpen(true);
+                    void fetchColleagueSubmissions();
+                  }
+                : undefined
+            }
+            onOpenMap={() => {
+              window.open(getPileMapUrl(), '_blank', 'noopener,noreferrer');
             }}
-            onLoad={(rec) => {
-              setState({
-                ...rec.state,
-                baselines: normalizeBaselines(rec.state.baselines),
-              });
-              showToast(`已載入 ${formatDisplayDate(rec.date)} 日報`);
-            }}
-            onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
-            onCopyText={copyText}
+            onCopySummary={(txt) => void copyText(txt)}
           />
+        )}
+      </Suspense>
 
-          <CloudConflictModal
-            conflict={activeConflict}
-            onClose={() => setActiveConflict(null)}
-            onUseRemote={() => {
-              if (!activeConflict) return;
-              applyRemoteSnapshot(activeConflict.remote);
-              dirtyRef.current = false;
-              setPendingSyncCount(0);
-              setActiveConflict(null);
-              showToast('已套用雲端最新版日報，本機快照仍保留於歷史抽屜');
-            }}
-            onKeepLocal={() => {
-              if (!activeConflict) return;
-              const nextTs = Math.max(Date.now(), activeConflict.remote.updatedAt + 1);
-              localUpdatedAtRef.current = nextTs;
-              const localDraft = activeConflict.localDraft;
-              const localHist = activeConflict.localHistory;
-              setActiveConflict(null);
-              void pushToCloud(localDraft, localHist, customMachines, true);
-              showToast('已保留本機草稿並覆寫雲端');
-            }}
-          />
+      {!isReadOnly && (
+        <Suspense fallback={null}>
+          {importOpen && (
+            <ImportModal
+              open={importOpen}
+              onClose={() => setImportOpen(false)}
+              onImport={handleImport}
+            />
+          )}
+
+          {historyOpen && (
+            <HistoryDrawer
+              open={historyOpen}
+              onClose={() => setHistoryOpen(false)}
+              records={history}
+              currentDraft={state}
+              initialFocusSearch={historyFocusSearch}
+              conflictBackups={conflictBackups}
+              onRestoreConflictBackup={(bk) => {
+                setState({
+                  ...bk.draft,
+                  baselines: normalizeBaselines(bk.draft.baselines),
+                });
+                if (Array.isArray(bk.history) && bk.history.length > 0) {
+                  setHistory(bk.history);
+                }
+                dirtyRef.current = true;
+                setPendingSyncCount((c) => Math.max(1, c));
+                showToast(`已還原衝突備份 ${bk.draft?.date ? formatDisplayDate(bk.draft.date) : ''}`);
+              }}
+              onLoad={(rec) => {
+                setState({
+                  ...rec.state,
+                  baselines: normalizeBaselines(rec.state.baselines),
+                });
+                showToast(`已載入 ${formatDisplayDate(rec.date)} 日報`);
+              }}
+              onDelete={(savedAt) => setHistory((prev) => prev.filter((r) => r.savedAt !== savedAt))}
+              onCopyText={copyText}
+            />
+          )}
+
+          {activeConflict && (
+            <CloudConflictModal
+              conflict={activeConflict}
+              onClose={() => setActiveConflict(null)}
+              onUseRemote={() => {
+                if (!activeConflict) return;
+                applyRemoteSnapshot(activeConflict.remote);
+                dirtyRef.current = false;
+                setPendingSyncCount(0);
+                setActiveConflict(null);
+                showToast('已套用雲端最新版日報，本機快照仍保留於歷史抽屜');
+              }}
+              onKeepLocal={() => {
+                if (!activeConflict) return;
+                const nextTs = Math.max(Date.now(), activeConflict.remote.updatedAt + 1);
+                localUpdatedAtRef.current = nextTs;
+                const localDraft = activeConflict.localDraft;
+                const localHist = activeConflict.localHistory;
+                setActiveConflict(null);
+                void pushToCloud(localDraft, localHist, customMachines, true);
+                showToast('已保留本機草稿並覆寫雲端');
+              }}
+            />
+          )}
 
           {isColleagueMode ? (
-            <ColleagueSubmitModal
-              open={colleagueSubmitOpen}
-              onClose={() => setColleagueSubmitOpen(false)}
-              draft={state}
-              previewText={previewText}
-              summary={{
-                drivenM: stats.drivenMeters,
-                preboreM: stats.preboreMeters,
-                pipeM: stats.pipeMeters,
-                totalM: stats.totalMeters,
-                drivenRows: state.drivenRows.length,
-                preboreRows: state.preboreRows.length,
-                pipeRows: state.pipeRows.length,
-                predrillRows: state.predrillRows.length,
-                settingOutRows: state.settingOutRows?.length || 0,
-                splicingNdtRows: state.splicingNdtRows?.length || 0,
-                qcRows: (state.bitumenBevelRows?.length || 0) + (state.pileShoeRows?.length || 0),
-                cutRows: state.cutHPileRows?.length || 0,
-                topLevelRows: state.pileTopLevelRows?.length || 0,
-              } satisfies ColleagueSubmissionSummary}
-              onSubmitted={() => showToast('已同步')}
-            />
+            colleagueSubmitOpen && (
+              <ColleagueSubmitModal
+                open={colleagueSubmitOpen}
+                onClose={() => setColleagueSubmitOpen(false)}
+                draft={state}
+                previewText={previewText}
+                summary={{
+                  drivenM: stats.drivenMeters,
+                  preboreM: stats.preboreMeters,
+                  pipeM: stats.pipeMeters,
+                  totalM: stats.totalMeters,
+                  drivenRows: state.drivenRows.length,
+                  preboreRows: state.preboreRows.length,
+                  pipeRows: state.pipeRows.length,
+                  predrillRows: state.predrillRows.length,
+                  settingOutRows: state.settingOutRows?.length || 0,
+                  splicingNdtRows: state.splicingNdtRows?.length || 0,
+                  qcRows: (state.bitumenBevelRows?.length || 0) + (state.pileShoeRows?.length || 0),
+                  cutRows: state.cutHPileRows?.length || 0,
+                  topLevelRows: state.pileTopLevelRows?.length || 0,
+                } satisfies ColleagueSubmissionSummary}
+                onSubmitted={() => showToast('已同步')}
+              />
+            )
           ) : (
             <>
-              <ColleagueInboxModal
-                open={colleagueInboxOpen}
-                onClose={() => setColleagueInboxOpen(false)}
-                currentDraft={state}
-                submissions={colleagueSubs}
-                loading={colleagueSubsLoading}
-                onRefresh={() => void fetchColleagueSubmissions()}
-                onMergeDraft={handleMergeColleagueDraft}
-                onReplaceDraft={handleReplaceColleagueDraft}
-                onDismiss={handleDismissColleagueSub}
-              />
+              {colleagueInboxOpen && (
+                <ColleagueInboxModal
+                  open={colleagueInboxOpen}
+                  onClose={() => setColleagueInboxOpen(false)}
+                  currentDraft={state}
+                  submissions={colleagueSubs}
+                  loading={colleagueSubsLoading}
+                  onRefresh={() => void fetchColleagueSubmissions()}
+                  onMergeDraft={handleMergeColleagueDraft}
+                  onReplaceDraft={handleReplaceColleagueDraft}
+                  onDismiss={handleDismissColleagueSub}
+                />
+              )}
 
-              <BlowcountSuggestionsModal
-                open={suggestionsOpen}
-                onClose={() => setSuggestionsOpen(false)}
-                suggestions={bcSuggestions}
-                handledIds={handledBcIds}
-                drivenRows={state.drivenRows}
-                generatedAtHkt={bcGeneratedAtHkt}
-                loading={loadingBcSuggestions}
-                onRefresh={() => void fetchBlowcountSuggestions()}
-                onImportNew={handleImportBcSuggestions}
-                onUpdateDepth={handleUpdateBcDepth}
-                onIgnore={handleIgnoreBcSuggestion}
-              />
+              {suggestionsOpen && BlowcountSuggestionsModal && (
+                <BlowcountSuggestionsModal
+                  open={suggestionsOpen}
+                  onClose={() => setSuggestionsOpen(false)}
+                  suggestions={bcSuggestions}
+                  handledIds={handledBcIds}
+                  drivenRows={state.drivenRows}
+                  generatedAtHkt={bcGeneratedAtHkt}
+                  loading={loadingBcSuggestions}
+                  onRefresh={() => void fetchBlowcountSuggestions()}
+                  onImportNew={handleImportBcSuggestions}
+                  onUpdateDepth={handleUpdateBcDepth}
+                  onIgnore={handleIgnoreBcSuggestion}
+                />
+              )}
             </>
           )}
-        </>
+        </Suspense>
       )}
     </div>
   );

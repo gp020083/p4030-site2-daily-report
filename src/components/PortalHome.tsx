@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { ArrowRight } from 'pulsoicon-react/icons/arrow-right';
 import { Calendar } from 'pulsoicon-react/icons/calendar';
 import { ChevronRight } from 'pulsoicon-react/icons/chevron-right';
@@ -6,15 +6,36 @@ import { Cloud } from 'pulsoicon-react/icons/cloud';
 import { Eye } from 'pulsoicon-react/icons/eye';
 import { FileText } from 'pulsoicon-react/icons/file-text';
 import { Layers } from 'pulsoicon-react/icons/layers';
-import { Map } from 'pulsoicon-react/icons/map';
+import { Map as MapIcon } from 'pulsoicon-react/icons/map';
 import { MessageCircle } from 'pulsoicon-react/icons/message-circle';
 import { Mic } from 'pulsoicon-react/icons/mic';
 import { RefreshCw } from 'pulsoicon-react/icons/refresh-cw';
 import { ShieldCheck } from 'pulsoicon-react/icons/shield-check';
-import type { SiteDocsManifest } from '../utils/docsManifest';
+import type {
+  DailyReportState,
+  HPileStockItem,
+  HistoryRecord,
+} from '../types';
+import type {
+  PileRecordsLinksPayload,
+  SiteDocsManifest,
+} from '../utils/docsManifest';
 import { getPileMapUrl, openPileMapFromGas } from '../utils/gasApi';
+import type {
+  KnownSectionRecord,
+  PileElevationMeta,
+  QcStatusRecord,
+  SerialUsageRecord,
+} from '../utils/hpileStock';
 import type { PortalLang } from '../utils/portalLang';
 import type { ScheduleSubTab } from './ScheduleHub';
+
+const LazyPrivateOpsDashboard =
+  import.meta.env.VITE_READONLY_PORTAL !== '1' && import.meta.env.VITE_COLLEAGUE_DRAFT !== '1'
+    ? React.lazy(() =>
+        import('./PrivateOpsDashboard').then((m) => ({ default: m.PrivateOpsDashboard }))
+      )
+    : null;
 
 export interface PortalStatsSummary {
   drivenFinalSetCum: number;
@@ -42,13 +63,25 @@ interface PortalHomeProps {
   cloudSyncedAt: string | null;
   stats: PortalStatsSummary;
   docsManifest: SiteDocsManifest | null;
+  currentDraft: DailyReportState;
+  history: HistoryRecord[];
+  stockItems: HPileStockItem[];
+  pileElevationMap: Record<string, PileElevationMeta>;
+  pileKnownSections: Record<string, KnownSectionRecord[]>;
+  qcMap: Map<string, QcStatusRecord>;
+  serialUsageMap: Map<string, SerialUsageRecord[]>;
+  pileRecordsLinks: PileRecordsLinksPayload | null;
+  pendingColleagueCount?: number;
   onRefresh: () => void;
   onOpenDaily: () => void;
   onOpenHistory: () => void;
-  onOpenSchedule: (sub: ScheduleSubTab) => void;
+  onOpenSchedule: (sub: ScheduleSubTab, query?: string, focusPileId?: string) => void;
   onOpenDocs: () => void;
   onOpenPreboreCalc?: () => void;
   onOpenBlowCount?: () => void;
+  onOpenDailyQc: () => void;
+  onOpenHistoryDate: (date: string) => void;
+  onOpenColleagueInbox?: () => void;
 }
 
 function pct(done: number, total: number): number {
@@ -67,6 +100,15 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   cloudSyncedAt,
   stats,
   docsManifest,
+  currentDraft,
+  history,
+  stockItems,
+  pileElevationMap,
+  pileKnownSections,
+  qcMap,
+  serialUsageMap,
+  pileRecordsLinks,
+  pendingColleagueCount = 0,
   onRefresh,
   onOpenDaily,
   onOpenHistory,
@@ -74,6 +116,9 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
   onOpenDocs,
   onOpenPreboreCalc,
   onOpenBlowCount,
+  onOpenDailyQc,
+  onOpenHistoryDate,
+  onOpenColleagueInbox,
 }) => {
   const isEn = lang === 'en';
   const mapUrl = getPileMapUrl();
@@ -201,19 +246,36 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#9BC0F0] bg-[#DEEBF4]/60 px-3 py-2 text-xs font-bold text-[#0055D5]">
-              <Cloud className={`h-3.5 w-3.5 text-[#0055D5] ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#9BC0F0] bg-[#DEEBF4]/60 px-2.5 py-1.5 text-xs font-bold text-[#0055D5]">
+              <Cloud className={`h-3.5 w-3.5 shrink-0 text-[#0055D5] ${cloudStatus === 'syncing' ? 'animate-pulse' : ''}`} />
               <span>{syncLabel}</span>
             </div>
             <button
               type="button"
               onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D2D9D4] bg-white px-3 py-2 text-xs font-extrabold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#F9FBF9] cursor-pointer"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#D2D9D4] bg-white px-2.5 py-1.5 text-xs font-extrabold text-[#1F2328] transition hover:border-[#0D253D] hover:bg-[#F9FBF9] cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${cloudStatus === 'syncing' ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${cloudStatus === 'syncing' ? 'animate-spin' : ''}`} />
               {isEn ? 'Refresh Data' : '刷新數據'}
             </button>
+            {!isReadOnly && !isColleagueMode && onOpenColleagueInbox && (
+              <button
+                type="button"
+                onClick={onOpenColleagueInbox}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#D2D9D4] bg-[#F9FBF9] px-2.5 py-1.5 text-xs font-extrabold text-[#0D253D] transition hover:border-[#08872B] hover:bg-[#EBF9F4] cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#08872B]" />
+                <span>{isEn ? 'Submissions' : '同事投稿'}</span>
+                <span
+                  className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    pendingColleagueCount > 0 ? 'bg-[#B91C1C] text-white' : 'border border-[#D2D9D4] bg-white text-[#58635B]'
+                  }`}
+                >
+                  {pendingColleagueCount}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -254,7 +316,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#08872B]/25 text-[#5FED83] ring-1 ring-[#5FED83]/35">
-                  <Map className="h-5 w-5" />
+                  <MapIcon className="h-5 w-5" />
                 </div>
                 <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-200">
                   {isEn ? 'Full-Screen Interactive Plan' : '全螢幕互動平面圖'}
@@ -385,7 +447,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#DEEBF4] text-[#0055D5] ring-1 ring-[#9BC0F0]">
-                  <Map className="h-5 w-5" />
+                  <MapIcon className="h-5 w-5" />
                 </div>
                 <span className="rounded-md border border-[#9BC0F0] bg-[#DEEBF4]/70 px-2 py-0.5 text-xs font-bold text-[#0055D5]">
                   {isColleagueMode
@@ -563,7 +625,7 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
                   </span>
                 </div>
                 <h3 className="mt-2 text-lg font-extrabold tracking-tight lg:text-xl">
-                  {isEn ? 'Pre-bore Depth Batch Calculator' : '預鑽深度批量計數工具'}
+                  {isEn ? 'Pre-bore Depth Batch Calculator' : '預鑽計數 · 深度批量計算工具'}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-300 lg:text-sm">
                   {isEn
@@ -578,6 +640,25 @@ export const PortalHome: React.FC<PortalHomeProps> = ({
             </button>
           )}
         </div>
+      )}
+
+      {LazyPrivateOpsDashboard && !isReadOnly && !isColleagueMode && (
+        <Suspense fallback={null}>
+          <LazyPrivateOpsDashboard
+            lang={lang}
+            currentDraft={currentDraft}
+            history={history}
+            stockItems={stockItems}
+            pileElevationMap={pileElevationMap}
+            pileKnownSections={pileKnownSections}
+            qcMap={qcMap}
+            serialUsageMap={serialUsageMap}
+            pileRecordsLinks={pileRecordsLinks}
+            onOpenSchedule={onOpenSchedule}
+            onOpenDailyQc={onOpenDailyQc}
+            onOpenHistoryDate={onOpenHistoryDate}
+          />
+        </Suspense>
       )}
     </div>
   );

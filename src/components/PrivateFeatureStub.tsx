@@ -8,6 +8,8 @@ export const PreboreCalcPanel: React.FC<Record<string, unknown>> = () => null;
 
 export const BlowcountSuggestionsModal: React.FC<Record<string, unknown>> = () => null;
 
+export const PrivateOpsDashboard: React.FC<Record<string, unknown>> = () => null;
+
 export function getSuggestionId(item: BlowcountSuggestion): string {
   if (item.id && String(item.id).trim()) return String(item.id).trim();
   return `${item.date || ''}-${item.pileNo || ''}-${item.fromDepth ?? ''}-${item.toDepth ?? ''}`;
