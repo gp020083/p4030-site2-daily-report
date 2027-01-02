@@ -1,5 +1,5 @@
 {
-  "generatedAtHkt": "2026-12-29 17:02 HKT",
+  "generatedAtHkt": "2027-01-01 21:48 HKT",
   "layoutPlans": [
     {
       "id": "layout-block-a",
@@ -9,10 +9,10 @@
       "rev": "Rev. C",
       "date": "2026-12-01",
       "drawingNo": "TP15/1/BLA/S/EF-011",
-      "skRange": "SK0108c",
+      "skRange": "Rev. C",
       "pages": 1,
-      "sizeBytes": 891938,
-      "url": "docs/layout/S2_BlockA_Piling_Layout_Plan_Issue35_SK0108c_20261201.pdf",
+      "sizeBytes": 4681676,
+      "url": "docs/layout/S2_BlockA_Piling_Layout_Plan_Issue35_RevC_20261201.pdf",
       "status": "Issued",
       "note": "最新正式施工版 Block A 樁位平面圖",
       "sheets": []
@@ -64,90 +64,90 @@
       "rev": "Rev. C",
       "date": "2026-12-01",
       "pages": 8,
-      "sizeBytes": 8615336,
+      "sizeBytes": 11053563,
       "url": "docs/piling/block-a/S2_BlockA_Piling_Schedule_Issue35_20261201_Merged.pdf",
       "status": "Issued",
-      "skRange": "SK0121a - SK0128",
+      "skRange": "Rev. C · Sht 1 - 8",
       "sheets": [
         {
           "sheetNo": 1,
           "drawingNo": "BLA_S_LS-021",
-          "rev": "Rev. C · SK0121a",
-          "sk": "SK0121a",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1422095,
-          "url": "docs/piling/block-a/BLA_S_LS-021_SK0121a_Sht1.pdf"
+          "sizeBytes": 1627784,
+          "url": "docs/piling/block-a/BLA_S_LS-021_C_Sht1.pdf"
         },
         {
           "sheetNo": 2,
           "drawingNo": "BLA_S_LS-022",
-          "rev": "Rev. C · SK0122",
-          "sk": "SK0122",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1049860,
-          "url": "docs/piling/block-a/BLA_S_LS-022_SK0122_Sht2.pdf"
+          "sizeBytes": 1438405,
+          "url": "docs/piling/block-a/BLA_S_LS-022_C_Sht2.pdf"
         },
         {
           "sheetNo": 3,
           "drawingNo": "BLA_S_LS-023",
-          "rev": "Rev. C · SK0123",
-          "sk": "SK0123",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1031758,
-          "url": "docs/piling/block-a/BLA_S_LS-023_SK0123_Sht3.pdf"
+          "sizeBytes": 1382455,
+          "url": "docs/piling/block-a/BLA_S_LS-023_C_Sht3.pdf"
         },
         {
           "sheetNo": 4,
           "drawingNo": "BLA_S_LS-024",
-          "rev": "Rev. C · SK0124",
-          "sk": "SK0124",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1032744,
-          "url": "docs/piling/block-a/BLA_S_LS-024_SK0124_Sht4.pdf"
+          "sizeBytes": 1403212,
+          "url": "docs/piling/block-a/BLA_S_LS-024_C_Sht4.pdf"
         },
         {
           "sheetNo": 5,
           "drawingNo": "BLA_S_LS-025",
-          "rev": "Rev. C · SK0125a",
-          "sk": "SK0125a",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1128823,
-          "url": "docs/piling/block-a/BLA_S_LS-025_SK0125a_Sht5.pdf"
+          "sizeBytes": 1398829,
+          "url": "docs/piling/block-a/BLA_S_LS-025_C_Sht5.pdf"
         },
         {
           "sheetNo": 6,
           "drawingNo": "BLA_S_LS-026",
-          "rev": "Rev. C · SK0126",
-          "sk": "SK0126",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1030323,
-          "url": "docs/piling/block-a/BLA_S_LS-026_SK0126_Sht6.pdf"
+          "sizeBytes": 1206661,
+          "url": "docs/piling/block-a/BLA_S_LS-026_C_Sht6.pdf"
         },
         {
           "sheetNo": 7,
           "drawingNo": "BLA_S_LS-027",
-          "rev": "Rev. C · SK0127",
-          "sk": "SK0127",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1032322,
-          "url": "docs/piling/block-a/BLA_S_LS-027_SK0127_Sht7.pdf"
+          "sizeBytes": 1401230,
+          "url": "docs/piling/block-a/BLA_S_LS-027_C_Sht7.pdf"
         },
         {
           "sheetNo": 8,
           "drawingNo": "BLA_S_LS-028",
-          "rev": "Rev. C · SK0128",
-          "sk": "SK0128",
+          "rev": "Rev. C · C",
+          "sk": "C",
           "date": "2026-12-01",
           "pages": 1,
-          "sizeBytes": 1030390,
-          "url": "docs/piling/block-a/BLA_S_LS-028_SK0128_Sht8.pdf"
+          "sizeBytes": 1218664,
+          "url": "docs/piling/block-a/BLA_S_LS-028_C_Sht8.pdf"
         }
       ]
     },
